@@ -8,7 +8,7 @@ used for the published numbers.
 <!-- VERIFY-LEDGER:START -->
 | Metric | Covered | Required | Coverage |
 | :--- | ---: | ---: | ---: |
-| Golden format / pipeline checks | 16 | 16 | 100.00% |
+| Golden format / pipeline checks | 17 | 17 | 100.00% |
 | Headless scenarios | 2 | 3 | 66.67% |
 | Live-asset scenarios | 0 | 2 | 0.00% |
 | All required scenarios | 2 | 5 | 40.00% |

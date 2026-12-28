@@ -465,6 +465,100 @@ impl Data {
     }
 }
 
+/// One section to write into a new `game.dat` image, as `pack.py` builds them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SectionSpec {
+    pub name: String,
+    pub language: u32,
+    pub element: u32,
+    pub data: Vec<u8>,
+}
+
+impl SectionSpec {
+    #[must_use]
+    pub fn new(name: &str, language: u32, element: u32, data: Vec<u8>) -> Self {
+        Self {
+            name: name.to_owned(),
+            language,
+            element,
+            data,
+        }
+    }
+}
+
+/// Writes the CTDATA container (`write_sections` in `pack.py`): 16-byte
+/// aligned section bodies, 60-byte section headers and the total size.
+pub fn build_ctdata(sections: &[SectionSpec]) -> Result<Vec<u8>, DataError> {
+    let head = FILE_HEADER_BYTES
+        .checked_add(
+            sections
+                .len()
+                .checked_mul(SECTION_HEADER_BYTES)
+                .ok_or(DataError::TooShort)?,
+        )
+        .ok_or(DataError::TooShort)?;
+    let first = head.div_ceil(ALIGNMENT) * ALIGNMENT;
+    let mut table = Vec::with_capacity(sections.len() * SECTION_HEADER_BYTES);
+    let mut body = Vec::new();
+    let mut total = first;
+    for section in sections {
+        if section.name.is_empty()
+            || section.name.len() >= NAME_BYTES
+            || !section.name.is_ascii()
+            || section.name.as_bytes().contains(&0)
+        {
+            return Err(DataError::BadEncoding(section.name.clone()));
+        }
+        if section.element == 0 {
+            return Err(DataError::WrongShape {
+                name: section.name.clone(),
+                expected: 1,
+                found: 0,
+                expected_count: 0,
+                found_count: 0,
+            });
+        }
+        if !section.data.len().is_multiple_of(section.element as usize) {
+            return Err(DataError::WrongShape {
+                name: section.name.clone(),
+                expected: section.element as usize,
+                found: section.data.len(),
+                expected_count: 0,
+                found_count: 0,
+            });
+        }
+        let bytes = u32::try_from(section.data.len()).map_err(|_| DataError::BadLength)?;
+        let count = bytes / section.element;
+        let at = u32::try_from(total).map_err(|_| DataError::BadLength)?;
+        let mut name = [0u8; NAME_BYTES];
+        name[..section.name.len()].copy_from_slice(section.name.as_bytes());
+        table.extend_from_slice(&name);
+        table.extend_from_slice(&section.language.to_le_bytes());
+        table.extend_from_slice(&section.element.to_le_bytes());
+        table.extend_from_slice(&count.to_le_bytes());
+        table.extend_from_slice(&at.to_le_bytes());
+        table.extend_from_slice(&bytes.to_le_bytes());
+        body.extend_from_slice(&section.data);
+        let pad = (ALIGNMENT - section.data.len() % ALIGNMENT) % ALIGNMENT;
+        body.extend(std::iter::repeat_n(0u8, pad));
+        total = total
+            .checked_add(section.data.len() + pad)
+            .ok_or(DataError::BadLength)?;
+    }
+    let total_u32 = u32::try_from(total).map_err(|_| DataError::BadLength)?;
+    let sections_u32 = u32::try_from(sections.len()).map_err(|_| DataError::BadLength)?;
+    let mut file = Vec::with_capacity(total);
+    file.extend_from_slice(&MAGIC);
+    file.extend_from_slice(&FORMAT.to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&sections_u32.to_le_bytes());
+    file.extend_from_slice(&total_u32.to_le_bytes());
+    file.extend_from_slice(&table);
+    file.resize(first, 0);
+    file.extend_from_slice(&body);
+    Ok(file)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -558,6 +652,24 @@ mod tests {
             data.section_bytes("missing", 1, 0),
             Err(DataError::MissingSection(_))
         ));
+    }
+
+    #[test]
+    fn writer_round_trips_container_and_restored_overlay() {
+        let specs = [
+            SectionSpec::new("both", FOR_BOTH, 4, vec![1, 0, 0, 0, 2, 0, 0, 0]),
+            SectionSpec::new("text", FOR_ENGLISH, 1, b"hello".to_vec()),
+            SectionSpec::new("text", FOR_RESTORED, 1, b"world".to_vec()),
+        ];
+        let bytes = build_ctdata(&specs).expect("build");
+        let data = Data::from_bytes(bytes).expect("parse");
+        assert_eq!(data.header().sections, 3);
+        assert!(data.has(Language::Restored));
+        data.set_language(Language::Restored);
+        assert_eq!(data.section_bytes("text", 1, 5).expect("restored").0, b"world");
+        data.set_language(Language::English);
+        assert_eq!(data.section_bytes("text", 1, 5).expect("english").0, b"hello");
+        assert!(build_ctdata(&[SectionSpec::new("bad", FOR_BOTH, 2, vec![1])]).is_err());
     }
 
     #[test]
