@@ -5,6 +5,7 @@
 pub mod cursor;
 pub mod format;
 pub mod sound_tables;
+pub mod tables;
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -14,6 +15,7 @@ use crate::system::types::Language;
 
 pub use format::{BlockSet, Data, DataError, FOR_BOTH, FOR_ENGLISH, FOR_JAPANESE, FOR_RESTORED};
 pub use sound_tables::SoundTables;
+pub use tables::GameTables;
 
 static DATA: OnceLock<Data> = OnceLock::new();
 
