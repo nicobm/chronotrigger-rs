@@ -241,6 +241,28 @@ mod tests {
     }
 
     #[test]
+    fn cloning_chain_deep_copies_active_records_for_snapshots() {
+        let mut chain = FlowChain::new();
+        let mut frames = 0;
+        assert_eq!(chain.run(|c| counter_flow(c, &mut frames)), Flow::Waits);
+        let mut snapshot = chain.clone();
+        // Advance the original; the snapshot must resume from its own copy.
+        assert_eq!(chain.run(|c| counter_flow(c, &mut frames)), Flow::Waits);
+        assert_eq!(frames, 2);
+        let mut snap_frames = 0;
+        assert_eq!(
+            snapshot.run(|c| counter_flow(c, &mut snap_frames)),
+            Flow::Waits
+        );
+        assert_eq!(snap_frames, 1);
+        assert_eq!(
+            snapshot.run(|c| counter_flow(c, &mut snap_frames)),
+            Flow::Waits
+        );
+        assert_eq!(snap_frames, 2);
+    }
+
+    #[test]
     fn restart_drops_records() {
         let mut chain = FlowChain::new();
         let mut frames = 0;
