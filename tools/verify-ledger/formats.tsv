@@ -6,3 +6,9 @@ sound table parsing	audio	test:src/data/sound_tables.rs::loads_sound_tables_from
 FNV-1a print	core	test:src/system/print.rs::known_input_matches_byte_by_byte_definition	data/quick-save identity hash over 8-byte words and tail
 language + bit helpers	core	test:src/system/types.rs::bit_helpers_match_types_h	Bit-set helpers and language numbering
 story word accessors	save	test:src/system/game.rs::story_words_are_little_endian	Game story u16 accessors
+settings.sav record	save	test:src/system/settings.rs::saved_settings_record_is_exactly_48_bytes	48-byte settings layout, version/size checks and round-trip
+input bindings layout	input	test:src/input/controls.rs::bindings_serialize_to_36_bytes	36-byte C Bindings layout and validation/swap semantics
+view margins	video	test:src/video/view.rs::wide_window_adds_columns	4:3/wide/narrow margin math
+picture line tables	video	test:src/video/picture.rs::picture_lines_initialise_from_present_values	Per-line defaults, tall lines and line-field numbers
+window shapes	video	test:src/system/circle_window.rs::circle_span_has_expected_symmetry	Round, flat, long and four-corner shapes
+flow records	core	test:src/system/flow.rs::chain_wakes_after_wait_frames_and_resets	Typed keep records, waits and nested depth

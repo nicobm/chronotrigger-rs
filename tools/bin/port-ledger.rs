@@ -28,13 +28,13 @@ struct LedgerRow {
     notes: String,
 }
 
-fn collect_c_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+fn collect_c_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
         let path = entry.path();
         if path.is_dir() {
-            collect_c_files(root, &path, out)?;
+            collect_c_files(&path, out)?;
         } else if path.extension().and_then(|e| e.to_str()) == Some("c") {
             out.push(path);
         }
@@ -46,7 +46,7 @@ fn scan_reference(reference: &Path) -> Result<Vec<RefFile>, String> {
     let src = reference.join("src");
     let root = if src.is_dir() { src } else { reference.to_path_buf() };
     let mut files = Vec::new();
-    collect_c_files(&root, &root, &mut files)?;
+    collect_c_files(&root, &mut files)?;
     files.sort();
     let mut out = Vec::new();
     for file in files {

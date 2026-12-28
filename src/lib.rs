@@ -11,4 +11,7 @@ pub const GAME_TITLE: &str = "Chrono Trigger";
 pub const REFERENCE_COMMIT: &str = "367d40a22a172fa630348397a44741df9675ad70";
 
 pub mod data;
+pub mod input;
+pub mod platform;
 pub mod system;
+pub mod video;

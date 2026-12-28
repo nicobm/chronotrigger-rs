@@ -1,1 +1,16 @@
 module	rust_targets	status	notes
+native/ct/src/data/data.c	src/data/format.rs;src/data/mod.rs	partial	CTDATA reader, section validation, language/restored selection and block sets ported; per-part table binding hooks arrive with the typed table loaders
+native/ct/src/data/sound_tables.c	src/data/sound_tables.rs	verified	All sound table record layouts and typed loaders parsed safely with size/loader tests
+native/ct/src/input/controls.c	src/input/controls.rs	partial	Keyboard, controller hotplug, bindings, actions and pause bindings ported; phone touch overlay reports no held buttons on the desktop target
+native/ct/src/input/pads.c	src/input/pads.rs	partial	Action-to-pad mapping, direction cancellation and typing remap ported; touch contribution is desktop-empty
+native/ct/src/input/typing.c	src/input/typing.rs	verified	Keyboard name-entry queue, sign/shift mapping and name filtering ported with tests
+native/ct/src/input/touch.c	-	excluded	Phone/tablet on-screen touch controls are not part of the Linux desktop target; raw touches remain in the platform input snapshot for future enablement
+native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
+native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
+native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
+native/ct/src/system/language.c	src/system/language.rs	partial	Language wanted/selection/names and next-language cycling ported with tests; screen-specific update/change hooks wait for field/world/battle modules
+native/ct/src/system/print.c	src/system/print.rs	partial	data/quick-save FNV-1a print ported with tests; platform program-code print is not needed by the Rust executable
+native/ct/src/system/settings.c	src/system/settings.rs	verified	48-byte settings record, validation, save/load, full screen and CRT flag ported with tests
+native/ct/src/system/window_wipe.c	src/system/window_wipe.rs	verified	Ragged wipe and deterministic game random numbers ported with tests
+native/ct/src/video/picture.c	src/video/picture.rs	verified	Owned tile-set/map arena, lines, shifts, window edges/rows, ground, figures and reset ported with tests
+native/ct/src/video/view.c	src/video/view.rs	verified	Window shape to wide/tall view margins ported with tests
