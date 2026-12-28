@@ -1,0 +1,8 @@
+format	family	evidence	notes
+game.dat container format	data	test:src/data/format.rs::parses_sections_and_widens_language_rows	CTDATA header, section table, language widening, restored overlay, bounds checks
+game.dat block sets	data	test:src/data/format.rs::parses_blocks	u32 start table and concatenated bytes bounds
+sound table records	audio	test:src/data/sound_tables.rs::record_sizes_match_c_static_asserts	SoundEvent 12, SoundSong 132, SoundEffect 12, SoundInstrument 20, SoundRequestData 4
+sound table parsing	audio	test:src/data/sound_tables.rs::loads_sound_tables_from_fixture	Typed sections parsed from a synthetic CTDATA fixture
+FNV-1a print	core	test:src/system/print.rs::known_input_matches_byte_by_byte_definition	data/quick-save identity hash over 8-byte words and tail
+language + bit helpers	core	test:src/system/types.rs::bit_helpers_match_types_h	Bit-set helpers and language numbering
+story word accessors	save	test:src/system/game.rs::story_words_are_little_endian	Game story u16 accessors

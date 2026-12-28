@@ -1,0 +1,13 @@
+chronotrigger-rs is a pure-Rust translation of the native Chrono Trigger game
+from https://github.com/jeff-strutb/chronotrigger (pinned commit
+367d40a22a172fa630348397a44741df9675ad70), written from the behavior-exact
+and byte-exact Chrono Trigger decompilations by Jeffrey Wilbur, Strut B, LLC.
+
+No game data, ROM images, scripts, text, art, audio or other copyrighted
+Chrono Trigger assets are included in this repository. Chrono Trigger and all
+of its code and assets belong to their respective rights holders.
+
+The upstream repository dedicates its own tools to the public domain under
+CC0 1.0 Universal and claims no ownership of the decompiled game source.
+Platform/engine behaviour was studied against https://github.com/jeff-strutb/nativeshvc
+(AGPL-3.0); no nativeshvc code is linked or bundled by this project.

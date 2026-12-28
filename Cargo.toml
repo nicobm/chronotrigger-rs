@@ -1,0 +1,60 @@
+[package]
+name = "chrono-trigger"
+version = "0.1.0"
+edition = "2024"
+default-run = "chrono-trigger"
+license = "MIT"
+description = "Pure safe Rust translation of the Chrono Trigger native decompilation for Linux/Wayland"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "chrono-trigger"
+path = "src/main.rs"
+
+[[bin]]
+name = "port-ledger"
+path = "tools/bin/port-ledger.rs"
+
+[[bin]]
+name = "verify-ledger"
+path = "tools/bin/verify-ledger.rs"
+
+[features]
+default = ["vulkan"]
+# Shared Linux/Wayland native platform (winit + runtime-selected wgpu backend).
+platform = ["dep:winit", "dep:wgpu", "dep:pollster"]
+# Pure Vulkan renderer (default): no OpenGL/EGL backend is compiled.
+vulkan = ["platform", "wgpu/vulkan"]
+# Pure OpenGL/EGL (Mesa Zink) fallback: no Vulkan backend is compiled.
+# Build with `--no-default-features --features gl` on hosts without Vulkan.
+gl = ["platform", "wgpu/gles"]
+
+[dependencies]
+winit = { version = "0.30.13", default-features = false, features = [
+    "wayland",
+    "wayland-dlopen",
+    "wayland-csd-adwaita",
+    "rwh_06",
+], optional = true }
+wgpu = { version = "31.0.1", optional = true, default-features = false, features = [
+    "std",
+    "wgsl",
+] }
+pollster = { version = "0.4.0", optional = true }
+oxisound = { version = "0.2.1", default-features = false }
+oxisound-pulse = "0.2.1"
+ab_glyph = "0.2.32"
+png = "0.18.1"
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+panic = "deny"
+
+[profile.dev]
+opt-level = 1

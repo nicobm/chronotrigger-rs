@@ -1,0 +1,6 @@
+scenario	kind	evidence	notes
+Data container round-trip	headless	test:src/data/format.rs::parses_sections_and_widens_language_rows	English/Japanese/restored selection
+Sound table loading	headless	test:src/data/sound_tables.rs::loads_sound_tables_from_fixture	Synthetic CTDATA fixture
+Sound driver synthesis	headless	-	Pending driver/synth port
+Title screen boot	live	-	Pending field/scene/video/input port
+Gameplay field frame	live	-	Pending full port
