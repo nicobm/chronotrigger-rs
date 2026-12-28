@@ -233,6 +233,81 @@ impl Game {
     }
 }
 
+/// Where the party or an enemy stands for a battle (`BattlePlace`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BattlePlace {
+    pub column: u8,
+    pub row: u8,
+    pub dot_x: u8,
+    pub dot_y: u8,
+    pub pose: u8,
+}
+
+pub const BATTLE_ENEMIES: usize = 8;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BattleEnemyPlace {
+    pub place: BattlePlace,
+    pub there: bool,
+    pub kind: u8,
+    pub flags: u8,
+    pub size: u8,
+    pub stays: bool,
+    pub kept_back: bool,
+    pub palette: u8,
+    pub picture_set: u8,
+    pub colours: u16,
+    pub seen: bool,
+    pub remains: bool,
+}
+
+pub const BATTLE_PARTY_STAYS_APART: u8 = 0x80;
+pub const BATTLE_MUSIC_PLAYS_ON: u8 = 0x40;
+pub const BATTLE_MAY_BE_LOST: u8 = 0x20;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum BattleResult {
+    #[default]
+    Won = 0,
+    Lost = 1,
+    BrokenOff = 2,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BattleRequest {
+    pub setup: u8,
+    pub options: u8,
+    pub scene_marks: u8,
+    pub fixed_orders: u8,
+    pub no_spoils: bool,
+    pub party: [BattlePlace; PARTY],
+    pub enemies: [BattleEnemyPlace; BATTLE_ENEMIES],
+    pub walls: [[[u8; 16]; 16]; 2],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneRequest {
+    pub number: u16,
+    pub without_sound: bool,
+    pub music: u8,
+}
+
+/// `member_of`: the character at a marching place.
+#[must_use]
+pub fn member_of(game: &Game, place: usize) -> Option<&Character> {
+    let index = usize::from(*game.march.get(place)? & 7);
+    game.characters.get(index)
+}
+
+/// `member_there`: whether someone stands at that marching place (bit 7 set means nobody).
+#[must_use]
+pub fn member_there(game: &Game, place: usize) -> bool {
+    game.march
+        .get(place)
+        .is_some_and(|slot| (slot & NOBODY) == 0)
+}
+
 /// Story byte offsets known to parts other than the event scripts.
 pub mod story_byte {
     pub const PROGRESS: usize = 0x000;
@@ -275,5 +350,16 @@ mod tests {
         assert_eq!(game.names.len(), NAMES);
         assert_eq!(game.characters.len(), CHARACTERS);
         assert_eq!(game.story.len(), STORY_BYTES);
+    }
+
+    #[test]
+    fn member_helpers_follow_march_slots() {
+        let mut game = Game::default();
+        game.march[0] = 2;
+        game.march[1] = 5 | NOBODY;
+        assert!(member_there(&game, 0));
+        assert!(!member_there(&game, 1));
+        assert_eq!(member_of(&game, 0), Some(&game.characters[2]));
+        assert_eq!(member_of(&game, 1), Some(&game.characters[5]));
     }
 }

@@ -27,6 +27,7 @@
 //! per-frame depth exactly as `flow_enter`/`flow_done` do.
 
 use std::any::Any;
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flow {
@@ -37,15 +38,27 @@ pub enum Flow {
 pub const FLOW_DEPTH: usize = 48;
 pub const FLOW_KEEP: usize = 192;
 
-#[derive(Default)]
+/// Cloneable type-erased keep record, so run-ahead snapshots can deep-clone
+/// the flow chain safely.
+trait FlowKeep: Any {
+    fn clone_keep(&self) -> Box<dyn Any>;
+}
+
+impl<T: Any + Clone> FlowKeep for T {
+    fn clone_keep(&self) -> Box<dyn Any> {
+        Box::new(self.clone())
+    }
+}
+
+#[derive(Clone, Default)]
 struct FlowSlot {
     at: u16,
-    keep: Option<Box<dyn Any>>,
+    keep: Option<Rc<dyn FlowKeep>>,
 }
 
 /// One line of routines that wait on each other. The game's main program is
 /// one; each menu task has one of its own.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct FlowChain {
     kept: u16,
     depth: u16,
@@ -93,7 +106,7 @@ impl FlowChain {
 
     /// Enters a waiting routine at the current depth. Returns the saved step
     /// number and the routine's zeroed record (`FLOW_ENTER(k)`).
-    pub fn enter<K: Default + 'static>(&mut self) -> (u16, K) {
+    pub fn enter<K: Default + Clone + 'static>(&mut self) -> (u16, K) {
         let index = usize::from(self.depth);
         if index >= FLOW_DEPTH {
             return (0, K::default());
@@ -113,14 +126,14 @@ impl FlowChain {
         let keep = slot
             .keep
             .take()
-            .and_then(|boxed| boxed.downcast::<K>().ok())
+            .and_then(|kept| kept.as_ref().clone_keep().downcast::<K>().ok())
             .map_or_else(K::default, |boxed| *boxed);
         (at, keep)
     }
 
     /// Leaves the current waiting routine: stores its record on a wait, or
     /// drops it on completion (`flow_done`), matching C's depth bookkeeping.
-    pub fn leave<K: 'static>(&mut self, at: u16, keep: K, flow: Flow) -> Flow {
+    pub fn leave<K: Clone + 'static>(&mut self, at: u16, keep: K, flow: Flow) -> Flow {
         let index = usize::from(self.depth.saturating_sub(1));
         if self.depth > 0 {
             self.depth -= 1;
@@ -129,7 +142,8 @@ impl FlowChain {
             Flow::Waits => {
                 if let Some(slot) = self.steps.get_mut(index) {
                     slot.at = at;
-                    slot.keep = Some(Box::new(keep));
+                    let kept: Rc<dyn FlowKeep> = Rc::new(keep);
+                    slot.keep = Some(kept);
                 }
                 // C keeps `kept` at the highest active depth.
                 if self.depth.saturating_add(1) > self.kept {
@@ -182,7 +196,7 @@ pub const fn flow_done() -> Flow {
 mod tests {
     use super::*;
 
-    #[derive(Default, Debug, PartialEq, Eq)]
+    #[derive(Default, Clone, Debug, PartialEq, Eq)]
     struct CounterKeep {
         left: u16,
         total: u16,
@@ -239,7 +253,7 @@ mod tests {
 
     #[test]
     fn nested_routines_have_independent_depths() {
-        #[derive(Default)]
+        #[derive(Default, Clone)]
         struct InnerKeep {
             left: u16,
         }
@@ -257,7 +271,7 @@ mod tests {
             chain.leave(at, k, flow)
         }
         fn outer(chain: &mut FlowChain) -> Flow {
-            #[derive(Default)]
+            #[derive(Default, Clone)]
             struct OuterKeep {
                 stage: u16,
             }

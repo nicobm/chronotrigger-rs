@@ -7,6 +7,7 @@ pub mod game;
 pub mod language;
 pub mod print;
 pub mod settings;
+pub mod system;
 pub mod types;
 pub mod window_shapes;
 pub mod window_wipe;

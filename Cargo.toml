@@ -21,6 +21,10 @@ path = "tools/bin/port-ledger.rs"
 name = "verify-ledger"
 path = "tools/bin/verify-ledger.rs"
 
+[[example]]
+name = "check_data"
+path = "tools/check_data.rs"
+
 [features]
 default = ["vulkan"]
 # Shared Linux/Wayland native platform (winit + runtime-selected wgpu backend).
