@@ -12,6 +12,26 @@ native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleR
 native/ct/src/system/language.c	src/system/language.rs	partial	Language wanted/selection/names and next-language cycling ported with tests; screen-specific update/change hooks wait for field/world/battle modules
 native/ct/src/system/print.c	src/system/print.rs	partial	data/quick-save FNV-1a print ported with tests; platform program-code print is not needed by the Rust executable
 native/ct/src/system/settings.c	src/system/settings.rs	verified	48-byte settings record, validation, save/load, full screen and CRT flag ported with tests
+native/ct/src/sound/song_play.c	src/sound/song_play.rs;src/sound/sound_request.rs	verified	Song request/keep/second-part semantics covered by sound_request tests
+native/ct/src/sound/sound_request.c	src/sound/sound_request.rs	verified	Game-side request dispatch, short-song table, outlook answers and effect sets ported with tests
+native/ct/src/sound/sound_start.c	src/sound/sound_start.rs	ported	Power-on sound start request with message queue
+native/ct/src/sound/sound_state.c	src/sound/sound_state.rs	partial	Pause bookkeeping (held_for/waits) ported; full quick-save snapshot serialization deferred
+native/ct/src/sound/synth.c	src/sound/synth.rs;src/sound/curve.rs	verified	Synth voices, envelopes, loops, noise, echo, hold fade, bent pitch and sample curves ported with tests
+native/ct/src/sound/driver/commands.c	src/sound/driver/commands.rs;src/sound/driver/main.rs	verified	Driver message commands covered by driver tests
+native/ct/src/sound/driver/echo_delay.c	src/sound/driver/echo_delay.rs;src/sound/driver/main.rs	verified	Echo delay setter covered by driver tests
+native/ct/src/sound/driver/effects.c	src/sound/driver/effects.rs;src/sound/driver/main.rs	verified	Effect slots, lines, endless override and stop behavior covered by driver tests
+native/ct/src/sound/driver/main.c	src/sound/driver/main.rs	verified	Driver start, clocks, pulse wave, message loop, ticking and mixing ported with tests
+native/ct/src/sound/driver/pitch.c	src/sound/driver/pitch.rs	verified	Pitch arithmetic, tuning/detune and voice pitch writes ported with tests
+native/ct/src/sound/driver/song_fades.c	src/sound/driver/song_fades.rs;src/sound/driver/sound_fades.rs	verified	Tempo/echo volume/feedback/filter fades covered by driver tests
+native/ct/src/sound/driver/songs.c	src/sound/driver/songs.rs;src/sound/driver/main.rs	verified	Song start/keep/restore behavior covered by driver tests
+native/ct/src/sound/driver/sound_fades.c	src/sound/driver/sound_fades.rs	verified	Level fades, layer volumes, tempo/pitch/effect pitch and fade steps ported with tests
+native/ct/src/sound/driver/track_jumps.c	src/sound/driver/track_jumps.rs	verified	Loops, jumps and look-ahead note search ported with tests
+native/ct/src/sound/driver/track_levels.c	src/sound/driver/track_levels.rs;src/sound/driver/sound_fades.rs	verified	Track volume/pan fades and expression covered by sound_fades tests
+native/ct/src/sound/driver/track_lfo.c	src/sound/driver/track_lfo.rs	verified	Vibrato, tremolo, LFO steps and pan loops ported with tests
+native/ct/src/sound/driver/track_notes.c	src/sound/driver/track_notes.rs;src/sound/driver/main.rs	verified	Slides, instruments, envelopes and other-sample selection covered by driver tests
+native/ct/src/sound/driver/tracks.c	src/sound/driver/tracks.rs;src/sound/driver/main.rs	verified	Track event reader, commands, notes, slurs/rolls and stop behavior covered by driver tests
+native/ct/src/sound/driver/track_switches.c	src/sound/driver/track_switches.rs;src/sound/driver/main.rs	verified	Noise rates, pitch-mod, slur/roll switches covered by driver tests
+native/ct/src/sound/driver/voices.c	src/sound/driver/voices.rs	verified	Voice fades, slides, vibrato/tremolo and pan looping ported with tests
 native/ct/src/system/window_wipe.c	src/system/window_wipe.rs	verified	Ragged wipe and deterministic game random numbers ported with tests
 native/ct/src/video/picture.c	src/video/picture.rs	verified	Owned tile-set/map arena, lines, shifts, window edges/rows, ground, figures and reset ported with tests
 native/ct/src/video/view.c	src/video/view.rs	verified	Window shape to wide/tall view margins ported with tests

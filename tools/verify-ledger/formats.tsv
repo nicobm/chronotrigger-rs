@@ -16,3 +16,7 @@ flow records	core	test:src/system/flow.rs::chain_wakes_after_wait_frames_and_res
 state snapshot	core	test:src/state.rs::snapshots_restore_game_and_run_state	Owned AppState clone/restore for run-ahead
 frame ownership	core	test:src/system/frame.rs::frame_work_handoff_and_restart_flag	FrameWork handoff, frames_late and restart request
 game member helpers	save	test:src/system/game.rs::member_helpers_follow_march_slots	Marching order member lookup and NOBODY bit
+sample curve	dsp	test:src/sound/curve.rs::soft_weights_sum_to_one_for_many_rates_and_phases	Soft/flat sample curve weights and DSP Gaussian table
+sound message outlook	audio	test:src/sound/sound_request.rs::start_and_song_outlook_transitions	Game-side sound messages, outlook and answer sequencing
+sound driver	audio	test:src/sound/driver/main.rs::driver_start_initial_state	Driver clocks, messages, songs, effects and mixing
+synth	audio	test:src/sound/synth.rs::key_on_off_and_envelope_reach_silence	Synth voices, envelopes, loops, noise and echo

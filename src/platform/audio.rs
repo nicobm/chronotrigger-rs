@@ -32,6 +32,17 @@ pub trait AudioSource: Send + 'static {
     fn tick(&mut self);
 }
 
+impl AudioSource for crate::sound::driver::SoundDriver {
+    fn mix_fine(&mut self, lr: &mut [f32]) {
+        let fine_frames = (lr.len() / 2) as u32;
+        self.sound_mix(lr, fine_frames);
+    }
+
+    fn tick(&mut self) {
+        self.sound_tick();
+    }
+}
+
 fn open_stream() -> Result<oxisound_pulse::PulseOutputStream, OxiSoundError> {
     let device = PulseDevice::open_default(PulseDeviceRole::Sink, GAME_TITLE)?;
     let config = StreamConfig::builder()

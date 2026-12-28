@@ -19,13 +19,14 @@ real-data checks.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 71712 / 2828628 | 2366 / 83606 | 2.54% |
-| Rust verified by module tests | 43795 / 2828628 | 1407 / 83606 | 1.55% |
+| Rust implementation present (verified + ported + partial) | 174702 / 2828628 | 5688 / 83606 | 6.18% |
+| Rust verified by module tests | 144012 / 2828628 | 4634 / 83606 | 5.09% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
 | data | 7120 | 1123 |
 | input | 57949 | 3863 |
+| sound | 102990 | 100217 |
 | system | 26414 | 20169 |
 | video | 18640 | 18640 |
 <!-- PORT-LEDGER:END -->

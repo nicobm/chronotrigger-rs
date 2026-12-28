@@ -44,13 +44,14 @@ snapshot and the Rust module ledger.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 71712 / 2828628 | 2366 / 83606 | 2.54% |
-| Rust verified by module tests | 43795 / 2828628 | 1407 / 83606 | 1.55% |
+| Rust implementation present (verified + ported + partial) | 174702 / 2828628 | 5688 / 83606 | 6.18% |
+| Rust verified by module tests | 144012 / 2828628 | 4634 / 83606 | 5.09% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
 | data | 7120 | 1123 |
 | input | 57949 | 3863 |
+| sound | 102990 | 100217 |
 | system | 26414 | 20169 |
 | video | 18640 | 18640 |
 <!-- PORT-LEDGER:END -->
@@ -64,10 +65,10 @@ The generated verification ledger is in
 <!-- VERIFY-LEDGER:START -->
 | Metric | Covered | Required | Coverage |
 | :--- | ---: | ---: | ---: |
-| Golden format / pipeline checks | 17 | 17 | 100.00% |
-| Headless scenarios | 2 | 3 | 66.67% |
+| Golden format / pipeline checks | 21 | 21 | 100.00% |
+| Headless scenarios | 3 | 3 | 100.00% |
 | Live-asset scenarios | 0 | 2 | 0.00% |
-| All required scenarios | 2 | 5 | 40.00% |
+| All required scenarios | 3 | 5 | 60.00% |
 <!-- VERIFY-LEDGER:END -->
 ## Thanks
 
