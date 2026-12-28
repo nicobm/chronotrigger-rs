@@ -59,6 +59,18 @@ impl Framebuffer {
             pixel[3] = 255;
         }
     }
+
+    /// Writes the framebuffer as a binary PPM (P6) for headless visual checks
+    /// without adding an image-encoding dependency to the game binary.
+    pub fn write_ppm(&self, path: &std::path::Path) -> std::io::Result<()> {
+        use std::io::Write as _;
+        let mut out = Vec::with_capacity(self.pixels.len() / 4 * 3 + 32);
+        writeln!(out, "P6\n{} {}\n255", self.width, self.height)?;
+        for pixel in self.pixels.as_chunks::<4>().0 {
+            out.extend_from_slice(&pixel[..3]);
+        }
+        std::fs::write(path, out)
+    }
 }
 
 /// The game application driven by the platform loop.
@@ -564,6 +576,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
         next_frame: Instant,
         alt_down: bool,
         started: bool,
+        headless_frames: Option<u32>,
     }
 
     impl<A: App> Handler<A> {
@@ -592,6 +605,13 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
             self.app.draw(&mut self.framebuffer);
             if let Some(gpu) = self.gpu.as_mut() {
                 gpu.present(&self.framebuffer);
+            }
+            if let Some(remaining) = self.headless_frames.as_mut() {
+                if *remaining == 0 {
+                    event_loop.exit();
+                    return;
+                }
+                *remaining -= 1;
             }
             let _ = event_loop;
             self.next_frame = Instant::now() + Duration::from_millis(16);
@@ -765,6 +785,9 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
         let event_loop = builder
             .build()
             .map_err(|e| format!("Wayland event loop: {e}"))?;
+        let headless_frames = std::env::var("CT_HEADLESS_FRAMES")
+            .ok()
+            .and_then(|value| value.parse::<u32>().ok());
         let mut handler = Handler {
             app,
             gpu: None,
@@ -772,6 +795,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
             next_frame: Instant::now(),
             alt_down: false,
             started: false,
+            headless_frames,
         };
         event_loop
             .run_app(&mut handler)
