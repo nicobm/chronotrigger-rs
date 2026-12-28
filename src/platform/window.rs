@@ -585,14 +585,17 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
                 if self.framebuffer.width == 0 || self.framebuffer.height == 0 {
                     self.framebuffer.resize(size.width.max(1), size.height.max(1));
                 }
-                self.app.draw(&mut self.framebuffer);
-                if let Some(gpu) = self.gpu.as_mut() {
-                    gpu.present(&self.framebuffer);
-                }
-                let _ = event_loop;
-                self.next_frame = Instant::now() + Duration::from_millis(16);
-                event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
             }
+            if self.framebuffer.width == 0 || self.framebuffer.height == 0 {
+                self.framebuffer.resize(256, 224);
+            }
+            self.app.draw(&mut self.framebuffer);
+            if let Some(gpu) = self.gpu.as_mut() {
+                gpu.present(&self.framebuffer);
+            }
+            let _ = event_loop;
+            self.next_frame = Instant::now() + Duration::from_millis(16);
+            event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
         }
     }
 
