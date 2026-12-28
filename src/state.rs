@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use crate::data::tables::GameTables;
 use crate::data::{Data, DataError};
-use crate::input::pads::PadsState;
+use crate::input::pads::{MenuPadState, PadsState};
 use crate::input::touch::TouchState;
 use crate::input::typing::TypingState;
 use crate::input::Controls;
@@ -41,6 +41,7 @@ pub struct GameState {
     pub flow_main: FlowChain,
     pub random: RandomState,
     pub wipe: WipeState,
+    pub menu_pad: MenuPadState,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,6 +68,7 @@ impl Default for GameState {
             flow_main: FlowChain::new(),
             random: RandomState::default(),
             wipe: WipeState::default(),
+            menu_pad: MenuPadState::new(),
         }
     }
 }
