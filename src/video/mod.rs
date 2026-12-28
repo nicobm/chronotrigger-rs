@@ -3,6 +3,7 @@
 
 pub mod lines;
 pub mod picture;
+pub mod scenery;
 pub mod view;
 
 pub use lines::*;
