@@ -44,13 +44,14 @@ snapshot and the Rust module ledger.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 242467 / 2828628 | 7281 / 83606 | 8.57% |
+| Rust implementation present (verified + ported + partial) | 247274 / 2828628 | 7428 / 83606 | 8.74% |
 | Rust verified by module tests | 204264 / 2828628 | 6048 / 83606 | 7.22% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
 | data | 65081 | 51571 |
 | input | 57949 | 3863 |
+| menu | 4807 | 0 |
 | sound | 102990 | 100217 |
 | system | 26414 | 20169 |
 | video | 28444 | 28444 |
@@ -65,7 +66,7 @@ The generated verification ledger is in
 <!-- VERIFY-LEDGER:START -->
 | Metric | Covered | Required | Coverage |
 | :--- | ---: | ---: | ---: |
-| Golden format / pipeline checks | 26 | 26 | 100.00% |
+| Golden format / pipeline checks | 29 | 29 | 100.00% |
 | Headless scenarios | 3 | 3 | 100.00% |
 | Live-asset scenarios | 0 | 2 | 0.00% |
 | All required scenarios | 3 | 5 | 60.00% |

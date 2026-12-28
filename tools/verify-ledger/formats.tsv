@@ -25,3 +25,6 @@ table row layout	data	test:src/data/tables/mod.rs::cell_reads_fields_in_convert_
 table fixture loading	data	test:src/data/tables/field.rs::loads_field_numbers_from_fixture	Synthetic CTDATA fixture loading through typed table loaders
 shell picture views	data	test:src/data/tables/text.rs::shell_picture_view_parses_dots	Flexible ShellPicture byte view and block-table helpers
 scenery composition	video	test:src/video/scenery.rs::joined_piece_cuts_along_matching_seam	Scenery art pieces, seam cuts, mirroring and tile palette output
+menu pad layout	input	test:src/input/pads.rs::menu_layout_translates_confirm_and_directions	MenuTranslateWord/pad layout and repeat state
+playing-time clock	save	test:src/system/game.rs::playing_clock_counts_frames_seconds_minutes_and_hours	PlayTime digit counters and 100-hour flag
+flow snapshot cloning	core	test:src/system/flow.rs::cloning_chain_deep_copies_active_records_for_snapshots	Deep-copy of active flow records for run-ahead snapshots
