@@ -109,6 +109,138 @@ impl PadsState {
     }
 }
 
+/// `WORK_CONFIRM`, `WORK_MENU`, `WORK_CANCEL`, `WORK_DASH`, `WORK_EXCHANGE`,
+/// `WORK_MAP`, `WORK_PAGE_UP`, `WORK_PAGE_DOWN` in menus.
+pub const WORK_CONFIRM: Buttons = BUTTON_A;
+pub const WORK_MENU: Buttons = BUTTON_X;
+pub const WORK_CANCEL: Buttons = BUTTON_B;
+pub const WORK_DASH: Buttons = BUTTON_START;
+pub const WORK_EXCHANGE: Buttons = BUTTON_Y;
+pub const WORK_MAP: Buttons = BUTTON_SELECT;
+pub const WORK_PAGE_UP: Buttons = BUTTON_R;
+pub const WORK_PAGE_DOWN: Buttons = BUTTON_L;
+
+/// The default in-game button layout (`first_layout` in `menu/memory_setup.c`),
+/// in the format of `game.settings.buttons`.
+pub const FIRST_LAYOUT: [u8; 8] = [0x80, 0x08, 0x40, 0x08, 0x02, 0x04, 0x10, 0x20];
+
+const WORKS: [Buttons; 8] = [
+    WORK_CONFIRM,
+    WORK_CANCEL,
+    WORK_MENU,
+    WORK_DASH,
+    WORK_MAP,
+    WORK_EXCHANGE,
+    WORK_PAGE_UP,
+    WORK_PAGE_DOWN,
+];
+
+fn button_of(setting: u8) -> Buttons {
+    const UPPER: u8 = 0xF0;
+    const LOWER: u8 = 0x0F;
+    const LOWER_ON_PAD: u32 = 12;
+    Buttons::from(setting & UPPER)
+        | (Buttons::from(setting & LOWER) << LOWER_ON_PAD)
+}
+
+/// `MenuTranslateWord`: turns buttons into the menu works a layout gives them;
+/// directions stay as they are.
+#[must_use]
+pub fn menu_translate_word(held: Buttons, layout: &[u8; 8]) -> Buttons {
+    let mut done = held & BUTTONS_DIRECTIONS;
+    for (work, &setting) in WORKS.iter().zip(layout) {
+        let wanted = button_of(setting);
+        if wanted != 0 && (held & wanted) == wanted {
+            done |= work;
+        }
+    }
+    done
+}
+
+/// The state of `menu/frame_interrupt.c` pad reading (`MenuReadJoypad`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MenuPadState {
+    pub pad_now: Buttons,
+    pub pad_new: Buttons,
+    pub pad_again: Buttons,
+    pub frame_count: u8,
+    pub repeat_afresh: bool,
+    pub leave_button_held: bool,
+    pub button_repeat_wait: u8,
+    pub button_repeat_next: u8,
+    pub repeat_stage: u8,
+}
+
+impl MenuPadState {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            button_repeat_wait: 1,
+            button_repeat_next: 1,
+            repeat_stage: 1,
+            ..Self::default()
+        }
+    }
+
+    /// `MenuReadJoypad`: updates `buttons` from the pad and the game's
+    /// settings layout. Touch controls are empty on the desktop target.
+    pub fn read_joypad(
+        &mut self,
+        pads: &PadsState,
+        layout: &[u8; 8],
+        buttons: &mut PadButtons,
+    ) {
+        let before = self.pad_now;
+        let mut again = false;
+        self.pad_now = pads.pad_held(0);
+        self.pad_new = self.pad_now & !before;
+        if (self.pad_now & before) == 0 {
+            self.button_repeat_wait = self.button_repeat_next;
+        } else {
+            self.button_repeat_wait = self.button_repeat_wait.saturating_sub(1);
+            if self.button_repeat_wait == 0 {
+                again = true;
+                self.button_repeat_wait = self.button_repeat_next;
+            }
+        }
+        self.pad_again = if again { self.pad_now } else { self.pad_new };
+        buttons.bare = self.pad_now;
+        buttons.before = buttons.held;
+        buttons.held = menu_translate_word(pads.pad_buttons(0), layout)
+            | menu_translate_word(pads.pad_touched(0), &FIRST_LAYOUT);
+        buttons.pressed = buttons.held & !buttons.before;
+        buttons.repeating = if again {
+            buttons.held
+        } else {
+            buttons.pressed
+        };
+    }
+
+    /// `MenuFrameInput`: reads the pad and handles held-button repeat and the
+    /// Start+Cancel leave gesture.
+    pub fn frame_input(&mut self, pads: &PadsState, layout: &[u8; 8], buttons: &mut PadButtons) {
+        const REPEAT_WAITS: [u8; 2] = [5, 32];
+        if self.repeat_afresh {
+            self.button_repeat_next = 1;
+            self.button_repeat_wait = 1;
+        }
+        self.read_joypad(pads, layout, buttons);
+        if (self.pad_now & !BUTTON_START) == 0 {
+            self.repeat_stage = 1;
+        } else if self.pad_again != 0 {
+            self.repeat_stage = self.repeat_stage.saturating_sub(1);
+        }
+        self.button_repeat_next = REPEAT_WAITS
+            .get(usize::from(self.repeat_stage))
+            .copied()
+            .unwrap_or(1);
+        self.repeat_afresh = false;
+        if (self.pad_now & BUTTON_START) != 0 && (buttons.held & WORK_CANCEL) != 0 {
+            self.leave_button_held = true;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +257,17 @@ mod tests {
         assert_eq!(maps & BUTTON_SELECT, BUTTON_SELECT);
         assert_eq!(maps & BUTTON_START, BUTTON_START);
         assert_eq!(buttons_of(1 << Action::Confirm.index(), &typing), BUTTON_A);
+    }
+
+    #[test]
+    fn menu_layout_translates_confirm_and_directions() {
+        let held = BUTTON_A | BUTTON_UP;
+        let out = menu_translate_word(held, &FIRST_LAYOUT);
+        assert_eq!(out & WORK_CONFIRM, WORK_CONFIRM);
+        assert_eq!(out & (BUTTON_UP | BUTTON_DOWN), BUTTON_UP);
+        // FIRST_LAYOUT confirm is A (0x80); no other work is triggered by A.
+        assert_eq!(out & WORK_CANCEL, 0);
+        assert_eq!(button_of(0x80), BUTTON_A);
     }
 
     #[test]

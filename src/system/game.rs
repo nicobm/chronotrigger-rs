@@ -308,6 +308,31 @@ pub fn member_there(game: &Game, place: usize) -> bool {
         .is_some_and(|slot| (slot & NOBODY) == 0)
 }
 
+/// `play_time_goes_on` (`menu/frame_interrupt.c`): one frame of the
+/// playing clock, digit by digit, unless stopped.
+pub fn play_time_goes_on(game: &mut Game, stopped: bool) {
+    const LIMITS: [u8; 6] = [60, 60, 10, 6, 10, 10];
+    if stopped {
+        return;
+    }
+    let counters: [&mut u8; 6] = [
+        &mut game.time.frames,
+        &mut game.time.seconds,
+        &mut game.time.minute_ones,
+        &mut game.time.minute_tens,
+        &mut game.time.hour_ones,
+        &mut game.time.hour_tens,
+    ];
+    for (counter, limit) in counters.into_iter().zip(LIMITS) {
+        *counter = counter.saturating_add(1);
+        if *counter < limit {
+            return;
+        }
+        *counter = 0;
+    }
+    game.time.past_hundred_hours = true;
+}
+
 /// Story byte offsets known to parts other than the event scripts.
 pub mod story_byte {
     pub const PROGRESS: usize = 0x000;
@@ -350,6 +375,27 @@ mod tests {
         assert_eq!(game.names.len(), NAMES);
         assert_eq!(game.characters.len(), CHARACTERS);
         assert_eq!(game.story.len(), STORY_BYTES);
+    }
+
+    #[test]
+    fn playing_clock_counts_frames_seconds_minutes_and_hours() {
+        let mut game = Game::default();
+        game.time.frames = 59;
+        game.time.seconds = 59;
+        play_time_goes_on(&mut game, false);
+        assert_eq!(game.time.frames, 0);
+        assert_eq!(game.time.seconds, 0);
+        assert_eq!(game.time.minute_ones, 1);
+        play_time_goes_on(&mut game, true);
+        assert_eq!(game.time.frames, 0);
+        game.time.hour_tens = 9;
+        game.time.hour_ones = 9;
+        game.time.minute_tens = 5;
+        game.time.minute_ones = 9;
+        game.time.seconds = 59;
+        game.time.frames = 59;
+        play_time_goes_on(&mut game, false);
+        assert!(game.time.past_hundred_hours);
     }
 
     #[test]
