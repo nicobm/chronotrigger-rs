@@ -13,7 +13,7 @@ use crate::input::Controls;
 use crate::system::flow::FlowChain;
 use crate::system::game::{BattleRequest, Game, SceneRequest};
 use crate::system::settings::SettingsState;
-use crate::system::system::SystemState;
+use crate::system::frame::SystemState;
 use crate::system::types::LanguageState;
 use crate::system::window_wipe::{RandomState, WipeState};
 use crate::video::picture::{Picture, VideoResources};
@@ -70,7 +70,7 @@ impl Default for GameState {
 /// State of this run of the program, not of the played game: devices,
 /// settings and the window's view. A step ahead is put back with this too,
 /// but a quick save leaves it alone.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct RunState {
     pub settings: SettingsState,
     pub controls: Controls,
@@ -80,21 +80,6 @@ pub struct RunState {
     pub system: SystemState,
     pub view: View,
     pub own_language_frame: bool,
-}
-
-impl Default for RunState {
-    fn default() -> Self {
-        Self {
-            settings: SettingsState::default(),
-            controls: Controls::default(),
-            typing: TypingState::default(),
-            touch: TouchState::default(),
-            pads: PadsState::default(),
-            system: SystemState::default(),
-            view: View::default(),
-            own_language_frame: false,
-        }
-    }
 }
 
 /// Everything the game loop mutates on the game thread.

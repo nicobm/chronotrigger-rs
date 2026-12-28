@@ -13,5 +13,5 @@ picture line tables	video	test:src/video/picture.rs::picture_lines_initialise_fr
 window shapes	video	test:src/system/circle_window.rs::circle_span_has_expected_symmetry	Round, flat, long and four-corner shapes
 flow records	core	test:src/system/flow.rs::chain_wakes_after_wait_frames_and_resets	Typed keep records, waits and nested depth
 state snapshot	core	test:src/state.rs::snapshots_restore_game_and_run_state	Owned AppState clone/restore for run-ahead
-frame ownership	core	test:src/system/system.rs::frame_work_handoff_and_restart_flag	FrameWork handoff, frames_late and restart request
+frame ownership	core	test:src/system/frame.rs::frame_work_handoff_and_restart_flag	FrameWork handoff, frames_late and restart request
 game member helpers	save	test:src/system/game.rs::member_helpers_follow_march_slots	Marching order member lookup and NOBODY bit
