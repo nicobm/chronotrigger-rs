@@ -6,6 +6,10 @@
 //! this value instead of raw memory copying. State of the run (window view,
 //! settings, input devices) is kept apart from state of the played game.
 
+use std::sync::Arc;
+
+use crate::data::tables::GameTables;
+use crate::data::{Data, DataError};
 use crate::input::pads::PadsState;
 use crate::input::touch::TouchState;
 use crate::input::typing::TypingState;
@@ -87,12 +91,33 @@ pub struct RunState {
 pub struct AppState {
     pub game: GameState,
     pub run: RunState,
+    /// Immutable typed data tables for the selected language, shared by
+    /// snapshots through `Arc` and replaced when the language changes.
+    pub tables: Option<Arc<GameTables<'static>>>,
 }
 
 impl AppState {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Loads the typed tables for the currently selected language from the
+    /// process-wide data.
+    pub fn load_tables(&mut self, data: &'static Data) -> Result<(), DataError> {
+        let language = data.language();
+        self.tables = Some(Arc::new(GameTables::load(data, language)?));
+        Ok(())
+    }
+
+    /// Replaces the tables after a language change or state restore.
+    pub fn reload_tables(&mut self, data: &'static Data) -> Result<(), DataError> {
+        self.load_tables(data)
+    }
+
+    #[must_use]
+    pub fn tables(&self) -> Option<&GameTables<'static>> {
+        self.tables.as_deref()
     }
 
     /// Takes a run-ahead snapshot. The sound driver lives on the audio thread
