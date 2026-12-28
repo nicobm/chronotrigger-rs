@@ -75,6 +75,20 @@ impl DataRecord for i64 {
     }
 }
 
+/// Fixed arrays of records, read in order. Used for the reference's fixed-size
+/// rows and nested arrays (for example `u8[8][8]` or `Cell[32][32]`).
+impl<T: DataRecord, const N: usize> DataRecord for [T; N] {
+    const SIZE: usize = T::SIZE * N;
+
+    fn read(reader: &mut Reader<'_>) -> Option<Self> {
+        let mut items = Vec::with_capacity(N);
+        for _ in 0..N {
+            items.push(T::read(reader)?);
+        }
+        items.try_into().ok()
+    }
+}
+
 /// Bounds-checked little-endian cursor.
 #[derive(Clone, Debug)]
 pub struct Reader<'a> {
