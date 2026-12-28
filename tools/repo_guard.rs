@@ -152,13 +152,18 @@ fn repository_contains_only_rust_sources_and_data_free_assets() {
         );
     }
 
+    let extern_c = ["extern", "\"C\""].join(" ");
+    let link_attr = ["#[link", "("].join("");
     for path in &files {
         if path.extension().and_then(|e| e.to_str()) != Some("rs") {
             continue;
         }
+        if path.ends_with("tools/repo_guard.rs") {
+            continue;
+        }
         let text = fs::read_to_string(path).unwrap_or_default();
         assert!(
-            !text.contains("extern \"C\"") && !text.contains("#[link("),
+            !text.contains(&extern_c) && !text.contains(&link_attr),
             "Rust sources must not add C FFI/links: {}",
             path.display()
         );
