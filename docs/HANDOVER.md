@@ -46,16 +46,20 @@ is committed.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
-## Pending background worktrees
+## Paused subagent worktrees (WIP committed)
 
-These were launched from main and may have commits on their branches; merge or
-inspect them when resuming:
+Both background subagents were interrupted for the end of the session and
+their work-in-progress was committed on their branches (not yet reviewed,
+compiled or merged; may be incomplete):
 
-- `renderer-port` at `/tmp/opencode/ct-renderer`: video software/logical
-  renderer for picture_draw/picture_ground/picture_windows on top of the video
+- `renderer-port` at `/tmp/opencode/ct-renderer`, WIP commit `2cb35a0`:
+  video renderer `src/video/draw.rs` + `src/video/mod.rs` on top of the video
   model.
-- `world-port` at `/tmp/opencode/ct-world`: world map area + shared text
-  engine (`src/world`), with `WorldState` added to `GameState`.
+- `world-port` at `/tmp/opencode/ct-world`, WIP commit `34708c0`: world map
+  area + shared text engine under `src/world/`.
+
+Resume by inspecting compiling/testing those branches, finishing them, then
+merging into `main` and updating ledger rows.
 
 Merged worktrees/branches still present: `sound-port`, `tables-port`,
 `scenery-port`.
