@@ -28,3 +28,5 @@ scenery composition	video	test:src/video/scenery.rs::joined_piece_cuts_along_mat
 menu pad layout	input	test:src/input/pads.rs::menu_layout_translates_confirm_and_directions	MenuTranslateWord/pad layout and repeat state
 playing-time clock	save	test:src/system/game.rs::playing_clock_counts_frames_seconds_minutes_and_hours	PlayTime digit counters and 100-hour flag
 flow snapshot cloning	core	test:src/system/flow.rs::cloning_chain_deep_copies_active_records_for_snapshots	Deep-copy of active flow records for run-ahead snapshots
+pure-Rust repository guard	repo	test:tools/repo_guard.rs::repository_contains_only_rust_sources_and_data_free_assets	Only Rust sources/tools, no C/Python/shell/JS or C build crates, no FFI links
+data-free repository guard	repo	test:tools/repo_guard.rs::no_game_data_or_rom_files_in_repo	No ROM/game.dat/save data or binary magic files committed

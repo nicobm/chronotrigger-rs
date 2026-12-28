@@ -16,6 +16,11 @@
   repository must always be written in Rust, the only programming language
   used here. Do not add Python, shell, JavaScript, Perl or any other language
   scripts; add a Cargo binary/example/test under `tools/` or `src/` instead.
+  The repository itself must remain 100% Rust source/tools: `tools/repo_guard.rs`
+  enforces this together with no C/Python/shell/JS files, no C build crates in
+  `Cargo.toml`, no `extern "C"`/`#[link]` in our Rust code, and no committed game
+  data or ROMs. The upstream Python converter is reference-only outside this
+  repo; any converter shipped here must be Rust.
 - No C/C++ build dependencies and no C/C++ game code. Platform choices mirror
   `th06-rs`: Linux only, Wayland only, Vulkan by default, pure OpenGL/EGL
   optional via `--no-default-features --features gl`, pure-Rust audio through

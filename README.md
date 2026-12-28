@@ -66,7 +66,7 @@ The generated verification ledger is in
 <!-- VERIFY-LEDGER:START -->
 | Metric | Covered | Required | Coverage |
 | :--- | ---: | ---: | ---: |
-| Golden format / pipeline checks | 29 | 29 | 100.00% |
+| Golden format / pipeline checks | 31 | 31 | 100.00% |
 | Headless scenarios | 3 | 3 | 100.00% |
 | Live-asset scenarios | 0 | 2 | 0.00% |
 | All required scenarios | 3 | 5 | 60.00% |

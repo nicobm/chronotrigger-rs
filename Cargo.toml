@@ -25,6 +25,10 @@ path = "tools/bin/verify-ledger.rs"
 name = "check_data"
 path = "tools/check_data.rs"
 
+[[test]]
+name = "repo_guard"
+path = "tools/repo_guard.rs"
+
 [features]
 default = ["vulkan"]
 # Shared Linux/Wayland native platform (winit + runtime-selected wgpu backend).
