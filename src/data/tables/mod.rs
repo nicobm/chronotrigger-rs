@@ -9,6 +9,7 @@
 
 use super::cursor::{DataRecord, Reader, parse_records};
 use super::format::{BlockSet, Data, DataError};
+pub use crate::video::lines::{Cell, Tile};
 
 pub mod battle_gfx;
 pub mod enums;
@@ -55,12 +56,8 @@ macro_rules! record {
 }
 pub(crate) use record;
 
-/// An 8 by 8 tile, one dot per byte (`video/picture.h`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Tile {
-    pub dots: [[u8; 8]; 8],
-}
-
+/// The picture primitives live in `video::lines` so the game and its data
+/// tables share one `Tile` and one `Cell` type.
 impl DataRecord for Tile {
     const SIZE: usize = 64;
 
@@ -75,29 +72,24 @@ impl DataRecord for Tile {
 
 /// One map cell: tile, palette, priority and the two flips (`Cell` /
 /// `nshvc_map_entry`, written by `convert/pictures.py` as `<H4B`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Cell {
-    pub tile: u16,
-    pub palette: u8,
-    pub priority: u8,
-    pub hflip: bool,
-    pub vflip: bool,
-}
+impl DataRecord for Cell {
+    const SIZE: usize = 6;
 
-record!(Cell, 6, r => {
-    let tile = r.u16()?;
-    let palette = r.u8()?;
-    let priority = r.u8()?;
-    let hflip = read_bool(r)?;
-    let vflip = read_bool(r)?;
-    Cell {
-        tile,
-        palette,
-        priority,
-        hflip,
-        vflip,
+    fn read(reader: &mut Reader<'_>) -> Option<Self> {
+        let tile = reader.u16()?;
+        let palette = reader.u8()?;
+        let priority = reader.u8()?;
+        let hflip = u8::from(read_bool(reader)?);
+        let vflip = u8::from(read_bool(reader)?);
+        Some(Self {
+            tile,
+            palette,
+            priority,
+            hflip,
+            vflip,
+        })
     }
-});
+}
 
 /// A text glyph: 12 rows of 12 dots, values 0 to 3 (`text_tables.h`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -236,8 +228,8 @@ mod tests {
                 tile: 0x1234,
                 palette: 2,
                 priority: 1,
-                hflip: true,
-                vflip: false,
+                hflip: 1,
+                vflip: 0,
             }
         );
         assert!(reader.finish());

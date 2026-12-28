@@ -20,3 +20,8 @@ sample curve	dsp	test:src/sound/curve.rs::soft_weights_sum_to_one_for_many_rates
 sound message outlook	audio	test:src/sound/sound_request.rs::start_and_song_outlook_transitions	Game-side sound messages, outlook and answer sequencing
 sound driver	audio	test:src/sound/driver/main.rs::driver_start_initial_state	Driver clocks, messages, songs, effects and mixing
 synth	audio	test:src/sound/synth.rs::key_on_off_and_envelope_reach_silence	Synth voices, envelopes, loops, noise and echo
+table record layouts	data	test:src/data/tables/game.rs::representative_record_sizes_are_available_on_game_tables	Representative scene, character, item, battle, menu and world record sizes
+table row layout	data	test:src/data/tables/mod.rs::cell_reads_fields_in_convert_order	Convert-order little-endian field parsing for shared Cell/Tile records
+table fixture loading	data	test:src/data/tables/field.rs::loads_field_numbers_from_fixture	Synthetic CTDATA fixture loading through typed table loaders
+shell picture views	data	test:src/data/tables/text.rs::shell_picture_view_parses_dots	Flexible ShellPicture byte view and block-table helpers
+scenery composition	video	test:src/video/scenery.rs::joined_piece_cuts_along_matching_seam	Scenery art pieces, seam cuts, mirroring and tile palette output

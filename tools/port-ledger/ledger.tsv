@@ -1,5 +1,41 @@
 module	rust_targets	status	notes
-native/ct/src/data/data.c	src/data/format.rs;src/data/mod.rs	partial	CTDATA reader, section validation, language/restored selection and block sets ported; per-part table binding hooks arrive with the typed table loaders
+native/ct/src/data/data.c	src/data/format.rs;src/data/mod.rs;src/data/tables/game.rs	partial	CTDATA reader/writer, section validation, language/restored selection, block sets and typed per-part loading ported; touch-text rewriting and platform asset wrapper remain partial
+native/ct/src/data/battle_attacks_tables.c	src/data/tables/items.rs	verified	Attack records, techniques and steps ported in typed items/battle loaders with size tests
+native/ct/src/data/battle_enemies_tables.c	src/data/tables/items.rs	verified	Enemy records, loot, scripts, conditions and actions ported with size tests
+native/ct/src/data/battle_party_tables.c	src/data/tables/items.rs	verified	Party records, techniques and level-gain tables ported with size tests
+native/ct/src/data/btlgfx_actions_tables.c	src/data/tables/battle_gfx.rs	verified	Battle graphics action tables ported with record-size tests
+native/ct/src/data/btlgfx_effects_tables.c	src/data/tables/battle_gfx.rs	verified	Battle graphics effect tables ported with record-size tests
+native/ct/src/data/btlgfx_figures_tables.c	src/data/tables/battle_gfx.rs	verified	Battle graphics figures tables ported with record-size tests
+native/ct/src/data/btlgfx_scene_tables.c	src/data/tables/battle_gfx.rs	verified	Battle graphics scene tables ported with record-size tests
+native/ct/src/data/btlgfx_windows_tables.c	src/data/tables/battle_gfx.rs	verified	Battle graphics window tables ported with record-size tests
+native/ct/src/data/field_figures_tables.c	src/data/tables/field.rs	verified	Field figure art, looks and colour tables ported with size tests
+native/ct/src/data/field_moving_tables.c	src/data/tables/field.rs	verified	Field moving tile/sprite tables ported with size tests
+native/ct/src/data/field_numbers_tables.c	src/data/tables/field.rs	verified	Field number tables ported with synthetic fixture loader test
+native/ct/src/data/field_places_tables.c	src/data/tables/field.rs	verified	Field place records, exits, chests and layouts ported with size tests
+native/ct/src/data/field_screen_tables.c	src/data/tables/field.rs	verified	Field screen/palette/moving-colour tables ported with size tests
+native/ct/src/data/field_scripts_tables.c	src/data/tables/field.rs	verified	Field script/event tables ported with size tests
+native/ct/src/data/field_sides_tables.c	src/data/tables/field.rs	verified	Field side scenery tables ported with size tests
+native/ct/src/data/items_tables.c	src/data/tables/items.rs	verified	Item facts, equipment and use tables ported with record-size tests
+native/ct/src/data/menu_lists_tables.c	src/data/tables/menus.rs	verified	Menu list tables ported with record-size tests
+native/ct/src/data/menu_pictures_tables.c	src/data/tables/menus.rs	verified	Menu picture tables ported with record-size tests
+native/ct/src/data/menu_screens_tables.c	src/data/tables/menus.rs	verified	Menu screen tables ported with record-size tests
+native/ct/src/data/pause_tables.c	src/data/tables/menus.rs	verified	Pause screen art, glyphs, faces, chapters and eras ported with record-size tests
+native/ct/src/data/scene_core_tables.c	src/data/tables/scenes.rs	verified	Scene scripts, sine/letter tables, digits and routines ported with size tests
+native/ct/src/data/scene_craft_tables.c	src/data/tables/scenes.rs	verified	Craft scene tables ported with size tests
+native/ct/src/data/scene_flight_tables.c	src/data/tables/scenes.rs	verified	Flight scene tables ported with size tests
+native/ct/src/data/scene_future_tables.c	src/data/tables/scenes.rs	verified	Future scene tables ported with size tests
+native/ct/src/data/scene_race_tables.c	src/data/tables/scenes.rs	verified	Race scene tables ported with size tests
+native/ct/src/data/scene_staff_tables.c	src/data/tables/scenes.rs	verified	Staff roll scene tables ported with size tests
+native/ct/src/data/scene_title_tables.c	src/data/tables/scenes.rs	verified	Title scene tables ported with size tests
+native/ct/src/data/scene_turning_tables.c	src/data/tables/scenes.rs	verified	Turning picture scene tables ported with size tests
+native/ct/src/data/scene_whirl_tables.c	src/data/tables/scenes.rs	verified	Whirl scene tables ported with size tests
+native/ct/src/data/shell_tables.c	src/data/tables/text.rs	verified	First names, lock letters, era map pictures and touch picture blocks ported with fixture tests
+native/ct/src/data/text_tables.c	src/data/tables/text.rs	verified	Text glyphs, widths, names and block tables ported with fixture tests
+native/ct/src/data/touch_texts.c	src/data/tables/touch_texts.rs	partial	Touch text constants and NewWords shapes ported; text rewriting (touch_texts_make) waits for the touch-control UI port
+native/ct/src/data/world_dial_tables.c	src/data/tables/world.rs	verified	World dial tables ported with record-size tests
+native/ct/src/data/world_figures_tables.c	src/data/tables/world.rs	verified	World figure tables ported with record-size tests
+native/ct/src/data/world_map_tables.c	src/data/tables/world.rs	verified	World map tables ported with record-size tests
+native/ct/src/data/world_script_tables.c	src/data/tables/world.rs	verified	World script tables ported with record-size tests
 native/ct/src/data/sound_tables.c	src/data/sound_tables.rs	verified	All sound table record layouts and typed loaders parsed safely with size/loader tests
 native/ct/src/input/controls.c	src/input/controls.rs	partial	Keyboard, controller hotplug, bindings, actions and pause bindings ported; phone touch overlay reports no held buttons on the desktop target
 native/ct/src/input/pads.c	src/input/pads.rs	partial	Action-to-pad mapping, direction cancellation and typing remap ported; touch contribution is desktop-empty
@@ -34,4 +70,5 @@ native/ct/src/sound/driver/track_switches.c	src/sound/driver/track_switches.rs;s
 native/ct/src/sound/driver/voices.c	src/sound/driver/voices.rs	verified	Voice fades, slides, vibrato/tremolo and pan looping ported with tests
 native/ct/src/system/window_wipe.c	src/system/window_wipe.rs	verified	Ragged wipe and deterministic game random numbers ported with tests
 native/ct/src/video/picture.c	src/video/picture.rs	verified	Owned tile-set/map arena, lines, shifts, window edges/rows, ground, figures and reset ported with tests
+native/ct/src/video/scenery.c	src/video/scenery.rs	verified	Side scenery art composition, seam cutting, piece kinds and nearest-colour tile output ported with tests
 native/ct/src/video/view.c	src/video/view.rs	verified	Window shape to wide/tall view margins ported with tests
