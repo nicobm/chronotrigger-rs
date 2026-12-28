@@ -3,6 +3,7 @@
 use super::super::cursor::{DataRecord, Reader};
 use super::super::format::{BlockSet, Data, DataError};
 use super::{CHARACTERS, Glyph, NAME_LETTERS, NAMES};
+pub use super::enums::{MemberPicture, ShellPictureNumber};
 
 // ---- text_tables.h ----
 

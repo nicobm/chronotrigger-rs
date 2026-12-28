@@ -11,6 +11,7 @@ use super::cursor::{DataRecord, Reader, parse_records};
 use super::format::{BlockSet, Data, DataError};
 
 pub mod battle_gfx;
+pub mod enums;
 pub mod field;
 pub mod game;
 pub mod items;
@@ -20,6 +21,10 @@ pub mod text;
 pub mod touch_texts;
 pub mod world;
 
+pub use enums::{
+    MenuList, MenuTextCodes, MemberPicture, SceneRoutine, ShellPictureNumber, WorldCommand,
+    WorldEngineScript, WorldObjectKind, WorldRoutine, WorldValue,
+};
 pub use game::GameTables;
 
 // Shared counts from `system/game.h` used by several data parts.

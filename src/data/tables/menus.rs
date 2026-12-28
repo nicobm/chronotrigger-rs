@@ -4,6 +4,7 @@
 use super::super::cursor::DataRecord;
 use super::super::format::{BlockSet, Data, DataError};
 use super::{CHARACTERS, Glyph, Tile, read_bool, record};
+pub use super::enums::{MenuList, MenuTextCodes};
 
 // ---- pause_tables.h ----
 

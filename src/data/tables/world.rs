@@ -3,6 +3,7 @@
 use super::super::cursor::DataRecord;
 use super::super::format::{BlockSet, Data, DataError};
 use super::{Cell, read_bool, record, rows};
+pub use super::enums::{WorldCommand, WorldEngineScript, WorldObjectKind, WorldRoutine, WorldValue};
 
 // ---- world_script_tables.h ----
 

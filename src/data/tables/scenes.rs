@@ -3,6 +3,7 @@
 
 use super::super::format::{Data, DataError};
 use super::{Cell, Tile, byte_rows, read_bool, record, rows};
+pub use super::enums::SceneRoutine;
 
 // ---- scene_core_tables.h ----
 
