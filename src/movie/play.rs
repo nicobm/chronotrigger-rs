@@ -1,6 +1,7 @@
 //! `movie.c`: which movie shows, how far it is, and what ends it.
 
 use crate::input::pads::{BUTTON_A, Buttons};
+use crate::input::touch_game::{TouchGame, TouchLayout, TouchSpot, spot_bit};
 use crate::movie::{FADE_UPDATES, Movie, MovieShown, UPDATES_A_FRAME};
 use crate::system::flow::{Flow, FlowChain};
 use crate::system::frame::FrameWorkId;
@@ -40,6 +41,16 @@ pub fn movie_off(shown: &mut MovieShown, host: &mut dyn MovieHost) {
 #[must_use]
 pub fn movie_frame_due(shown: &MovieShown) -> u32 {
     shown.frame_due()
+}
+
+/// `MovieTouchGame`: a touch anywhere goes on, like SPOT_NEXT.
+#[must_use]
+pub fn movie_touch_game() -> TouchGame {
+    TouchGame {
+        layout: TouchLayout::Talk,
+        spots: spot_bit(TouchSpot::Next),
+        ..TouchGame::default()
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -205,6 +216,13 @@ mod tests {
         fn restore_frame_work(&mut self, work: Option<FrameWorkId>) {
             self.frame_work = work;
         }
+    }
+
+    #[test]
+    fn touch_game_while_a_movie_shows_advances_on_a_tap() {
+        let game = movie_touch_game();
+        assert_eq!(game.layout, TouchLayout::Talk);
+        assert_eq!(game.spots, spot_bit(TouchSpot::Next));
     }
 
     #[test]
