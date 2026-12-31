@@ -9,6 +9,7 @@ pub mod numbers;
 pub mod path_circles;
 pub mod path_homing;
 pub mod path_lines;
+pub mod path_stepper;
 pub mod path_sums;
 pub mod screen;
 pub mod screen_tables;
