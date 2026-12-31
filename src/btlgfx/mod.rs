@@ -2,6 +2,7 @@
 //! screen effects.
 
 pub mod art;
+pub mod battle_palettes;
 pub mod effect_arithmetic;
 pub mod effect_tiles;
 pub mod figures;

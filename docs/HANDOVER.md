@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 404 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 406 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 33.59% reference C bytes present, 30.86% verified
+- Translation ledger: about 33.80% reference C bytes present, 31.07% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -133,8 +133,8 @@ is committed.
     proximity and curved homing, battle window rows, shapes, triangles,
     slanting line, frame copies, window effects, living-background waves and
     effect/sprite tile loading, straight/leap path lines, circle/walk/orbit/
-    shake paths and per-frame path stepping (43,179 bytes verified; screen
-    and figure state partial).
+    shake paths, per-frame path stepping and battle palette changes/holds
+    (49,326 bytes verified; screen and figure state partial).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
