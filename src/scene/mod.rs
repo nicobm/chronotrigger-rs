@@ -5,6 +5,7 @@
 //! and individual scene routines are ported in their own modules.
 
 pub mod colours;
+pub mod craft_flight;
 pub mod fades;
 pub mod flight_flyer;
 pub mod flight_lamps;
@@ -399,6 +400,7 @@ pub struct SceneState {
     pub title: TitleState,
     pub whirl: WhirlState,
     pub craft: CraftState,
+    pub craft_side_view: crate::video::picture::Figure,
     pub flight: FlightState,
     pub flight_flyer: flight_flyer::FlightFlyerState,
     pub flight_lamps: flight_lamps::FlightLamps,
@@ -440,6 +442,7 @@ impl Default for SceneState {
             title: TitleState::default(),
             whirl: WhirlState::default(),
             craft: CraftState::default(),
+            craft_side_view: crate::video::picture::Figure::default(),
             flight: FlightState::default(),
             flight_flyer: flight_flyer::FlightFlyerState::default(),
             flight_lamps: flight_lamps::FlightLamps::default(),
