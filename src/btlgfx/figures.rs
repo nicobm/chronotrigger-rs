@@ -138,6 +138,11 @@ pub struct FigurePicture {
     pub usual_priority: u8,
     pub trail: FigureTrail,
     pub play: FigurePlay,
+    pub flicker_countdown: u8,
+    pub flicker_other: bool,
+    pub part_of_special_enemy: bool,
+    pub path_on: bool,
+    pub path_begun: u8,
 }
 
 impl Default for FigurePicture {
@@ -163,6 +168,11 @@ impl Default for FigurePicture {
             usual_priority: 0,
             trail: FigureTrail::default(),
             play: FigurePlay::default(),
+            flicker_countdown: 0,
+            flicker_other: false,
+            part_of_special_enemy: false,
+            path_on: false,
+            path_begun: 0,
         }
     }
 }
@@ -175,6 +185,23 @@ pub struct EnemyMotion {
     pub walk_step: u8,
     pub heading: u8,
     pub walk_from: Point,
+}
+
+/// The twelve colours of an effect that go round on the fighters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ColourRound {
+    pub on: bool,
+    pub background_too: bool,
+    pub countdown: u8,
+    pub period: u8,
+}
+
+/// A special enemy that asks something of the picture of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SpecialEnemy {
+    pub kind: u8,
+    pub ends: bool,
+    pub first_colour: u8,
 }
 
 /// The figure/effect-sprite state used by the motion paths.
@@ -193,4 +220,6 @@ pub struct FigureMotionState {
     pub enemy_motion: [EnemyMotion; ENEMIES],
     pub action_playing: bool,
     pub walks_held: bool,
+    pub colour_round: ColourRound,
+    pub special_enemy: SpecialEnemy,
 }

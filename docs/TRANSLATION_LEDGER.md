@@ -19,12 +19,12 @@ real-data checks.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 1045745 / 2828628 | 31326 / 83606 | 36.97% |
-| Rust verified by module tests | 964860 / 2828628 | 28751 / 83606 | 34.11% |
+| Rust implementation present (verified + ported + partial) | 1058111 / 2828628 | 31668 / 83606 | 37.41% |
+| Rust verified by module tests | 977226 / 2828628 | 29093 / 83606 | 34.55% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
-| btlgfx | 144679 | 135226 |
+| btlgfx | 157045 | 147592 |
 | data | 66490 | 66490 |
 | input | 57949 | 3863 |
 | menu | 4807 | 0 |

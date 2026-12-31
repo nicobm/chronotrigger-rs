@@ -99,7 +99,7 @@ native/ct/src/btlgfx/screen_tables.c	src/btlgfx/screen_tables.rs	verified	Living
 native/ct/src/btlgfx/effect_tiles.c	src/btlgfx/effect_tiles.rs	verified	Screen effect tile sets, empty-cell clears and action sprite set loading ported with tests
 native/ct/src/btlgfx/path_lines.c	src/btlgfx/path_lines.rs	verified	Straight line and leap paths, high leaps, figure shifts and effect sprite leap placement ported with tests
 native/ct/src/btlgfx/path_circles.c	src/btlgfx/path_circles.rs	verified	Walking, circles, ovals, orbits and figure shaking ported with tests
-native/ct/src/btlgfx/btlgfx_figures_state.c	src/btlgfx/figures.rs	partial	Figure shifts, shakes, marks, body fields, enemy motion and effect-sprite play/order state ported with tests; full battle figure/sprite state pending
+native/ct/src/btlgfx/btlgfx_figures_state.c	src/btlgfx/figures.rs	partial	Figure shifts, shakes, marks, body/number/trail/play/flicker fields, colour round, special enemy, enemy motion and effect-sprite play/order state ported with tests; full battle figure/sprite state pending
 native/ct/src/btlgfx/path_stepper.c	src/btlgfx/path_stepper.rs	verified	Per-frame mover stepping, motion dispatch and enemy walking between actions ported with tests
 native/ct/src/btlgfx/battle_palettes.c	src/btlgfx/battle_palettes.rs	verified	Sprite palette swap, white lines, scene palette moves/loads and palette animation hold ported with tests
 native/ct/src/btlgfx/fighter_pictures.c	src/btlgfx/fighter_pictures.rs	verified	Figure pose tile/sprite building, room toggling, huge-figure first picture and forget_picture ported with tests
@@ -121,6 +121,8 @@ native/ct/src/btlgfx/script_figure_looks.c	src/btlgfx/script_figure_looks.rs	ver
 native/ct/src/btlgfx/script_walks.c	src/btlgfx/script_walks.rs	verified	Walk-on, fixed/free step walk commands, closed-ground and fighter-meets checks ported with tests
 native/ct/src/btlgfx/script_leaps.c	src/btlgfx/script_leaps.rs	verified	Marked-point leaps/dips, high leap, dash timing, waits and way-point marking ported with tests
 native/ct/src/btlgfx/script_animations.c	src/btlgfx/script_animations.rs	verified	Figure/sprite animation play, play-once, show-first/show-step and speed commands ported with tests
+native/ct/src/btlgfx/script_palettes.c	src/btlgfx/script_palettes.rs	verified	Action colour/loop commands, fighter effect colours, colour round and flicker commands ported with tests
+native/ct/src/btlgfx/action_actors.c	src/btlgfx/action_actors.rs	verified	Action clear, taken-square marking and actor/helper/target setup ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

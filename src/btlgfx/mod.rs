@@ -1,6 +1,7 @@
 //! `native/ct/src/btlgfx`: the battle's picture, figures, ways and
 //! screen effects.
 
+pub mod action_actors;
 pub mod art;
 pub mod battle_palettes;
 pub mod effect_arithmetic;
@@ -28,6 +29,7 @@ pub mod script_headings;
 pub mod script_leaps;
 pub mod script_marks;
 pub mod script_numbers;
+pub mod script_palettes;
 pub mod script_places;
 pub mod script_points;
 pub mod script_straight_ways;
