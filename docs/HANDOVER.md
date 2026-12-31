@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 406 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 418 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 33.80% reference C bytes present, 31.07% verified
+- Translation ledger: about 34.70% reference C bytes present, 31.97% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -128,13 +128,16 @@ is committed.
     `scene_core`, `scene_title`, `scene_turning`, `scene_future`,
     `scene_race`, `scene_flight`, `scene_craft`, `scene_staff` and
     `scene_whirl` values; `SceneHost::run_routine` passes the scene state.
-  - btlgfx: foundation started under `src/btlgfx/` — ways/mover state,
+  - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
     proximity and curved homing, battle window rows, shapes, triangles,
-    slanting line, frame copies, window effects, living-background waves and
+    slanting line, frame copies, window effects, living-background waves,
     effect/sprite tile loading, straight/leap path lines, circle/walk/orbit/
-    shake paths, per-frame path stepping and battle palette changes/holds
-    (49,326 bytes verified; screen and figure state partial).
+    shake paths, per-frame path stepping, battle palette changes/holds,
+    figure pose picture building, action script/show/look/colour state,
+    script variable commands, action colour loops/effect frame stepping,
+    script mark/order commands and fighter box/obstacle checks
+    (74,780 bytes verified; screen and figure state partial).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

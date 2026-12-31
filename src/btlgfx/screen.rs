@@ -61,9 +61,32 @@ pub struct ScreenTriangle {
     pub scale: u8,
 }
 
+/// `BattleScreen`: how far the battle's screen is, its windows and what an
+/// effect asks of the frame's work.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BattleScreen {
+    pub stage: u8,
+    pub frames: u8,
+    pub layout: u8,
+    pub windows_low: bool,
+    pub windows_low_wanted: bool,
+    pub window_button_held: bool,
+    pub windows_move: u8,
+    pub windows_steps: u8,
+    pub windows_rows: u8,
+    pub band_shown: bool,
+    pub demo: bool,
+    pub demo_ends: bool,
+    pub effect_holds_figures: bool,
+    pub effect_keeps_sprites: bool,
+    pub holds_place_colours: bool,
+    pub place_colours_held: bool,
+}
+
 /// The screen effect counters and the action points that window effects use.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EffectState {
+    pub running: bool,
     pub action_points: [Point; 3],
     pub screen_triangles: [ScreenTriangle; 2],
     pub frames: u8,

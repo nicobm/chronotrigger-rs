@@ -189,9 +189,9 @@ pub fn battle_gfx_effect_orbit(
     if mover.over {
         return;
     }
-    if let Some(order) = figures.orders.get_mut(number)
-        && usize::from(order.order_figure) < FIGHTERS
-        && let Some(slot) = order.order.get_mut(usize::from(order.order_figure))
+    if let Some(sprite) = figures.effect_sprites.get_mut(number)
+        && usize::from(sprite.order_figure) < FIGHTERS
+        && let Some(slot) = sprite.order.get_mut(usize::from(sprite.order_figure))
     {
         *slot = if angle_before.unwrap_or(0) < HALF_TURN {
             ORDER_BEFORE
@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(figures.shifts.x[1], 0);
         assert_eq!(figures.shifts.y[1], 9);
         battle_gfx_effect_orbit(&mut ways, &mut figures, 0, &data);
-        assert_eq!(figures.orders[0].order[0], ORDER_BEFORE);
+        assert_eq!(figures.effect_sprites[0].order[0], ORDER_BEFORE);
     }
 
     #[test]
