@@ -67,8 +67,8 @@ snapshot and the Rust module ledger.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 731386 / 2828628 | 22182 / 83606 | 25.86% |
-| Rust verified by module tests | 659954 / 2828628 | 19893 / 83606 | 23.33% |
+| Rust implementation present (verified + ported + partial) | 744265 / 2828628 | 22577 / 83606 | 26.31% |
+| Rust verified by module tests | 672833 / 2828628 | 20288 / 83606 | 23.79% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
@@ -77,7 +77,7 @@ snapshot and the Rust module ledger.
 | menu | 4807 | 0 |
 | movie | 49352 | 49352 |
 | pause | 47507 | 47507 |
-| scene | 42991 | 42991 |
+| scene | 55870 | 55870 |
 | sound | 102990 | 100217 |
 | system | 30453 | 20169 |
 | video | 81816 | 53347 |

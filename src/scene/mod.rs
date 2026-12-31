@@ -7,15 +7,18 @@
 pub mod colours;
 pub mod fades;
 pub mod flight_names;
+pub mod future;
 pub mod ground;
 pub mod numbers;
 pub mod own;
 pub mod race;
 pub mod script;
 pub mod sprites;
+pub mod staff_pages;
 pub mod stars;
 pub mod tasks;
 pub mod touch;
+pub mod turning;
 pub mod video;
 
 use crate::data::tables::enums::SceneRoutine;
@@ -371,6 +374,8 @@ pub struct SceneState {
     pub sprites: SceneSprites,
     pub stars: stars::SceneStars,
     pub race: race::RaceState,
+    pub future_lights: future::FutureLights,
+    pub staff_next_page: u8,
     pub colour_fades: [ColourFade; COLOUR_FADES],
     pub change_goal: u8,
     pub change_steps_left: u8,
@@ -402,6 +407,8 @@ impl Default for SceneState {
             sprites: SceneSprites::default(),
             stars: stars::SceneStars::default(),
             race: race::RaceState::default(),
+            future_lights: future::FutureLights::default(),
+            staff_next_page: 0,
             colour_fades: [ColourFade::default(); COLOUR_FADES],
             change_goal: 0,
             change_steps_left: 0,
