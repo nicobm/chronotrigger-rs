@@ -34,6 +34,8 @@ pub mod touch;
 pub mod turning;
 pub mod video;
 pub mod warp;
+pub mod whirl_figures;
+pub mod whirl_scene;
 
 use crate::data::tables::enums::SceneRoutine;
 use crate::data::tables::scenes::{ScenePart, SceneScript};
@@ -401,6 +403,8 @@ pub struct SceneState {
     pub change_mask: u8,
     pub title: TitleState,
     pub whirl: WhirlState,
+    pub whirl_figures: whirl_figures::WhirlFigures,
+    pub whirl_video: whirl_scene::WhirlVideo,
     pub craft: CraftState,
     pub craft_side_view: crate::video::picture::Figure,
     pub flight: FlightState,
@@ -444,6 +448,8 @@ impl Default for SceneState {
             change_mask: 0,
             title: TitleState::default(),
             whirl: WhirlState::default(),
+            whirl_figures: whirl_figures::WhirlFigures::default(),
+            whirl_video: whirl_scene::WhirlVideo::default(),
             craft: CraftState::default(),
             craft_side_view: crate::video::picture::Figure::default(),
             flight: FlightState::default(),
@@ -470,8 +476,14 @@ impl SceneState {
     /// `SceneScriptStart`: the object's script goes on at that place from the
     /// next time it is run.
     pub fn script_start(&mut self, object: usize, script: SceneScript, starts: &[u16]) {
+        self.script_start_index(object, script.index(), starts);
+    }
+
+    /// `SceneScriptStart` by the script table index (the four whirl
+    /// movements have no separate enum names).
+    pub fn script_start_index(&mut self, object: usize, index: usize, starts: &[u16]) {
         if let Some(slot) = self.objects.get_mut(object)
-            && let Some(&at) = starts.get(script.index())
+            && let Some(&at) = starts.get(index)
         {
             slot.at = at;
         }

@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 372 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 376 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 31.16% reference C bytes present, 28.64% verified
+- Translation ledger: about 31.86% reference C bytes present, 29.33% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -120,10 +120,11 @@ is committed.
     glitter), `flight_flyer.rs` (flyer, ready pictures, fireworks, stars),
     `flight_start.rs`, `flight_parts.rs`, `flight_light.rs` and
     `craft_flight.rs` (cabin/tunnel/outside craft views, shaking, flicker,
-    wall, round window, parts and colour fades) and `warp.rs` (bent layer,
-    sheets/strips, wave, colours and short wipe) ported with tests and a typed
-    `SceneHost` boundary. Remaining scene pieces: whirl scene/figures (need
-    field map/look tables), scene main and routine dispatch.
+    wall, round window, parts and colour fades), `warp.rs` (bent layer,
+    sheets/strips, wave, colours and short wipe), `whirl_scene.rs` and
+    `whirl_figures.rs` ported with tests and a typed `SceneHost` boundary.
+    Remaining scene pieces: scene main and routine dispatch (app-loop
+    integration).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
