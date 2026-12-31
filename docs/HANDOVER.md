@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 291 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 295 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 24.13% reference C bytes present, 21.13% verified
+- Translation ledger: about 24.29% reference C bytes present, 21.13% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`).
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
@@ -83,9 +83,12 @@ is committed.
     overlay and `grain.rs` deterministic film grain; `sound.rs` 37800 Hz
     group unpack/2-pole predictor/ring mix/fades; `stream.rs` forward 2352-byte
     sector reader, 16 kept packed frames and look-ahead; plus
-    `Movie`/frame-count/MovieShown/MovieParts and `MovieQuality` state types.
-    Pending: movie_quality.c device selection, movie.c MoviePlay flow, draw and
-    net (`movie_net.c` with its weight tables), and app-loop/audio integration.
+    `Movie`/frame-count/MovieShown/MovieParts and `MovieQuality` state types;
+    `play.rs` MoviePlay flow (language ending choice, title-scene gating,
+    darken/show/fade-out/lighten, caller frame-work handoff, sound pause and
+    stop-all hooks) with a typed `MovieHost` boundary. Pending:
+    movie_quality.c device selection, MovieTouchGame, draw and net
+    (`movie_net.c` with its weight tables), and app-loop/audio integration.
 
   - convert: complete pure-Rust ROM->`game.dat` converter under `src/convert/`
     (all 36 `parts.h` parts, cartridge SHA-1/version handling, pack/records/

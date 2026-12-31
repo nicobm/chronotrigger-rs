@@ -45,6 +45,7 @@ native/ct/src/pause/pause.c	src/pause/mod.rs	verified	Pause open/close, held-dir
 native/ct/src/pause/pause_art.c	src/pause/art.rs	verified	256x224 screen, 15-bit colour shading, windows, UTF-8/kana letters, large glyph codes, story names, hand/faces and pause icon ported with tests
 native/ct/src/pause/pause_panel.c	src/pause/panel.rs	verified	Item offers, list layout, wrap/nearest navigation, screen-space pointer hit test, key shorten rules, drawing and stepped overlay image ported with tests
 native/ct/src/pause/pause_saved.c	src/pause/saved.rs	verified	Quick-save page windows, chapter/era/time/money/saves, party faces and question lines ported with tests
+native/ct/src/movie/movie.c	src/movie/mod.rs;src/movie/play.rs	partial	Movie enum/frame counts/MovieShown state/off/frame due, language ending choice and MoviePlay darken/show/fade/lighten flow ported with tests; MovieTouchGame waits for the touch_game module
 native/ct/src/movie/movie_frame.c	src/movie/frame.rs	verified	MPEG-style block tables, bit reader, block decode, inverse waves and 320x240 frame unpack ported with zero-frame decode test
 native/ct/src/movie/movie_grain.c	src/movie/grain.rs	verified	Deterministic three-layer film grain cloud tile ported with determinism/distribution tests
 native/ct/src/movie/movie_motion.c	src/movie/motion.rs	verified	Three-level cell motion search, quarter-dot refinement, nowhere cuts and bilinear lay-over ported with identity/overlay tests
