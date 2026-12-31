@@ -133,6 +133,10 @@ native/ct/src/btlgfx/screen_script_layers.c	src/btlgfx/screen_script_layers.rs	v
 native/ct/src/btlgfx/screen_script_beams.c	src/btlgfx/screen_script_beams.rs	verified	Beam/pair point keeping, cone/beam drawing and turning-line opcodes ported with tests
 native/ct/src/btlgfx/screen_script_circle.c	src/btlgfx/screen_script_circle.rs	verified	Circle/oval/square screen-script opcodes, styles, growth and window cuts ported with tests
 native/ct/src/btlgfx/screen_script_services.c	src/btlgfx/screen_script_services.rs	verified	Screen layout/hold/keep/load/sound/colour/window/band/wave service opcodes ported with tests
+native/ct/src/btlgfx/btlgfx_menus_state.c	src/btlgfx/menus.rs	verified	Battle menu, buttons, targets, messages, technique/item lists, names, hands and window page/frame state ported with tests
+native/ct/src/btlgfx/walk_paths.c	src/btlgfx/walk_paths.rs	verified	Path search, aim attacker, walk-round commands and next-hop logic ported with tests
+native/ct/src/btlgfx/target_shapes.c	src/btlgfx/target_shapes.rs	verified	Row, line, circle and triangle target area searches ported with tests
+native/ct/src/btlgfx/target_groups.c	src/btlgfx/target_groups.rs	verified	Target list gap/middle helpers, reach-based lists, area taking and group search ported with tests
 native/ct/src/btlgfx/effect_tile_maps.c	src/btlgfx/effect_tile_maps.rs	partial	BattleGfxLoadEffectColours ported with tests; effect map spreading, picture loading and clearing pending field maps/resources
 native/ct/src/btlgfx/screen_script_scroll.c	src/btlgfx/screen_script_scroll.rs	verified	Screen layer movement, target/triangle pins, winding paths, waves, ripple, split lines and shake opcodes ported with tests
 native/ct/src/btlgfx/screen_script_triangle.c	src/btlgfx/screen_script_triangle.rs	verified	Screen triangle drawing, scaling, corners, planar/spatial moves, models, rock/turn/save-load opcodes ported with tests

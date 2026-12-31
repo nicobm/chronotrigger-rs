@@ -183,6 +183,7 @@ mod tests {
                 walk_step: 0,
                 heading: 0,
                 walk_from: Point { x: 10, y: 20 },
+                ..EnemyMotion::default()
             }; ENEMIES],
             ..FigureMotionState::default()
         };

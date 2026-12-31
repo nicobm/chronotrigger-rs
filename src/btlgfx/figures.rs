@@ -2,9 +2,11 @@
 //! (`btlgfx_figures.h`): figure shifts, shakes and an effect sprite's draw
 //! order.
 
-use crate::btlgfx::ways::{FigureShifts, MOVER_FIGURES, MOVER_SPRITES, Point};
+use crate::btlgfx::ways::{Facing, FigureShifts, MOVER_FIGURES, MOVER_SPRITES, Point};
 use crate::data::tables::field::{FigureLook, LOOK_SPRITES_MOST};
 use crate::video::picture::Sprite;
+
+pub const ENEMY_FRAMES: usize = 8;
 
 pub const MEMBERS: usize = 3;
 pub const ENEMIES: usize = 8;
@@ -143,6 +145,11 @@ pub struct FigurePicture {
     pub part_of_special_enemy: bool,
     pub path_on: bool,
     pub path_begun: u8,
+    pub path_countdown: i8,
+    pub path_turn: u8,
+    pub path_square: u8,
+    pub path_way_back: u8,
+    pub path_place: Point,
 }
 
 impl Default for FigurePicture {
@@ -173,18 +180,61 @@ impl Default for FigurePicture {
             part_of_special_enemy: false,
             path_on: false,
             path_begun: 0,
+            path_countdown: 0,
+            path_turn: 0,
+            path_square: 0,
+            path_way_back: 0,
+            path_place: Point::default(),
         }
     }
 }
 
-/// An enemy's own walk between actions.
+/// An enemy's pace round a spot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EnemyPace {
+    pub kept: bool,
+    pub middle: Point,
+    pub angle: u8,
+    pub back: bool,
+}
+
+/// What only an enemy has, by its number 0 to 7 (`EnemyFigure`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EnemyMotion {
+    pub kind: u16,
+    pub leader_x: i16,
+    pub leader_y: i16,
+    pub frames: [u8; ENEMY_FRAMES],
+    pub times: [u8; ENEMY_FRAMES],
+    pub frame: u8,
+    pub frame_wait: u8,
+    pub facing_before: Facing,
+    pub wanted_move: u8,
+    pub kept_move: u8,
+    pub target: u8,
+    pub watched: Point,
     pub walks: bool,
-    pub step_countdown: u8,
     pub walk_step: u8,
     pub heading: u8,
     pub walk_from: Point,
+    pub step_countdown: u8,
+    pub walk_countdown: u8,
+    pub walk_pause: u8,
+    pub turned_aside: u8,
+    pub spot: Point,
+    pub orbits_back: bool,
+    pub pace: EnemyPace,
+}
+
+/// What only a member of the party has (`MemberFigure`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MemberFigure {
+    pub character: u8,
+    pub frame_wait: u8,
+    pub pose_step: u8,
+    pub pose_before: u8,
+    pub nearest_enemy: u8,
+    pub falls: bool,
 }
 
 /// The twelve colours of an effect that go round on the fighters.
@@ -218,6 +268,7 @@ pub struct FigureMotionState {
     pub usual_delay: [u8; FIGHTERS],
     pub usual_speed: [u8; FIGHTERS],
     pub enemy_motion: [EnemyMotion; ENEMIES],
+    pub member_figures: [MemberFigure; MEMBERS],
     pub action_playing: bool,
     pub walks_held: bool,
     pub colour_round: ColourRound,
