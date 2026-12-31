@@ -26,6 +26,7 @@ pub mod screen_script_beams;
 pub mod screen_script_circle;
 pub mod screen_script_jumps;
 pub mod screen_script_layers;
+pub mod screen_script_scroll;
 pub mod screen_script_services;
 pub mod screen_shake_start;
 pub mod screen_tables;
