@@ -20,6 +20,7 @@ pub mod path_lines;
 pub mod path_stepper;
 pub mod path_sums;
 pub mod screen;
+pub mod screen_line_waves;
 pub mod screen_script_jumps;
 pub mod screen_shake_start;
 pub mod screen_tables;

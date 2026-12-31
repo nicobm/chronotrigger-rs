@@ -181,6 +181,7 @@ pub struct EffectState {
 pub struct BattleWindows {
     pub rows: [Vec<WindowRow>; 2],
     pub before: [Vec<WindowRow>; 2],
+    pub scroll: Vec<LineScroll>,
     pub slanting_line: SlantingLine,
     pub beam_corners: [[FinePoint; 4]; 2],
 }
@@ -196,6 +197,7 @@ impl Default for BattleWindows {
                 vec![WindowRow::default(); LINES_KEPT],
                 vec![WindowRow::default(); LINES_KEPT],
             ],
+            scroll: vec![LineScroll::default(); LINES_KEPT],
             slanting_line: SlantingLine::default(),
             beam_corners: [[FinePoint::default(); 4]; 2],
         }
@@ -244,6 +246,15 @@ impl BattleWindows {
     #[must_use]
     pub fn window_row_before(&self, window: usize, line: i32) -> Option<&WindowRow> {
         self.before.get(window)?.get(line_index(line))
+    }
+
+    #[must_use]
+    pub fn effect_line_scroll(&self, line: i32) -> Option<&LineScroll> {
+        self.scroll.get(line_index(line))
+    }
+
+    pub fn effect_line_scroll_mut(&mut self, line: i32) -> Option<&mut LineScroll> {
+        self.scroll.get_mut(line_index(line))
     }
 
     /// `window_rows_note`: copies the rows for the next frame's echoes.
