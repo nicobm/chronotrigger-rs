@@ -45,6 +45,10 @@ native/ct/src/pause/pause.c	src/pause/mod.rs	verified	Pause open/close, held-dir
 native/ct/src/pause/pause_art.c	src/pause/art.rs	verified	256x224 screen, 15-bit colour shading, windows, UTF-8/kana letters, large glyph codes, story names, hand/faces and pause icon ported with tests
 native/ct/src/pause/pause_panel.c	src/pause/panel.rs	verified	Item offers, list layout, wrap/nearest navigation, screen-space pointer hit test, key shorten rules, drawing and stepped overlay image ported with tests
 native/ct/src/pause/pause_saved.c	src/pause/saved.rs	verified	Quick-save page windows, chapter/era/time/money/saves, party faces and question lines ported with tests
+native/ct/src/movie/movie_frame.c	src/movie/frame.rs	verified	MPEG-style block tables, bit reader, block decode, inverse waves and 320x240 frame unpack ported with zero-frame decode test
+native/ct/src/movie/movie_grain.c	src/movie/grain.rs	verified	Deterministic three-layer film grain cloud tile ported with determinism/distribution tests
+native/ct/src/movie/movie_motion.c	src/movie/motion.rs	verified	Three-level cell motion search, quarter-dot refinement, nowhere cuts and bilinear lay-over ported with identity/overlay tests
+native/ct/src/movie/movie_smooth.c	src/movie/smooth.rs	verified	Wave smoothing, weak-wave removal, row interpolation and brightness/colour join ported with round-trip tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
