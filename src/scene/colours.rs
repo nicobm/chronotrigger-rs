@@ -116,7 +116,13 @@ impl SceneState {
 
     /// `SceneColoursChange`: toward another palette, 32 steps.
     pub fn colours_change(&mut self, goal: ColourGoal) {
-        self.change_goal = goal as u8;
+        self.colours_change_to(goal as u8);
+    }
+
+    /// `SceneColoursChange` for a goal number beyond the named first
+    /// `GOAL_LAND` (the later land colour sets).
+    pub fn colours_change_to(&mut self, goal: u8) {
+        self.change_goal = goal;
         self.change_steps_left = SHADES;
         self.change_mask = 0x0F;
     }
