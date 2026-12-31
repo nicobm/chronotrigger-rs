@@ -19,6 +19,7 @@ pub mod race_view;
 pub mod script;
 pub mod sprites;
 pub mod staff_pages;
+pub mod staff_roll;
 pub mod stars;
 pub mod tasks;
 pub mod title;
@@ -384,6 +385,7 @@ pub struct SceneState {
     pub race_watched_count: u16,
     pub future_lights: future::FutureLights,
     pub staff_next_page: u8,
+    pub roll: staff_roll::RollState,
     pub colour_fades: [ColourFade; COLOUR_FADES],
     pub change_goal: u8,
     pub change_steps_left: u8,
@@ -420,6 +422,7 @@ impl Default for SceneState {
             race_watched_count: 0,
             future_lights: future::FutureLights::default(),
             staff_next_page: 0,
+            roll: staff_roll::RollState::default(),
             colour_fades: [ColourFade::default(); COLOUR_FADES],
             change_goal: 0,
             change_steps_left: 0,
