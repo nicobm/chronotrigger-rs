@@ -14,6 +14,10 @@ name = "chrono-trigger"
 path = "src/main.rs"
 
 [[bin]]
+name = "chronotrigger-rs"
+path = "src/bin/chronotrigger-rs.rs"
+
+[[bin]]
 name = "port-ledger"
 path = "tools/bin/port-ledger.rs"
 

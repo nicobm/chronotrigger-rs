@@ -5,7 +5,7 @@
 //! does.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use oxisound::{OutputStream, OxiSoundError, StreamConfig};
@@ -43,6 +43,82 @@ impl AudioSource for crate::sound::driver::SoundDriver {
     }
 }
 
+/// Recent audio diagnostic lines kept in memory for startup failure reports.
+const AUDIO_DEBUG_HISTORY_LIMIT: usize = 96;
+
+static AUDIO_DEBUG_HISTORY: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static AUDIO_STATUS: OnceLock<Mutex<Option<Result<String, String>>>> = OnceLock::new();
+
+/// Records an audio diagnostic line for the startup failure report and, when
+/// `CT_AUDIO_DEBUG` is set, also prints it to `stderr`.
+pub(crate) fn audio_debug(args: std::fmt::Arguments<'_>) {
+    let line = args.to_string();
+    if let Ok(mut history) = AUDIO_DEBUG_HISTORY.lock() {
+        if history.len() >= AUDIO_DEBUG_HISTORY_LIMIT {
+            history.remove(0);
+        }
+        history.push(line.clone());
+    }
+    if std::env::var_os("CT_AUDIO_DEBUG").is_some() {
+        eprintln!("[audio] {line}");
+    }
+}
+
+/// Returns the recent audio diagnostic history (oldest first, bounded).
+pub(crate) fn recent_audio_debug() -> Vec<String> {
+    AUDIO_DEBUG_HISTORY
+        .lock()
+        .map_or_else(|_| Vec::new(), |history| history.clone())
+}
+
+fn audio_status_cell() -> &'static Mutex<Option<Result<String, String>>> {
+    AUDIO_STATUS.get_or_init(|| Mutex::new(None))
+}
+
+fn store_audio_status(status: Result<String, String>) -> Result<String, String> {
+    if let Ok(mut cell) = audio_status_cell().lock() {
+        *cell = Some(status.clone());
+    }
+    status
+}
+
+fn audio_description() -> String {
+    format!(
+        "PipeWire/PulseAudio via oxisound-pulse ({} Hz stereo)",
+        SOUND_FINE_HZ
+    )
+}
+
+/// Result of opening the pure-Rust PulseAudio output, cached after the first
+/// probe or start. `Err("disabled by CT_NO_AUDIO")` means audio was turned off
+/// by the environment; any other error is the concrete backend failure.
+pub fn audio_status() -> Result<String, String> {
+    if let Ok(cell) = audio_status_cell().lock()
+        && let Some(status) = cell.as_ref()
+    {
+        return status.clone();
+    }
+    if std::env::var_os("CT_NO_AUDIO").is_some() {
+        return store_audio_status(Err(String::from("disabled by CT_NO_AUDIO")));
+    }
+    audio_debug(format_args!(
+        "audio open: XDG_RUNTIME_DIR={} PULSE_SERVER={}",
+        std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| String::from("<unset>")),
+        std::env::var("PULSE_SERVER").unwrap_or_else(|_| String::from("<unset>"))
+    ));
+    match open_stream() {
+        Ok(stream) => {
+            drop(stream);
+            audio_debug(format_args!("audio probe: stream opened at {} Hz", SOUND_FINE_HZ));
+            store_audio_status(Ok(audio_description()))
+        }
+        Err(error) => {
+            audio_debug(format_args!("audio probe failed: {error}"));
+            store_audio_status(Err(format!("oxisound-pulse: {error}")))
+        }
+    }
+}
+
 fn open_stream() -> Result<oxisound_pulse::PulseOutputStream, OxiSoundError> {
     let device = PulseDevice::open_default(PulseDeviceRole::Sink, GAME_TITLE)?;
     let config = StreamConfig::builder()
@@ -54,20 +130,32 @@ fn open_stream() -> Result<oxisound_pulse::PulseOutputStream, OxiSoundError> {
     device.open_output_concrete(config)
 }
 
-/// Starts the pure-Rust PulseAudio output thread. Returns false (silently)
-/// when audio is disabled or no server is reachable; the game then runs
-/// silently without losing its message queue (callers still tick the source
-/// themselves if needed).
+/// Starts the pure-Rust PulseAudio output thread. Returns false when audio is
+/// disabled or no server is reachable; the game then runs silently without
+/// losing its message queue (callers still tick the source themselves if
+/// needed).
 pub fn start_audio(mut source: Box<dyn AudioSource>, paused: Arc<AtomicBool>) -> bool {
     if std::env::var_os("CT_NO_AUDIO").is_some() {
+        audio_debug(format_args!("audio disabled by CT_NO_AUDIO"));
+        let _ = store_audio_status(Err(String::from("disabled by CT_NO_AUDIO")));
         return false;
     }
-    let Ok(mut stream) = open_stream() else {
-        return false;
+    audio_debug(format_args!(
+        "audio start: opening default PulseAudio/PipeWire sink (XDG_RUNTIME_DIR={})",
+        std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| String::from("<unset>"))
+    ));
+    let mut stream = match open_stream() {
+        Ok(stream) => stream,
+        Err(error) => {
+            audio_debug(format_args!("audio open failed: {error}"));
+            let _ = store_audio_status(Err(format!("oxisound-pulse: {error}")));
+            return false;
+        }
     };
-    let _ = std::thread::Builder::new()
+    let spawned = std::thread::Builder::new()
         .name(String::from("chrono-trigger-audio"))
         .spawn(move || {
+            audio_debug(format_args!("audio thread started"));
             let mut buf = [0.0f32; FINE_CHUNK * 2];
             let mut tick_accum = 0.0f64;
             loop {
@@ -90,12 +178,25 @@ pub fn start_audio(mut source: Box<dyn AudioSource>, paused: Arc<AtomicBool>) ->
                         Err(OxiSoundError::Overrun(_)) => {
                             std::thread::sleep(Duration::from_millis(2));
                         }
-                        Err(_) => return,
+                        Err(error) => {
+                            audio_debug(format_args!("audio stream write failed: {error}"));
+                            return;
+                        }
                     }
                 }
             }
         });
-    true
+    match spawned {
+        Ok(_) => {
+            let _ = store_audio_status(Ok(audio_description()));
+            true
+        }
+        Err(error) => {
+            audio_debug(format_args!("audio thread spawn failed: {error}"));
+            let _ = store_audio_status(Err(format!("audio thread: {error}")));
+            false
+        }
+    }
 }
 
 #[cfg(test)]

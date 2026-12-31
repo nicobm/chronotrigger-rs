@@ -58,6 +58,7 @@ pub struct SettingsState {
     wants_full_screen: bool,
     wants_language: Language,
     wants_cathode_ray: bool,
+    loaded_from_file: bool,
 }
 
 impl Default for SettingsState {
@@ -66,8 +67,15 @@ impl Default for SettingsState {
             wants_full_screen: true,
             wants_language: Language::Restored,
             wants_cathode_ray: false,
+            loaded_from_file: false,
         }
     }
+}
+
+/// The resolved path of the settings file (`settings.sav`).
+#[must_use]
+pub fn settings_path() -> std::path::PathBuf {
+    platform::saves::save_dir().join(SETTINGS_FILE)
 }
 
 /// `settings_has_window`: on a computer the window can be switched to full
@@ -93,6 +101,7 @@ pub fn settings_has_filter() -> bool {
 impl SettingsState {
     pub fn start(&mut self, bindings: &mut Bindings) {
         *bindings = Bindings::default();
+        self.loaded_from_file = false;
         self.load(bindings);
         self.show_cathode_ray();
         if settings_has_window() && settings_full_screen() != self.wants_full_screen {
@@ -118,7 +127,18 @@ impl SettingsState {
             Language::Restored
         };
         self.wants_cathode_ray = parsed.cathode_ray;
+        self.loaded_from_file = true;
         *bindings = parsed.bindings;
+    }
+
+    #[must_use]
+    pub fn loaded_from_file(&self) -> bool {
+        self.loaded_from_file
+    }
+
+    #[must_use]
+    pub fn full_screen(&self) -> bool {
+        self.wants_full_screen
     }
 
     pub fn save(&self, bindings: &Bindings) {
@@ -219,5 +239,6 @@ mod tests {
         assert!(settings.wants_full_screen);
         assert_eq!(settings.wants_language, Language::Restored);
         assert!(!settings.wants_cathode_ray);
+        assert!(!settings.loaded_from_file());
     }
 }

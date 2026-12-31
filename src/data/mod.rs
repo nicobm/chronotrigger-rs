@@ -48,16 +48,19 @@ pub fn load_data_from(path: &Path) -> Result<&'static Data, DataError> {
     install_bytes(bytes)
 }
 
-/// Loads from the default locations: `assets/game.dat`, `./game.dat`, then
+/// Candidate locations for `game.dat` in search order:
+/// `$CT_ASSETS_DIR/game.dat`, `assets/game.dat`, `./game.dat`, then
 /// `${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat`.
-pub fn load_data_default() -> Result<&'static Data, DataError> {
-    if let Some(data) = DATA.get() {
-        return Ok(data);
+#[must_use]
+pub fn default_data_candidates() -> Vec<std::path::PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(dir) = std::env::var("CT_ASSETS_DIR")
+        && !dir.is_empty()
+    {
+        candidates.push(std::path::PathBuf::from(dir).join("game.dat"));
     }
-    let mut candidates = vec![
-        std::path::PathBuf::from("assets/game.dat"),
-        std::path::PathBuf::from("game.dat"),
-    ];
+    candidates.push(std::path::PathBuf::from("assets/game.dat"));
+    candidates.push(std::path::PathBuf::from("game.dat"));
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
         candidates.push(
             std::path::PathBuf::from(xdg)
@@ -72,13 +75,27 @@ pub fn load_data_default() -> Result<&'static Data, DataError> {
                 .join("game.dat"),
         );
     }
-    for candidate in &candidates {
-        if candidate.is_file() {
-            let bytes = std::fs::read(candidate).map_err(|_| DataError::Missing)?;
-            return install_bytes(bytes);
-        }
+    candidates
+}
+
+/// The first existing default `game.dat` path, if any.
+#[must_use]
+pub fn default_data_path() -> Option<std::path::PathBuf> {
+    default_data_candidates().into_iter().find(|path| path.is_file())
+}
+
+/// Loads from the default locations: `$CT_ASSETS_DIR/game.dat`,
+/// `assets/game.dat`, `./game.dat`, then
+/// `${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat`.
+pub fn load_data_default() -> Result<&'static Data, DataError> {
+    if let Some(data) = DATA.get() {
+        return Ok(data);
     }
-    Err(DataError::Missing)
+    let Some(candidate) = default_data_path() else {
+        return Err(DataError::Missing);
+    };
+    let bytes = std::fs::read(candidate).map_err(|_| DataError::Missing)?;
+    install_bytes(bytes)
 }
 
 /// The installed data, or `None` before `data_load`.

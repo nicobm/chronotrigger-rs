@@ -16,6 +16,12 @@ cargo build --release
 cargo build --release --no-default-features --features gl
 ```
 
+Run `chronotrigger-rs [--assets <DIR>]` from a terminal: it prints a seven-line
+startup subsystem report (video, audio, input, assets, config). If any check
+reports `[FAIL]`, it writes one 8 KiB-capped `startup-failure.log` in the
+current directory and prints its path. `CT_ASSETS_DIR` selects the directory
+containing `game.dat`; `CT_AUDIO_DEBUG=1` logs audio diagnostics to stderr.
+
 `build.rs` checks for a Vulkan loader and ICD JSON on the host and warns with
 the pure-GL command when the default Vulkan-only build is requested on a
 machine without Vulkan.
@@ -44,7 +50,7 @@ snapshot and the Rust module ledger.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 586088 / 2828628 | 17876 / 83606 | 20.72% |
+| Rust implementation present (verified + ported + partial) | 590127 / 2828628 | 18040 / 83606 | 20.86% |
 | Rust verified by module tests | 505185 / 2828628 | 15377 / 83606 | 17.86% |
 
 | Area | Reference bytes | Verified Rust bytes |
@@ -53,7 +59,7 @@ snapshot and the Rust module ledger.
 | input | 57949 | 3863 |
 | menu | 4807 | 0 |
 | sound | 102990 | 100217 |
-| system | 26414 | 20169 |
+| system | 30453 | 20169 |
 | video | 81816 | 53347 |
 | world | 291276 | 276018 |
 <!-- PORT-LEDGER:END -->
@@ -67,7 +73,7 @@ The generated verification ledger is in
 <!-- VERIFY-LEDGER:START -->
 | Metric | Covered | Required | Coverage |
 | :--- | ---: | ---: | ---: |
-| Golden format / pipeline checks | 31 | 31 | 100.00% |
+| Golden format / pipeline checks | 32 | 32 | 100.00% |
 | Headless scenarios | 3 | 3 | 100.00% |
 | Live-asset scenarios | 0 | 2 | 0.00% |
 | All required scenarios | 3 | 5 | 60.00% |

@@ -14,6 +14,7 @@ pub mod data;
 pub mod input;
 pub mod platform;
 pub mod sound;
+pub mod startup;
 pub mod state;
 pub mod system;
 pub mod video;

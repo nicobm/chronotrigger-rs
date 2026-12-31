@@ -4,5 +4,5 @@
 #![deny(clippy::unwrap_used, clippy::panic)]
 
 fn main() {
-    println!("chrono-trigger {} ({})", env!("CARGO_PKG_VERSION"), env!("CT_GIT_COMMIT"));
+    std::process::exit(chrono_trigger::startup::run_cli());
 }

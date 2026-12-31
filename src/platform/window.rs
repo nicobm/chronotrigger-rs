@@ -11,6 +11,60 @@ use crate::platform::input::Input;
 
 static PENDING_FULL_SCREEN: Mutex<Option<bool>> = Mutex::new(None);
 
+/// Human-readable graphics backend selected at compile time.
+#[cfg(all(feature = "vulkan", not(feature = "gl")))]
+pub const VIDEO_BACKEND_NAME: &str = "Vulkan (wgpu)";
+
+/// Human-readable graphics backend selected at compile time.
+#[cfg(all(feature = "gl", not(feature = "vulkan")))]
+pub const VIDEO_BACKEND_NAME: &str = "OpenGL/EGL (wgpu)";
+
+/// Human-readable graphics backend selected at compile time.
+#[cfg(not(any(feature = "vulkan", feature = "gl")))]
+pub const VIDEO_BACKEND_NAME: &str = "none";
+
+/// Probes the compiled graphics backend without creating a window: returns
+/// the wgpu adapter description on success or the concrete error on failure.
+pub fn probe_video() -> Result<String, String> {
+    #[cfg(feature = "platform")]
+    {
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        #[cfg(all(feature = "vulkan", not(feature = "gl")))]
+        {
+            desc.backends = wgpu::Backends::VULKAN;
+        }
+        #[cfg(all(feature = "gl", not(feature = "vulkan")))]
+        {
+            desc.backends = wgpu::Backends::GL;
+        }
+        #[cfg(not(any(feature = "vulkan", feature = "gl")))]
+        {
+            desc.backends = wgpu::Backends::empty();
+        }
+        let instance = wgpu::Instance::new(desc);
+        let adapter = pollster::block_on(instance.request_adapter(
+            &wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: None,
+                force_fallback_adapter: false,
+                apply_limit_buckets: false,
+            },
+        ))
+        .map_err(|error| format!("adapter: {error}"))?;
+        let info = adapter.get_info();
+        Ok(format!(
+            "{} ({:?}, driver: {})",
+            info.name, info.backend, info.driver
+        ))
+    }
+    #[cfg(not(feature = "platform"))]
+    {
+        Err(String::from(
+            "built without the platform feature (use default vulkan or --features gl)",
+        ))
+    }
+}
+
 pub fn request_full_screen(on: bool) {
     if let Ok(mut guard) = PENDING_FULL_SCREEN.lock() {
         *guard = Some(on);

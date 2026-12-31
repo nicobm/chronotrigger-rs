@@ -1,0 +1,638 @@
+//! Startup subsystem diagnostics and bounded failure log.
+//!
+//! Prints a seven-line startup report (version, video, audio, input, assets,
+//! config, completion) before the game loop. When any check reports `[FAIL]`,
+//! writes one 8 KiB-capped `startup-failure.log` and prints its absolute path
+//! below the summary. A successful startup creates no failure log.
+
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use crate::data::{self, DataError, GameTables, SoundTables};
+use crate::input::controls::Bindings;
+use crate::platform;
+use crate::system::settings::{settings_path, SettingsState};
+use crate::system::types::Language;
+use crate::GAME_TITLE;
+
+/// File written once when the startup report contains a `[FAIL]` line.
+pub const STARTUP_FAILURE_LOG_FILE: &str = "startup-failure.log";
+const STARTUP_FAILURE_LOG_MAX_BYTES: usize = 8 * 1024;
+const STARTUP_AUDIO_LOG_LINES: usize = 32;
+
+#[derive(Clone, Debug)]
+struct StartupDiagnostics {
+    report_lines: Vec<String>,
+    failures: Vec<String>,
+    video_backend: &'static str,
+    video_adapter: Option<String>,
+    video_error: Option<String>,
+    audio_status: Result<String, String>,
+    assets_path: Option<PathBuf>,
+    data_ok: bool,
+    data_error: Option<String>,
+    data_sections: u32,
+    data_bytes: u32,
+    bgm_tracks: usize,
+    sfx_clips: usize,
+    gamepads: Option<usize>,
+    input_error: Option<String>,
+    config_from_file: bool,
+    config_path: String,
+    language: Language,
+    effective_language: Language,
+    full_screen: bool,
+    cathode_ray: bool,
+}
+
+/// Public result of a startup check; `failures` names the `[FAIL]` lines.
+#[derive(Clone, Debug, Default)]
+pub struct StartupReport {
+    pub failures: Vec<String>,
+    pub failure_log: Option<PathBuf>,
+}
+
+impl StartupReport {
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.failures.is_empty()
+    }
+}
+
+fn format_startup_env_pair(name: &str, value: Option<&str>) -> String {
+    match value {
+        Some("") => format!("{name}=<empty>"),
+        Some(value) => format!("{name}={value}"),
+        None => format!("{name}=<unset>"),
+    }
+}
+
+fn startup_env_value(name: &str) -> String {
+    let value = std::env::var(name).ok();
+    format_startup_env_pair(name, value.as_deref())
+}
+
+fn truncate_startup_log(mut text: String, max_bytes: usize) -> String {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    const SUFFIX: &str = "\n... (truncated)\n";
+    let limit = max_bytes.saturating_sub(SUFFIX.len());
+    let mut cut = limit.min(text.len());
+    while cut > 0 && !text.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    text.truncate(cut);
+    text.push_str(SUFFIX);
+    text
+}
+
+fn unix_timestamp_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
+fn language_label(language: Language) -> &'static str {
+    match language {
+        Language::English => "English",
+        Language::Japanese => "Japanese",
+        Language::Restored => "Restored",
+    }
+}
+
+fn version_label() -> String {
+    format!("chronotrigger-rs v{} (commit {})", env!("CARGO_PKG_VERSION"), env!("CT_GIT_COMMIT"))
+}
+
+fn wayland_available() -> bool {
+    if std::env::var_os("CT_HEADLESS").is_some() {
+        return true;
+    }
+    let Ok(display) = std::env::var("WAYLAND_DISPLAY") else {
+        return false;
+    };
+    if display.is_empty() {
+        return false;
+    }
+    let path = Path::new(&display);
+    if path.is_absolute() {
+        return path.exists();
+    }
+    match std::env::var_os("XDG_RUNTIME_DIR") {
+        Some(runtime) => Path::new(&runtime).join(&display).exists(),
+        None => false,
+    }
+}
+
+fn format_startup_failure_log(diag: &StartupDiagnostics) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "chronotrigger-rs startup failure diagnostics");
+    let _ = writeln!(out, "version: {}", version_label());
+    let _ = writeln!(out, "title: {GAME_TITLE}");
+    let _ = writeln!(
+        out,
+        "target: {} {}",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+    let _ = writeln!(out, "timestamp_unix: {}", unix_timestamp_secs());
+    let cwd = std::env::current_dir().map_or_else(
+        |_| String::from("<unknown>"),
+        |dir| dir.display().to_string(),
+    );
+    let _ = writeln!(out, "working_directory: {cwd}");
+    let _ = writeln!(out);
+
+    let _ = writeln!(out, "startup report:");
+    for line in &diag.report_lines {
+        let _ = writeln!(out, "  {line}");
+    }
+    let failed = if diag.failures.is_empty() {
+        String::from("none")
+    } else {
+        diag.failures.join(", ")
+    };
+    let _ = writeln!(out, "failed_checks: {failed}");
+    let _ = writeln!(out);
+
+    let _ = writeln!(out, "video:");
+    let _ = writeln!(out, "  backend: {}", diag.video_backend);
+    let _ = writeln!(
+        out,
+        "  adapter: {}",
+        diag.video_adapter.as_deref().unwrap_or("<none>")
+    );
+    let _ = writeln!(
+        out,
+        "  init_error: {}",
+        diag.video_error.as_deref().unwrap_or("<none>")
+    );
+    let _ = writeln!(out, "audio:");
+    match &diag.audio_status {
+        Ok(description) => {
+            let _ = writeln!(out, "  status: OK");
+            let _ = writeln!(out, "  backend: {description}");
+        }
+        Err(error) => {
+            let _ = writeln!(out, "  status: FAIL");
+            let _ = writeln!(out, "  error: {error}");
+        }
+    }
+    let _ = writeln!(out, "  songs_loaded: {}", diag.bgm_tracks);
+    let _ = writeln!(out, "  effects_loaded: {}", diag.sfx_clips);
+    let _ = writeln!(out, "assets:");
+    let _ = writeln!(
+        out,
+        "  game.dat: {}",
+        diag.assets_path
+            .as_ref()
+            .map_or_else(|| String::from("<not found>"), |path| path.display().to_string())
+    );
+    let _ = writeln!(
+        out,
+        "  status: {}",
+        if diag.data_ok { "OK" } else { "MISSING/FAILED" }
+    );
+    if let Some(error) = &diag.data_error {
+        let _ = writeln!(out, "  error: {error}");
+    }
+    let _ = writeln!(out, "  sections: {}", diag.data_sections);
+    let _ = writeln!(out, "  bytes: {}", diag.data_bytes);
+    let _ = writeln!(out, "input:");
+    if let Some(error) = &diag.input_error {
+        let _ = writeln!(out, "  status: FAIL");
+        let _ = writeln!(out, "  error: {error}");
+    } else {
+        let _ = writeln!(out, "  backend: Wayland keyboard/mouse + gamepad");
+        let _ = writeln!(
+            out,
+            "  gamepads_detected: {}",
+            diag.gamepads.map_or_else(|| String::from("disabled"), |count| count.to_string())
+        );
+    }
+    let _ = writeln!(out, "config:");
+    let _ = writeln!(
+        out,
+        "  source: {}",
+        if diag.config_from_file {
+            "settings.sav"
+        } else {
+            "defaults"
+        }
+    );
+    let _ = writeln!(out, "  resolved_path: {}", diag.config_path);
+    let _ = writeln!(out, "  language: {}", language_label(diag.language));
+    let _ = writeln!(
+        out,
+        "  effective_language: {}",
+        language_label(diag.effective_language)
+    );
+    let _ = writeln!(
+        out,
+        "  fullscreen: {}",
+        if diag.full_screen { "ON" } else { "OFF" }
+    );
+    let _ = writeln!(
+        out,
+        "  filter: {}",
+        if diag.cathode_ray { "ON" } else { "OFF" }
+    );
+    let _ = writeln!(out, "environment:");
+    for name in [
+        "XDG_RUNTIME_DIR",
+        "WAYLAND_DISPLAY",
+        "PULSE_SERVER",
+        "XDG_DATA_HOME",
+        "CT_ASSETS_DIR",
+        "CT_SAVE_DIR",
+        "CT_HEADLESS",
+        "CT_HEADLESS_FRAMES",
+        "CT_NO_AUDIO",
+        "CT_AUDIO_DEBUG",
+        "CT_NO_GAMEPAD",
+    ] {
+        let _ = writeln!(out, "  {}", startup_env_value(name));
+    }
+
+    let mut audio_lines = platform::audio::recent_audio_debug();
+    if audio_lines.len() > STARTUP_AUDIO_LOG_LINES {
+        audio_lines = audio_lines.split_off(audio_lines.len() - STARTUP_AUDIO_LOG_LINES);
+    }
+    let _ = writeln!(out, "recent audio log:");
+    if audio_lines.is_empty() {
+        let _ = writeln!(out, "  <none>");
+    } else {
+        for line in audio_lines {
+            let _ = writeln!(out, "  {line}");
+        }
+    }
+    truncate_startup_log(out, STARTUP_FAILURE_LOG_MAX_BYTES)
+}
+
+fn write_startup_failure_log_to(path: &Path, contents: &str) -> Result<PathBuf, String> {
+    std::fs::write(path, contents).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(path.to_path_buf())
+}
+
+fn write_startup_failure_log(contents: &str) -> Result<PathBuf, String> {
+    let path = match std::env::current_dir() {
+        Ok(dir) => dir.join(STARTUP_FAILURE_LOG_FILE),
+        Err(_) => PathBuf::from(STARTUP_FAILURE_LOG_FILE),
+    };
+    write_startup_failure_log_to(&path, contents)
+}
+
+fn asset_path_of(assets_dir: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = assets_dir {
+        return Some(if dir.is_dir() {
+            dir.join("game.dat")
+        } else {
+            dir.to_path_buf()
+        });
+    }
+    data::default_data_path()
+}
+
+fn load_data_for(assets_dir: Option<&Path>) -> Result<&'static data::Data, DataError> {
+    if let Some(dir) = assets_dir {
+        data::load_data_from(dir)
+    } else {
+        data::load_data_default()
+    }
+}
+
+/// Runs the startup checks, prints the seven-line report to `stdout`, writes
+/// the bounded failure log when any check fails, and returns the outcome.
+pub fn run_startup(assets_dir: Option<&Path>) -> StartupReport {
+    let mut settings = SettingsState::default();
+    let mut bindings = Bindings::default();
+    settings.start(&mut bindings);
+
+    let wanted_language = settings.language();
+    let config_from_file = settings.loaded_from_file();
+    let config_path = settings_path().display().to_string();
+    let full_screen = settings.full_screen();
+    let cathode_ray = settings.cathode_ray();
+
+    let video_backend = platform::window::VIDEO_BACKEND_NAME;
+    let (video_adapter, video_error) = match platform::window::probe_video() {
+        Ok(adapter) => (Some(adapter), None),
+        Err(error) => (None, Some(error)),
+    };
+    let audio_status = platform::audio::audio_status();
+
+    let assets_path = asset_path_of(assets_dir);
+    let mut data_ok = false;
+    let mut data_error = None;
+    let mut data_sections = 0;
+    let mut data_bytes = 0;
+    let mut bgm_tracks = 0;
+    let mut sfx_clips = 0;
+    let mut effective_language = wanted_language;
+
+    match load_data_for(assets_dir) {
+        Ok(loaded) => {
+            effective_language = if loaded.has(wanted_language) {
+                wanted_language
+            } else {
+                Language::English
+            };
+            if wanted_language != effective_language {
+                eprintln!(
+                    "game.dat has no {} data: the game is in {}",
+                    language_label(wanted_language),
+                    language_label(effective_language)
+                );
+            }
+            data_sections = loaded.header().sections;
+            data_bytes = loaded.header().bytes;
+            match SoundTables::load(loaded) {
+                Ok(sound) => {
+                    bgm_tracks = sound.songs.len();
+                    sfx_clips = sound.effects.len();
+                    match GameTables::load(loaded, effective_language) {
+                        Ok(_tables) => {
+                            data_ok = bgm_tracks > 0 && sfx_clips > 0;
+                            if !data_ok {
+                                data_error = Some(String::from(
+                                    "game.dat has no songs or sound effects",
+                                ));
+                            }
+                        }
+                        Err(error) => {
+                            data_error = Some(format!("game tables: {error}"));
+                        }
+                    }
+                }
+                Err(error) => {
+                    data_error = Some(format!("sound tables: {error}"));
+                }
+            }
+        }
+        Err(error) => {
+            data_error = Some(error.to_string());
+        }
+    }
+
+    let mut failures = Vec::new();
+    let mut report_lines = Vec::with_capacity(7);
+    report_lines.push(format!("{} — {GAME_TITLE}", version_label()));
+
+    if let Some(adapter) = &video_adapter {
+        report_lines.push(format!("[ OK ] Video: {video_backend} — {adapter}"));
+    } else {
+        let reason = video_error
+            .as_deref()
+            .unwrap_or("backend not initialized");
+        report_lines.push(format!("[FAIL] Video: {video_backend} — {reason}"));
+        failures.push(String::from("Video"));
+    }
+
+    match &audio_status {
+        Ok(description) => report_lines.push(format!("[ OK ] Audio: {description}")),
+        Err(error) if error.contains("CT_NO_AUDIO") => {
+            report_lines.push(format!("[SKIP] Audio: {error}"));
+        }
+        Err(error) => {
+            report_lines.push(format!("[FAIL] Audio: {error}"));
+            failures.push(String::from("Audio"));
+        }
+    }
+
+    let input_error = if wayland_available() {
+        None
+    } else {
+        Some(String::from("WAYLAND_DISPLAY is not set or its socket is missing"))
+    };
+    let gamepads = if std::env::var_os("CT_NO_GAMEPAD").is_some() {
+        None
+    } else {
+        Some(platform::input::connected_controller_count())
+    };
+    if let Some(error) = &input_error {
+        report_lines.push(format!("[FAIL] Input: Wayland — {error}"));
+        failures.push(String::from("Input"));
+    } else if let Some(count) = gamepads {
+        report_lines.push(format!(
+            "[ OK ] Input: Wayland keyboard/mouse + gamepad — {count} gamepad(s) detected"
+        ));
+    } else {
+        report_lines.push(String::from(
+            "[ OK ] Input: Wayland keyboard/mouse — gamepad disabled by CT_NO_GAMEPAD",
+        ));
+    }
+
+    if data_ok {
+        let path = assets_path
+            .as_ref()
+            .map_or_else(|| String::from("game.dat"), |path| path.display().to_string());
+        report_lines.push(format!(
+            "[ OK ] Assets: {path} — {data_sections} sections, {data_bytes} bytes, {bgm_tracks} songs, {sfx_clips} effects loaded"
+        ));
+    } else {
+        let reason = data_error
+            .as_deref()
+            .unwrap_or("game.dat is missing or invalid");
+        report_lines.push(format!("[FAIL] Assets: game.dat — {reason}"));
+        failures.push(String::from("Assets"));
+    }
+
+    let config_source = if config_from_file {
+        "settings.sav"
+    } else {
+        "defaults"
+    };
+    report_lines.push(format!(
+        "[ OK ] Config: {config_source} — language={}, fullscreen={}, filter={}",
+        language_label(wanted_language),
+        if full_screen { "ON" } else { "OFF" },
+        if cathode_ray { "ON" } else { "OFF" }
+    ));
+    report_lines.push(String::from(
+        "[ OK ] Startup complete — opening title screen",
+    ));
+
+    for line in &report_lines {
+        println!("{line}");
+    }
+    let _ = std::io::stdout().flush();
+
+    let mut failure_log = None;
+    if !failures.is_empty() {
+        let diag = StartupDiagnostics {
+            report_lines: report_lines.clone(),
+            failures: failures.clone(),
+            video_backend,
+            video_adapter,
+            video_error,
+            audio_status,
+            assets_path,
+            data_ok,
+            data_error,
+            data_sections,
+            data_bytes,
+            bgm_tracks,
+            sfx_clips,
+            gamepads,
+            input_error,
+            config_from_file,
+            config_path,
+            language: wanted_language,
+            effective_language,
+            full_screen,
+            cathode_ray,
+        };
+        let contents = format_startup_failure_log(&diag);
+        match write_startup_failure_log(&contents) {
+            Ok(path) => {
+                println!("[INFO] Startup diagnostics saved to: {}", path.display());
+                let _ = std::io::stdout().flush();
+                failure_log = Some(path);
+            }
+            Err(error) => {
+                println!("[WARN] Could not save startup diagnostics: {error}");
+                let _ = std::io::stdout().flush();
+            }
+        }
+    }
+    StartupReport {
+        failures,
+        failure_log,
+    }
+}
+
+/// `chronotrigger-rs` command-line help.
+pub fn print_cli_help() {
+    println!(
+        "{GAME_TITLE} — pure-Rust Linux/Wayland/Vulkan port\n\n\
+         Usage:\n  \
+         chronotrigger-rs [--assets <DIR>]\n  \
+         chronotrigger-rs --version\n  \
+         chronotrigger-rs --help\n\n\
+         Environment:\n  \
+         CT_ASSETS_DIR      directory containing game.dat\n  \
+         CT_SAVE_DIR        save/settings directory\n  \
+         CT_NO_AUDIO        skip audio output (CT_AUDIO_DEBUG=1 logs audio diagnostics)\n  \
+         CT_HEADLESS        run without a visible window\n  \
+         CT_AUDIO_DEBUG=1   log audio backend diagnostics to stderr"
+    );
+}
+
+/// `chronotrigger-rs` version string.
+pub fn version_line() -> String {
+    version_label()
+}
+
+/// Command-line entry shared by the `chronotrigger-rs` and `chrono-trigger`
+/// binaries. Returns the process exit code.
+pub fn run_cli() -> i32 {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut assets_dir: Option<PathBuf> = None;
+    let mut index = 0;
+    while let Some(arg) = args.get(index) {
+        match arg.as_str() {
+            "-h" | "--help" | "help" => {
+                print_cli_help();
+                return 0;
+            }
+            "-V" | "--version" | "version" => {
+                println!("{}", version_line());
+                return 0;
+            }
+            "--assets" => {
+                let Some(dir) = args.get(index + 1) else {
+                    eprintln!("Usage: chronotrigger-rs --assets <DIR>");
+                    return 2;
+                };
+                assets_dir = Some(PathBuf::from(dir));
+                index += 1;
+            }
+            other if other.starts_with("--assets=") => {
+                assets_dir = Some(PathBuf::from(&other["--assets=".len()..]));
+            }
+            other => {
+                eprintln!("Unknown argument: {other}\n");
+                print_cli_help();
+                return 2;
+            }
+        }
+        index += 1;
+    }
+    let report = run_startup(assets_dir.as_deref());
+    i32::from(!report.passed())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_log_formatting_helpers() {
+        assert_eq!(format_startup_env_pair("A", None), "A=<unset>");
+        assert_eq!(format_startup_env_pair("A", Some("")), "A=<empty>");
+        assert_eq!(format_startup_env_pair("A", Some("1")), "A=1");
+        let short = truncate_startup_log(String::from("abc"), 16);
+        assert_eq!(short, "abc");
+        let long = truncate_startup_log("é".repeat(40), 32);
+        assert!(long.len() <= 32);
+        assert!(long.ends_with("... (truncated)\n"));
+    }
+
+    #[test]
+    fn failure_log_contains_report_and_is_capped_at_8kib() {
+        let diag = StartupDiagnostics {
+            report_lines: vec![
+                String::from("chronotrigger-rs v0.1.0 — Chrono Trigger"),
+                String::from("[FAIL] Assets: game.dat — missing"),
+            ],
+            failures: vec![String::from("Assets"), String::from("Video")],
+            video_backend: "Vulkan (wgpu)",
+            video_adapter: None,
+            video_error: Some(String::from("adapter: no device")),
+            audio_status: Err(String::from("oxisound-pulse: no server")),
+            assets_path: None,
+            data_ok: false,
+            data_error: Some(String::from("game.dat is missing")),
+            data_sections: 0,
+            data_bytes: 0,
+            bgm_tracks: 0,
+            sfx_clips: 0,
+            gamepads: Some(0),
+            input_error: None,
+            config_from_file: false,
+            config_path: String::from("/tmp/save/settings.sav"),
+            language: Language::English,
+            effective_language: Language::English,
+            full_screen: true,
+            cathode_ray: false,
+        };
+        let log = format_startup_failure_log(&diag);
+        assert!(log.len() <= STARTUP_FAILURE_LOG_MAX_BYTES);
+        assert!(log.contains("chronotrigger-rs startup failure diagnostics"));
+        assert!(log.contains("failed_checks: Assets, Video"));
+        assert!(log.contains("init_error: adapter: no device"));
+        assert!(log.contains("status: FAIL"));
+        assert!(log.contains("config:"));
+
+        let dir = std::env::temp_dir().join(format!(
+            "chronotrigger-rs-startup-test-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join(STARTUP_FAILURE_LOG_FILE);
+        let written = write_startup_failure_log_to(&path, &log).expect("write failure log");
+        let read = std::fs::read_to_string(&written).expect("read failure log");
+        assert_eq!(read, log);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn version_and_language_labels_are_stable() {
+        assert!(version_line().starts_with("chronotrigger-rs v"));
+        assert_eq!(language_label(Language::English), "English");
+        assert_eq!(language_label(Language::Japanese), "Japanese");
+        assert_eq!(language_label(Language::Restored), "Restored");
+    }
+}

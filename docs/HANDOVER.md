@@ -22,11 +22,17 @@ is committed.
 
 ## Current state (main branch)
 
-- 179 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 182 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 20.72% reference C bytes present, 17.86% verified
+- Translation ledger: about 20.86% reference C bytes present, 17.86% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`).
+- Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
+  seven-line startup subsystem report (version, video adapter/backend, audio
+  backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB
+  capped `startup-failure.log` and prints its path. `CT_AUDIO_DEBUG=1` logs
+  `[audio]` diagnostics to stderr and keeps a bounded recent history for the
+  failure report. `--assets <DIR>` and `CT_ASSETS_DIR` select `game.dat`.
 - Ported and merged into `main`:
   - system: types, game structs/helpers, playing clock, flow with cloneable
     safe records, settings.sav record, language selection/names, window

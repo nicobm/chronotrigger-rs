@@ -268,6 +268,18 @@ pub fn set_controller(index: usize, controller: ControllerInput) {
     }
 }
 
+/// Number of controllers currently reported as connected by the input queue.
+#[must_use]
+pub fn connected_controller_count() -> usize {
+    INPUT.lock().map_or(0, |queue| {
+        queue
+            .controllers
+            .iter()
+            .filter(|controller| controller.on)
+            .count()
+    })
+}
+
 /// Produces the update's input snapshot and clears the per-update edge sets.
 #[must_use]
 pub fn sample_input() -> Input {

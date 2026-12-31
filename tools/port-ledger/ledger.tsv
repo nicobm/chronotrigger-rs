@@ -47,6 +47,7 @@ native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verif
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs	partial	MenuReadPad/MenuReadJoypad/menu layout translation and play_time_goes_on ported with tests; MenuFrameWork/effects pause waits for the menu area port
 native/ct/src/system/language.c	src/system/language.rs	partial	Language wanted/selection/names and next-language cycling ported with tests; screen-specific update/change hooks wait for field/world/battle modules
+native/ct/src/system/main.c	src/startup.rs;src/platform/window.rs;src/platform/audio.rs	partial	Startup subsystem diagnostics, bounded failure log, probe/status hooks and frame-work handoff ported with tests; full game loop, pause/movie integration and run-ahead wiring wait for field/menu/scene
 native/ct/src/system/print.c	src/system/print.rs	partial	data/quick-save FNV-1a print ported with tests; platform program-code print is not needed by the Rust executable
 native/ct/src/system/settings.c	src/system/settings.rs	verified	48-byte settings record, validation, save/load, full screen and CRT flag ported with tests
 native/ct/src/sound/song_play.c	src/sound/song_play.rs;src/sound/sound_request.rs	verified	Song request/keep/second-part semantics covered by sound_request tests
