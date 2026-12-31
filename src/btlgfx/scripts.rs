@@ -127,6 +127,8 @@ pub struct ScriptState {
     pub action_show: ActionShow,
     pub action_look: ActionLook,
     pub colour_loops: [ColourLoop; COLOUR_LOOPS],
+    /// The second step of the numbers command is done (`numbers_made`).
+    pub numbers_made: bool,
 }
 
 impl ScriptState {

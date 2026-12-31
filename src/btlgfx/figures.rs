@@ -10,9 +10,12 @@ pub const MEMBERS: usize = 3;
 pub const ENEMIES: usize = 8;
 pub const FIRST_ENEMY: usize = MEMBERS;
 pub const FIGHTERS: usize = MEMBERS + ENEMIES;
+pub const EFFECT_SPRITES: usize = MOVER_SPRITES;
 pub const SEVENTH_ENEMY: usize = FIRST_ENEMY + 6;
 pub const ORDER_BEFORE: u8 = 1;
 pub const ORDER_BEHIND: u8 = 2;
+pub const LEADER_NONE: u8 = 0xFF;
+pub const LEADER_SPRITE: u8 = 0x40;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FigureShake {
@@ -81,7 +84,15 @@ pub enum FigureFront {
     Free = 2,
 }
 
-/// The picture part of `BattleFigure`: the look and its built pose.
+/// The number that bounces over a figure.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FigureNumber {
+    pub on: bool,
+    pub digits: [Sprite; 4],
+}
+
+/// The picture and body part of `BattleFigure`: the look, its built pose,
+/// geometry and the number that bounces over him.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FigurePicture {
     pub look: FigureLook,
@@ -95,6 +106,9 @@ pub struct FigurePicture {
     pub body_y: i8,
     pub half_width: u8,
     pub box_height: u8,
+    pub number_on_body: bool,
+    pub number_bounces_low: bool,
+    pub number: FigureNumber,
 }
 
 impl Default for FigurePicture {
@@ -111,6 +125,9 @@ impl Default for FigurePicture {
             body_y: 0,
             half_width: 0,
             box_height: 0,
+            number_on_body: false,
+            number_bounces_low: false,
+            number: FigureNumber::default(),
         }
     }
 }

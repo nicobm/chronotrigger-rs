@@ -25,6 +25,8 @@ pub const PALETTE_ENEMIES: u8 = 1;
 pub const PALETTE_ROUND: u8 = 4;
 pub const PALETTE_MEMBERS: u8 = 5;
 pub const PALETTE_HANDS: u8 = 8;
+pub const PALETTE_LOSS: u8 = 9;
+pub const PALETTE_GAIN: u8 = 10;
 pub const BATTLE_PALETTES: u8 = 16;
 pub const BATTLE_MORE_COLOURS: usize = (BATTLE_PALETTES - 8) as usize * 16;
 

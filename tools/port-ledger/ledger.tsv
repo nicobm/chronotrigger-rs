@@ -108,6 +108,15 @@ native/ct/src/btlgfx/script_variables.c	src/btlgfx/script_variables.rs	verified	
 native/ct/src/btlgfx/effect_colours_and_parts.c	src/btlgfx/effect_colours_and_parts.rs	verified	Action colour line writes, colour loops and effect sprite frame stepping ported with tests
 native/ct/src/btlgfx/script_marks.c	src/btlgfx/script_marks.rs	verified	Figure/sprite show/hide, front order, shifts, scenery colour hold and sprite ordering commands ported with tests
 native/ct/src/btlgfx/fighter_boxes.c	src/btlgfx/fighter_boxes.rs	verified	Fighter box placement/clamping, overlap tests and field obstacle checks ported with tests
+native/ct/src/btlgfx/script_points.c	src/btlgfx/script_points.rs	verified	Script point numbers, wide-picture place conversion and script facing lookup ported with tests
+native/ct/src/btlgfx/script_headings.c	src/btlgfx/script_headings.rs	verified	Script turn, head-as, head-along, head-aside and head commands ported with tests
+native/ct/src/btlgfx/script_numbers.c	src/btlgfx/script_numbers.rs	verified	Bouncing hit/cure number command, digit placement and miss digits ported with tests
+native/ct/src/btlgfx/fighter_records.c	src/btlgfx/fighter_records.rs	partial	BattleGfxNumberTiles ported with tests; item hand-back and fallen-enemy dissolve flow pending
+native/ct/src/btlgfx/script_places.c	src/btlgfx/script_places.rs	verified	Script put-at/mark commands, mark helpers, sprite follow and effect point commands ported with tests
+native/ct/src/btlgfx/script_straight_ways.c	src/btlgfx/script_straight_ways.rs	verified	Straight ways, way_at_speed, begin/over states and GoTo commands ported with tests
+native/ct/src/btlgfx/script_curved_ways.c	src/btlgfx/script_curved_ways.rs	verified	Curve start/shorter-turn logic and CurveTo commands ported with tests
+native/ct/src/btlgfx/script_circles.c	src/btlgfx/script_circles.rs	verified	Circle/ellipse round commands and round start state ported with tests
+native/ct/src/btlgfx/script_arcs.c	src/btlgfx/script_arcs.rs	verified	Leap arc start/rise/four-leaps commands ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
