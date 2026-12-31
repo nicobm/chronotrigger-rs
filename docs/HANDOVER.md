@@ -34,11 +34,12 @@ is committed.
 
 ## Current state (main branch)
 
-- 301 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 303 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 24.29% reference C bytes present, 21.76% verified
+- Translation ledger: about 24.34% reference C bytes present, 21.81% verified
   (`cargo run --bin port-ledger -- --check` and
-  `cargo run --bin verify-ledger -- --check`); the `data` area is 100% verified.
+  `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
+  is 100% verified.
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB

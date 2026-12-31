@@ -19,12 +19,12 @@ real-data checks.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 686986 / 2828628 | 20726 / 83606 | 24.29% |
-| Rust verified by module tests | 615554 / 2828628 | 18437 / 83606 | 21.76% |
+| Rust implementation present (verified + ported + partial) | 688395 / 2828628 | 20803 / 83606 | 24.34% |
+| Rust verified by module tests | 616963 / 2828628 | 18514 / 83606 | 21.81% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
-| data | 65081 | 65081 |
+| data | 66490 | 66490 |
 | input | 57949 | 3863 |
 | menu | 4807 | 0 |
 | movie | 49352 | 49352 |

@@ -4,6 +4,7 @@
 
 pub mod cursor;
 pub mod format;
+pub mod own_files;
 pub mod sound_tables;
 pub mod tables;
 

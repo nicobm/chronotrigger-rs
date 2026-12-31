@@ -1,11 +1,8 @@
 //! `movie_stream.c`: a movie's file read on, sector by sector.
 
-use std::fs::File;
-use std::io::Read;
-
+use crate::data::own_files::OwnFile;
 use crate::movie::sound::MovieSound;
 use crate::movie::{Movie, SECTORS_A_FRAME, UPDATES_A_FRAME};
-use crate::platform::files::asset_path;
 
 const SECTOR_BYTES: usize = 2352;
 const SECTORS_A_SECOND: u32 = 150;
@@ -43,7 +40,7 @@ impl PackedFrame {
 /// The movie file reader and the frames kept for the current time.
 #[derive(Debug)]
 pub struct MovieStream {
-    file: Option<File>,
+    file: Option<OwnFile>,
     open_movie: Movie,
     sectors_read: u32,
     at_end: bool,
@@ -71,7 +68,7 @@ impl MovieStream {
     /// `movie_is_there`: whether the movie's `.str` file is beside the data.
     #[must_use]
     pub fn is_there(movie: Movie) -> bool {
-        movie != Movie::None && asset_path(movie.file_name()).is_some()
+        movie != Movie::None && OwnFile::open(movie.file_name()).is_some()
     }
 
     /// `movie_stream_close`: close the file and stop its sound.
@@ -88,7 +85,7 @@ impl MovieStream {
         for frame in &mut self.kept {
             frame.number = 0;
         }
-        self.file = asset_path(movie.file_name()).and_then(|path| File::open(path).ok());
+        self.file = OwnFile::open(movie.file_name());
         self.open_movie = movie;
         self.sectors_read = 0;
         self.at_end = false;
@@ -128,7 +125,7 @@ impl MovieStream {
     fn read_sector(&mut self, is_needed: bool, sound: &mut MovieSound) {
         let mut sector = [0u8; SECTOR_BYTES];
         let read = match self.file.as_mut() {
-            Some(file) => file.read_exact(&mut sector).is_ok(),
+            Some(file) => file.read(&mut sector) == SECTOR_BYTES,
             None => false,
         };
         if !read {
