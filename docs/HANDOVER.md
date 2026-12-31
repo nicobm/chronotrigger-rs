@@ -12,20 +12,19 @@ is committed.
 - User ROM for local testing only: `/home/vm/Descargas/Chrono Trigger (USA).sfc`
   (SHA-1 `de5822f4f2f7a55acb8926d4c0eaa63d5d989312`). Never copy it into the
   repo.
-- Local `game.dat` generated outside the repo from the USA ROM (with the
-  temporary upstream Python converter copy using USA data for both language
-  slots): `/tmp/opencode/ct-data/game.dat` (25 MB). It loads all English tables
-  and sound tables; Japanese-only pause/restored sections are absent from this
-  local single-cartridge fixture. Validate with:
-  `cargo run --example check_data -- /tmp/opencode/ct-data/game.dat`.
+- Local `game.dat` when present is generated outside the repo from the USA ROM
+  (with the temporary upstream converter copy using USA data for both language
+  slots); in the latest session it was absent from `/tmp/opencode/ct-data`, so
+  live-asset checks still need it regenerated outside the repo. Validate with:
+  `cargo run --example check_data -- /path/to/game.dat`.
 - A Rust ROM->`game.dat` converter still has to be written under `tools/`; the
   repo policy forbids Python/shell converters.
 
 ## Current state (main branch)
 
-- 125 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 179 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 8.74% reference C bytes present, 7.22% verified
+- Translation ledger: about 20.72% reference C bytes present, 17.86% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`).
 - Ported and merged into `main`:
@@ -37,48 +36,46 @@ is committed.
   - data: CTDATA container reader/writer, sound tables, all typed non-sound
     game tables (`src/data/tables/*`) with `GameTables` + `AppState::tables`
   - video: picture/view model with `VideoResources` arena IDs, line tables,
-    window edges/rows, ground edges, figures, scenery composition
+    window edges/rows, ground edges, figures, scenery composition, plus the
+    logical-resolution CPU picture renderer (`src/video/draw.rs`). Turned
+    ground/figures and window shapes are sampled at logical resolution
+    (documented partial phase/render-resolution gap vs the reference GPU path).
   - sound: complete safe-Rust sound stack (`src/sound`): message bus/outlook,
     requests, driver, synth, sample curves; `SoundDriver` implements
     `platform::audio::AudioSource`
+  - world: complete world-map engine under `src/world` — map load/draw/keep,
+    scripts/routines, objects/sprites, walker/follower/leader travel and
+    boarding, craft/Dactyl flight, Epoch dial/era map/tilted ground, lines
+    and shapes, text program, music and place-name banner. `GameState` now
+    owns `world: WorldState` and `text: TextState` for snapshots. Remaining
+    gaps: `frame_interrupt.c` (`WorldFrameWork` pad wiring), menu/era-map/dial
+    flow in `main_loop.c` wait for the app loop/menu; `world_touch.c` excluded
+    for the desktop target.
   - platform: Wayland-only winit + wgpu presenter (Vulkan or pure GL), headless
     loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
-## Paused subagent worktrees (WIP committed)
+## Completed subagent branches
 
-Both background subagents were interrupted for the end of the session and
-their work-in-progress was committed on their branches (not yet reviewed,
-compiled or merged; may be incomplete):
-
-- `renderer-port` at `/tmp/opencode/ct-renderer`, WIP commit `2cb35a0`:
-  video renderer `src/video/draw.rs` + `src/video/mod.rs` on top of the video
-  model.
-- `world-port` at `/tmp/opencode/ct-world`, WIP commit `34708c0`: world map
-  area + shared text engine under `src/world/`.
-
-Resume by inspecting compiling/testing those branches, finishing them, then
-merging into `main` and updating ledger rows.
-
-Merged worktrees/branches still present: `sound-port`, `tables-port`,
-`scenery-port`.
+`renderer-port`, `world-port`, `sound-port`, `tables-port` and `scenery-port`
+have been merged into `main`; their old worktrees can be pruned.
 
 ## Next steps
 
-1. Merge/integrate renderer and world branches; update ledgers and tests.
-2. Port remaining areas in order/dependency waves: field (video/map/objects/
-   events/dialogue), menu, battle, btlgfx, scene, pause, movie (optional
-   PlayStation videos; phone touch code can remain excluded for desktop).
-3. Wire the real app loop (`system/main.c` equivalent): data load, settings,
+1. Port remaining areas in order/dependency waves: menu and `frame_interrupt.c`
+   / app loop wiring, field (video/map/objects/events/dialogue), battle,
+   btlgfx, scene, pause, movie (optional PlayStation videos; phone touch code
+   can remain excluded for desktop).
+2. Wire the real app loop (`system/main.c` equivalent): data load, settings,
    tables, sound start + audio thread, GameMain/flow, renderer draw, language
    reload, quick save snapshots, input/run-ahead snapshots (`AppState` clone),
-   fullscreen/CRT filter.
-4. Implement Rust ROM->`game.dat` converter (USA + Japan cartridges, optional
+   fullscreen/CRT filter, plus the world `WorldRun` menu/era-map/dial flow.
+3. Implement Rust ROM->`game.dat` converter (USA + Japan cartridges, optional
    DS restored script / movies) under `tools/`.
-5. Complete quick-save serialization for game state + sound state, and
+4. Complete quick-save serialization for game state + sound state, and
    native-compatible save slots (`game1..3.sav`, common.sav).
-6. Reach 100% ledger with tests; run live verification with the user's local
+5. Reach 100% ledger with tests; run live verification with the user's local
    data; keep `tools/repo_guard.rs` green.
 
 ## Commands

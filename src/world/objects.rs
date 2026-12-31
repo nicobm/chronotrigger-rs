@@ -4,12 +4,9 @@
 
 use crate::data::cursor::parse_records;
 use crate::data::tables::enums::WorldEngineScript;
-use crate::data::tables::world::{WorldPictureStep, WORLD_STEP_NONE as _};
-use crate::video::lines::{Tile, LINES_FIRST};
-use crate::video::picture::{
-    GroundEdge, Sprite, LAYER_2, LAYER_3, LAYERS, SHOW_1, SHOW_2, SHOW_3, SHOW_SPRITES, SPRITES,
-};
-use crate::video::view::View;
+use crate::data::tables::world::WorldPictureStep;
+use crate::video::lines::Tile;
+use crate::video::picture::{Sprite, LAYER_2, SPRITES};
 use crate::world::context::WorldCtx;
 use crate::world::geometry::world_whole;
 use crate::world::types::*;
@@ -193,14 +190,14 @@ pub fn world_picture_script(ctx: &mut WorldCtx<'_, '_>, index: usize) {
             6 => {
                 // PICTURE_PUT_TILES
                 let blocks = ctx.tables.world_sprite_blocks;
-                if let Some(bytes) = crate::world::map::block_bytes(blocks, BLOCK_MOVING_SPRITES) {
-                    if let Ok(tiles) = parse_records::<Tile>(bytes) {
-                        let first = usize::from(step.to);
-                        let count = usize::from(step.count);
-                        if let Some(slice) = tiles.get(first..first.saturating_add(count)) {
-                            let set = ctx.world.world_sprite_tiles;
-                            ctx.resources.tiles_write(set, u32::from(step.x), slice);
-                        }
+                if let Some(bytes) = crate::world::map::block_bytes(blocks, BLOCK_MOVING_SPRITES)
+                    && let Ok(tiles) = parse_records::<Tile>(bytes)
+                {
+                    let first = usize::from(step.to);
+                    let count = usize::from(step.count);
+                    if let Some(slice) = tiles.get(first..first.saturating_add(count)) {
+                        let set = ctx.world.world_sprite_tiles;
+                        ctx.resources.tiles_write(set, u32::from(step.x), slice);
                     }
                 }
             }
@@ -275,9 +272,6 @@ pub fn world_show_picture_parts(ctx: &mut WorldCtx<'_, '_>, index: usize, number
     let Some(object) = ctx.world.world_objects.get(index).copied() else {
         return;
     };
-    let Some(slot) = ctx.world.shown.get_mut(ctx.world.shown_count) else {
-        return;
-    };
     const ALL_SCREENS: i32 = WORLD_HEIGHT;
     let mut x = world_whole(object.x);
     let mut y = world_whole(object.y);
@@ -295,6 +289,9 @@ pub fn world_show_picture_parts(ctx: &mut WorldCtx<'_, '_>, index: usize, number
             y -= 1;
         }
     }
+    let Some(slot) = ctx.world.shown.get_mut(ctx.world.shown_count) else {
+        return;
+    };
     *slot = ShownPicture {
         order: if object.in_front {
             ORDER_IN_FRONT
@@ -490,16 +487,85 @@ pub fn world_lay_out_sprites(ctx: &mut WorldCtx<'_, '_>) {
     }
 }
 
-#[allow(unused_imports)]
-use crate::video::lines::LINES_FIRST as _KEPT_LINES_FIRST;
-const _: () = {
-    let _ = LINES_FIRST;
-    let _ = LAYERS;
-    let _ = SHOW_1;
-    let _ = SHOW_2;
-    let _ = SHOW_3;
-    let _ = SHOW_SPRITES;
-};
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::tables::WorldObjectKind;
+    use crate::data::tables::world::WorldPicture;
+    use crate::world::tables::WorldTables;
+    use crate::world::test_support::Fixture;
 
-#[allow(dead_code)]
-fn _unused_types(_: GroundEdge, _: View, _: &WorldPictureStep) {}
+    #[test]
+    fn engine_scripts_picture_and_numbers_are_set_on_the_object() {
+        let mut fixture = Fixture::new();
+        let engine = [42u16];
+        let pictures = [0u16, 7, 9];
+        let steps = [WorldPictureStep {
+            command: 0,
+            count: 0,
+            to: 0,
+            x: 1,
+        }];
+        let tables = WorldTables {
+            world_engine_scripts: &engine,
+            world_picture_scripts: &pictures,
+            world_picture_steps: &steps,
+            ..WorldTables::minimal()
+        };
+        let mut ctx = fixture.ctx(&tables);
+        let index = world_start_engine_script(&mut ctx, WorldEngineScript::FadeOut).expect("slot");
+        assert_eq!(ctx.world.world_objects[index].kind, WorldObjectKind::Script as u8);
+        assert_eq!(ctx.world.world_objects[index].step, 42);
+        world_set_picture(&mut ctx, index, 2);
+        assert_eq!(ctx.world.world_objects[index].picture_step, 9);
+        world_number_pair_set(&mut ctx.world.world_objects[index], 2, 0x1234);
+        assert_eq!(world_number_pair(&ctx.world.world_objects[index], 2), 0x1234);
+        world_put_object(&mut ctx.world.world_objects[index], 20, 30);
+        let mut object = ctx.world.world_objects[index];
+        object.x_speed = -WORLD_DOT;
+        world_move_object(&mut object);
+        world_wrap_place(&mut object);
+        assert_eq!(world_whole(object.x), 20 - 1);
+        assert_eq!(world_whole(object.y), 30);
+        assert_eq!(world_spot_of(&object).x, 20 - 1);
+    }
+
+    #[test]
+    fn run_objects_increments_and_clears_and_shows_pictures() {
+        let mut fixture = Fixture::new();
+        let pictures = [0u16];
+        let parts = [crate::data::tables::world::WorldPart::default()];
+        let step = WorldPictureStep {
+            command: 1,
+            count: 1,
+            to: 0,
+            x: 1,
+        };
+        let tables = WorldTables {
+            world_picture_scripts: &pictures,
+            world_picture_steps: std::slice::from_ref(&step),
+            world_pictures: &[WorldPicture { first: 0, count: 1 }],
+            world_parts: &parts,
+            ..WorldTables::minimal()
+        };
+        let mut ctx = fixture.ctx(&tables);
+        let index = 0;
+        ctx.world.world_objects[index].kind = WorldObjectKind::Layer3Drift as u8;
+        world_run_objects(&mut ctx);
+        assert_eq!(ctx.world.world_objects[index].frames, 1);
+        assert_eq!(ctx.world.world_objects[index].kind, WorldObjectKind::Layer3Drift as u8);
+
+        let index = 1;
+        ctx.world.world_objects[index].kind = WorldObjectKind::Script as u8;
+        ctx.world.world_objects[index].picture_step = 0;
+        world_show_picture_parts(&mut ctx, index, 0, 1);
+        assert_eq!(ctx.world.shown_count, 1);
+        assert_eq!(ctx.world.shown[0].picture, 0);
+        assert_eq!(ctx.world.shown[0].parts, 1);
+        world_set_picture(&mut ctx, index, 0);
+        world_picture_script(&mut ctx, index);
+        assert_eq!(ctx.world.shown_count, 2);
+        assert_eq!(ctx.world.shown[1].parts, 1);
+        assert_eq!(ctx.world.shown[0].tile, 0);
+    }
+}

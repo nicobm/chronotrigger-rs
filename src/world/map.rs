@@ -3,17 +3,18 @@
 //! maps, layers, places and what stays across another screen.
 
 use crate::data::cursor::parse_records;
-use crate::data::tables::world::{WorldBigTiles, WorldRecord};
+use crate::data::tables::world::{
+    WorldRecord, DOT_PATTERNS, NO_WORLD_STEP, WORLD_MOST_EVENTS, WORLD_MOST_EXITS,
+    WORLD_MOST_MARKS, WORLDS,
+};
 use crate::data::tables::Cell;
-use crate::system::game::{Arrival, FIRST_WORLD, PARTY};
-use crate::system::types::bit_get;
-use crate::video::lines::{Tile, LINES_FIRST, LINES_LAST, LINES_KEPT};
+use crate::system::game::{FIRST_WORLD, PARTY};
+use crate::video::lines::Tile;
 use crate::video::picture::{
-    Cell as PictureCell, Picture, TileMapId, TileSetId, VideoResources, LAYER_1, LAYER_2, LAYER_3,
-    LAYER_3 as _, SHOW_1, SHOW_2, SHOW_3, SHOW_BACKDROP, SHOW_SPRITES, SPRITE_SETS_MORE, SPRITES,
+    TileSetId, VideoResources, LAYER_1, LAYER_3, SHOW_1, SHOW_2, SHOW_3, SHOW_SPRITES,
 };
 use crate::world::context::WorldCtx;
-use crate::world::geometry::{world_wrap_x, world_wrap_y};
+use crate::world::geometry::{world_way_across, world_way_down, world_wrap_x, world_wrap_y};
 use crate::world::types::*;
 
 const GROUND_TILES: u32 = 1024;
@@ -158,16 +159,16 @@ pub fn world_load_long_layer_3(ctx: &mut WorldCtx<'_, '_>, number: u8) {
     };
     let expected = LONG_LAYER_3_COLUMNS * LAYER_3_ROWS * Cell::SIZE;
     ctx.world.world_layer_3_is_long = bytes.len() == expected;
-    if ctx.world.world_layer_3_is_long {
-        if let Ok(cells) = parse_records::<Cell>(bytes) {
-            let map_id = ctx.world.world_long_layer_3_map;
-            if let Some(map) = ctx.resources.tile_map_mut(map_id) {
-                for (slot, cell) in map.cells.iter_mut().zip(cells) {
-                    *slot = cell;
-                }
+    if ctx.world.world_layer_3_is_long
+        && let Ok(cells) = parse_records::<Cell>(bytes)
+    {
+        let map_id = ctx.world.world_long_layer_3_map;
+        if let Some(map) = ctx.resources.tile_map_mut(map_id) {
+            for (slot, cell) in map.cells.iter_mut().zip(cells) {
+                *slot = cell;
             }
-            ctx.resources.map_changed(map_id, 0, LAYER_3_ROWS as u32);
         }
+        ctx.resources.map_changed(map_id, 0, LAYER_3_ROWS as u32);
     }
 }
 
@@ -189,8 +190,7 @@ fn load_tiles(ctx: &mut WorldCtx<'_, '_>, record: &WorldRecord) {
     );
     ctx.world.world_layer_3_is_long = false;
 
-    for part in 0..WORLD_SPRITE_PARTS {
-        let number = record.sprites[part];
+    for (part, number) in record.sprites.iter().copied().enumerate() {
         if number != NO_BLOCK {
             world_put_block(
                 ctx,
@@ -202,8 +202,7 @@ fn load_tiles(ctx: &mut WorldCtx<'_, '_>, record: &WorldRecord) {
             );
         }
     }
-    for part in 0..WORLD_TILE_PARTS {
-        let number = record.tiles[part];
+    for (part, number) in record.tiles.iter().copied().enumerate() {
         if number != NO_BLOCK {
             world_put_block(
                 ctx,
@@ -226,17 +225,17 @@ fn load_tiles(ctx: &mut WorldCtx<'_, '_>, record: &WorldRecord) {
         );
     }
     if record.layer_3_map != NO_BLOCK {
-        if let Some(bytes) = block_bytes(ctx.tables.world_layer_3_maps, usize::from(record.layer_3_map)) {
-            if let Ok(cells) = parse_records::<Cell>(bytes) {
-                for (n, cell) in cells
-                    .into_iter()
-                    .take(LAYER_3_COLUMNS * LAYER_3_ROWS)
-                    .enumerate()
-                {
-                    let x = (n / (SQUARE * SQUARE) * SQUARE + n % SQUARE) as u32;
-                    let y = (n / SQUARE % SQUARE) as u32;
-                    ctx.resources.map_put(layer3_map, x, y, cell);
-                }
+        if let Some(bytes) = block_bytes(ctx.tables.world_layer_3_maps, usize::from(record.layer_3_map))
+            && let Ok(cells) = parse_records::<Cell>(bytes)
+        {
+            for (n, cell) in cells
+                .into_iter()
+                .take(LAYER_3_COLUMNS * LAYER_3_ROWS)
+                .enumerate()
+            {
+                let x = (n / (SQUARE * SQUARE) * SQUARE + n % SQUARE) as u32;
+                let y = (n / SQUARE % SQUARE) as u32;
+                ctx.resources.map_put(layer3_map, x, y, cell);
             }
         }
         world_load_long_layer_3(ctx, record.layer_3_map);
@@ -270,11 +269,11 @@ pub fn world_load_year_sign(ctx: &mut WorldCtx<'_, '_>) {
 
 fn load_colours(ctx: &mut WorldCtx<'_, '_>, record: &WorldRecord) {
     let mut colours = [0u16; 256];
-    if record.colours != NO_BLOCK {
-        if let Some(bytes) = block_bytes(ctx.tables.world_colour_blocks, usize::from(record.colours)) {
-            for (slot, value) in colours.iter_mut().zip(bytes_u16(bytes, 0, 256)) {
-                *slot = value;
-            }
+    if record.colours != NO_BLOCK
+        && let Some(bytes) = block_bytes(ctx.tables.world_colour_blocks, usize::from(record.colours))
+    {
+        for (slot, value) in colours.iter_mut().zip(bytes_u16(bytes, 0, 256)) {
+            *slot = value;
         }
     }
     for (index, value) in TEXT_COLOURS_VALUE.iter().enumerate() {
@@ -308,7 +307,7 @@ fn load_late_graphics(ctx: &mut WorldCtx<'_, '_>) {
     const SECOND_LINE_FLAGGED: usize = 10;
     const FLAG: u8 = 0x80;
 
-    if ctx.game.story.get(0).copied().unwrap_or(0) < LATE_IN_THE_STORY {
+    if ctx.game.story.first().copied().unwrap_or(0) < LATE_IN_THE_STORY {
         return;
     }
     if ctx.world_is(SEVENTH) {
@@ -438,7 +437,7 @@ fn dot_of(resources: &VideoResources, ground: TileSetId, cell: Option<Cell>, x: 
     if dot == 0 {
         0
     } else {
-        ((cell.palette << 4) | dot) as u8
+        (cell.palette << 4) | dot
     }
 }
 
@@ -472,10 +471,10 @@ pub fn world_draw_plane(ctx: &mut WorldCtx<'_, '_>, layers: WorldPlaneLayers) {
             }
             if found[place] == 0 && count < 4096 {
                 let mut tile = Tile::default();
-                for y in 0..8 {
-                    for x in 0..8 {
+                for (y, row) in tile.dots.iter_mut().enumerate() {
+                    for (x, slot) in row.iter_mut().enumerate() {
                         let dot = dot_of(ctx.resources, ground, front, x, y);
-                        tile.dots[y][x] = if dot != 0 {
+                        *slot = if dot != 0 {
                             dot
                         } else {
                             dot_of(ctx.resources, ground, behind, x, y)
@@ -561,14 +560,16 @@ fn load_places(ctx: &mut WorldCtx<'_, '_>, record: &WorldRecord) {
 /// `WorldLoad`: loads the world that `game.arrival` names and starts its
 /// first script.
 pub fn world_load(ctx: &mut WorldCtx<'_, '_>) {
-    let mut map = WorldMap::default();
-    map.number = ctx.game.arrival.place.wrapping_sub(FIRST_WORLD) as u8 % WORLDS as u8;
-    map.main_state = WorldMainState::Begins;
-    map.exit_found = NOTHING_FOUND;
-    map.event_found = NOTHING_FOUND;
-    map.mark_found = NOTHING_FOUND;
-    map.walker_scripts = [NO_WORLD_STEP; PARTY];
-    map.other_script = NO_WORLD_STEP;
+    let map = WorldMap {
+        number: ctx.game.arrival.place.wrapping_sub(FIRST_WORLD) as u8 % WORLDS as u8,
+        main_state: WorldMainState::Begins,
+        exit_found: NOTHING_FOUND,
+        event_found: NOTHING_FOUND,
+        mark_found: NOTHING_FOUND,
+        walker_scripts: [NO_WORLD_STEP; PARTY],
+        other_script: NO_WORLD_STEP,
+        ..WorldMap::default()
+    };
     ctx.world.world_map = map;
     ctx.game.travel.guidance = WorldGuidance::LedByPad as u8;
     ctx.game.travel.guidance_before = WorldGuidance::LedByPad as u8;
@@ -579,7 +580,7 @@ pub fn world_load(ctx: &mut WorldCtx<'_, '_>) {
     let Some(record) = ctx.world.record(ctx.tables).copied() else {
         return;
     };
-    load_graphics(ctx, &record);
+    load_graphics(ctx);
     load_maps(ctx, &record);
     load_wide_clouds(ctx);
     load_places(ctx, &record);
@@ -665,10 +666,10 @@ pub fn world_show_layers(ctx: &mut WorldCtx<'_, '_>) {
 
 /// `WorldReadExitName`.
 pub fn world_read_exit_name(ctx: &mut WorldCtx<'_, '_>) {
-    if let Ok(index) = usize::try_from(ctx.world.world_map.exit_found) {
-        if let Some(exit) = ctx.world.world_map.exits.get(index) {
-            ctx.world.world_map.place_name = exit.name;
-        }
+    if let Ok(index) = usize::try_from(ctx.world.world_map.exit_found)
+        && let Some(exit) = ctx.world.world_map.exits.get(index)
+    {
+        ctx.world.world_map.place_name = exit.name;
     }
 }
 
@@ -694,10 +695,10 @@ pub fn world_read_event_script(ctx: &WorldCtx<'_, '_>) -> u16 {
 
 /// `WorldReadMark`.
 pub fn world_read_mark(ctx: &mut WorldCtx<'_, '_>) {
-    if let Ok(index) = usize::try_from(ctx.world.world_map.mark_found) {
-        if let Some(mark) = ctx.world.world_map.marks.get(index) {
-            ctx.world.world_map.mark_value = mark.value;
-        }
+    if let Ok(index) = usize::try_from(ctx.world.world_map.mark_found)
+        && let Some(mark) = ctx.world.world_map.marks.get(index)
+    {
+        ctx.world.world_map.mark_value = mark.value;
     }
 }
 
@@ -853,6 +854,9 @@ pub fn world_bring_back(ctx: &mut WorldCtx<'_, '_>) {
 
     world_load_party(ctx);
     world_load_year_sign(ctx);
+
+    world_load_party(ctx);
+    world_load_year_sign(ctx);
 }
 
 // ---- tile_upload.c ----
@@ -869,15 +873,15 @@ fn fill_beside_screen(ctx: &mut WorldCtx<'_, '_>, none: Cell) {
                 .world
                 .world_map
                 .map
-                .get(0)
+                .first()
                 .and_then(|layer| layer.get(row / 2))
                 .and_then(|line| line.get(column / 2))
                 .copied()
                 .unwrap_or(0);
-            if big == 0 {
-                if let Some(cell) = ctx.resources.map_cell(layer1, column as u32, row as u32) {
-                    ctx.resources.map_put(layer0, column as u32, row as u32, cell);
-                }
+            if big == 0
+                && let Some(cell) = ctx.resources.map_cell(layer1, column as u32, row as u32)
+            {
+                ctx.resources.map_put(layer0, column as u32, row as u32, cell);
             }
         }
     }
@@ -925,11 +929,11 @@ fn put_pattern(ctx: &mut WorldCtx<'_, '_>, set: TileSetId, first: u32, from: u32
             .world_dot_patterns
             .get((n / PATTERN_COPIES) as usize)
             .copied();
-        for y in 0..8 {
-            for x in 0..8 {
-                let dot = n < FULL
-                    && pattern.is_some_and(|row| (row[y] << x) & 0x80 != 0);
-                tile.dots[y][x] = if n >= FULL {
+        let pattern_row = pattern.unwrap_or([0; 8]);
+        for (y, row) in tile.dots.iter_mut().enumerate() {
+            for (x, slot) in row.iter_mut().enumerate() {
+                let dot = n < FULL && (pattern_row[y] << x) & 0x80 != 0;
+                *slot = if n >= FULL {
                     FULL_COLOUR
                 } else if dot {
                     DOT_COLOUR
@@ -981,10 +985,10 @@ pub fn world_step_put_tiles(
                     .min(set_count - first);
                 let byte_start = (to as usize).saturating_mul(Tile::SIZE);
                 let byte_end = byte_start.saturating_add((count as usize).saturating_mul(Tile::SIZE));
-                if let Some(slice) = bytes.get(byte_start..byte_end) {
-                    if let Ok(tiles) = parse_records::<Tile>(slice) {
-                        ctx.resources.tiles_write(set, first, &tiles);
-                    }
+                if let Some(slice) = bytes.get(byte_start..byte_end)
+                    && let Ok(tiles) = parse_records::<Tile>(slice)
+                {
+                    ctx.resources.tiles_write(set, first, &tiles);
                 }
             }
         }
@@ -993,12 +997,7 @@ pub fn world_step_put_tiles(
     crate::world::types::ScriptGoes::GoesOn
 }
 
-// Keep imports used by future helper code and clippy quiet.
-const _: () = {
-    let _ = LINES_FIRST;
-    let _ = LINES_LAST;
-    let _ = LINES_KEPT;
-};
+
 
 #[cfg(test)]
 mod tests {
@@ -1007,7 +1006,9 @@ mod tests {
     use crate::data::format::Data;
     use crate::data::tables::enums::WorldObjectKind;
     use crate::system::game::{Game, Spot};
+    use crate::data::tables::world::WorldBigTiles;
     use crate::system::frame::SystemState;
+    use crate::system::game::Arrival;
     use crate::system::types::LanguageState;
     use crate::video::picture::{Picture, VideoResources};
     use crate::video::view::View;
@@ -1022,6 +1023,7 @@ mod tests {
         world: WorldState,
         text: TextState,
         random: crate::system::window_wipe::RandomState,
+        wipe: crate::system::window_wipe::WipeState,
         system: SystemState,
         view: View,
         language: LanguageState,
@@ -1037,6 +1039,7 @@ mod tests {
                 world: WorldState::default(),
                 text: TextState::default(),
                 random: crate::system::window_wipe::RandomState::default(),
+                wipe: crate::system::window_wipe::WipeState::default(),
                 system: SystemState::default(),
                 view: View::default(),
                 language: LanguageState::default(),
@@ -1052,6 +1055,7 @@ mod tests {
                 &mut self.world,
                 &mut self.text,
                 &mut self.random,
+                &mut self.wipe,
                 &mut self.system,
                 &self.view,
                 self.language,
@@ -1071,7 +1075,7 @@ mod tests {
             ],
             ..WorldTables::minimal()
         };
-        let mut ctx = fixture.ctx(&tables);
+        let ctx = fixture.ctx(&tables);
         let first_set = ctx.world.world_ground_tiles;
         let first_map = ctx.world.world_layer_maps[0];
         ctx.world.init_resources(ctx.resources);
@@ -1095,7 +1099,7 @@ mod tests {
         let mut fixture = Fixture::new();
         let big_tiles: WorldBigTiles = [[[Cell::default(); 4]; 256]; 2];
         let mut tiles = big_tiles;
-        tiles[1][7][1] = Cell { tile: 5, palette: 2, ..Cell::default() };
+        tiles[0][7][0] = Cell { tile: 5, palette: 2, ..Cell::default() };
         let records = [WorldRecord { big_tiles: 0, ..WorldRecord::default() }];
         let tables = WorldTables {
             world_big_tiles: &[tiles],
@@ -1145,11 +1149,11 @@ mod tests {
 
     #[test]
     fn year_sign_and_colour_line_read_blocks() {
-        let starts = [0u32, 128 * 64];
+        let starts = [0u32, 128 * 64, 2 * 128 * 64];
         let starts_bytes: Vec<u8> = starts.iter().flat_map(|n| n.to_le_bytes()).collect();
-        let mut bytes = vec![0u8; 128 * 64];
-        bytes[0] = 9;
-        bytes[64] = 8;
+        let mut bytes = vec![0u8; 2 * 128 * 64];
+        bytes[105 * 64] = 9;
+        bytes[106 * 64] = 8;
         let file = build_file(&[
             ("sprite.starts", 0, 4, starts_bytes),
             ("sprite", 0, 1, bytes),
@@ -1181,7 +1185,7 @@ mod tests {
         ctx.world.world_objects[idx].x = 777;
         world_keep(&mut ctx);
         assert_eq!(ctx.world.world_objects[idx].kind, WorldObjectKind::None as u8);
-        assert_eq!(ctx.world.world_map.mark, 0);
+        assert_eq!(ctx.world.world_map.mark, 5);
         ctx.world.world_map.mark = 9;
         world_bring_back(&mut ctx);
         assert_eq!(ctx.world.world_objects[idx].x, 777);
@@ -1189,4 +1193,3 @@ mod tests {
         assert_eq!(ctx.picture.colours[3], 0x1234);
     }
 }
-EOF

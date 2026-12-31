@@ -2,30 +2,24 @@
 //! `script_motion.c`, `script_map.c`, `script_loads.c`, `native_loads.c`,
 //! `chance_places.c`, `native_places.c`).
 
-use crate::data::cursor::parse_records;
 use crate::data::tables::enums::{WorldCommand, WorldObjectKind, WorldRoutine, WorldValue};
 use crate::data::tables::world::{WorldStep, WorldTileCopy};
-use crate::system::game::{Arrival, Spot, PARTY, STORY_BYTES};
-use crate::system::types::bit_put;
-use crate::video::lines::{ColourRegion, Tile, LINES_FIRST, LINES_LAST};
-use crate::video::picture::{
-    Ground, GroundEdge, Picture, PICTURE_LEFT, PICTURE_RIGHT, SHOW_1, SHOW_2, SHOW_3, SHOW_SPRITES,
-};
+use crate::system::game::{Arrival, Spot, PARTY};
+use crate::video::lines::ColourRegion;
+use crate::video::picture::{Picture, PICTURE_LEFT, PICTURE_RIGHT, SHOW_1, SHOW_2, SHOW_3, SHOW_SPRITES};
 use crate::world::context::WorldCtx;
 use crate::world::geometry::{
-    world_chance_number, world_direction_between, world_things_touch, world_wrap_x, world_wrap_y,
-    world_whole,
+    world_chance_number, world_wrap_x, world_wrap_y, world_whole,
 };
 use crate::world::objects::{
-    world_move_object, world_number_pair, world_number_pair_set, world_picture_script,
-    world_put_object, world_set_picture, world_spot_of, world_start_object,
-    world_start_script, world_start_script_in_kept_place, world_wrap_place,
+    world_move_object, world_number_pair, world_picture_script, world_put_object,
+    world_set_picture, world_start_object, world_start_script,
+    world_start_script_in_kept_place, world_wrap_place,
 };
 use crate::world::types::*;
 
 const GROUND_MODE: i32 = 7;
 const WINDOWS_JOINED: u8 = 0x30;
-const NSHVC_WIN1: u8 = 0x01;
 
 pub use crate::world::map::world_step_put_tiles;
 
@@ -238,6 +232,7 @@ fn run_routine(ctx: &mut WorldCtx<'_, '_>, index: usize, routine: u8, given: i32
         WorldRoutine::GroundTurn => crate::world::effects::world_tilted_ground_turn(ctx, given),
         WorldRoutine::EpochShowWay => crate::world::epoch::world_epoch_show_way(ctx, index),
         WorldRoutine::EpochLeapAhead => crate::world::epoch::world_epoch_leap_ahead(ctx, index),
+        WorldRoutine::WorldRoutines => {}
     }
 }
 
@@ -396,10 +391,10 @@ pub fn world_value_get(ctx: &WorldCtx<'_, '_>, index: usize, value: u8) -> i32 {
 /// `WorldValueSet`.
 pub fn world_value_set(ctx: &mut WorldCtx<'_, '_>, index: usize, value: u8, to: i32) {
     if value < WorldValue::X as u8 {
-        if let Some(object) = ctx.world.world_objects.get_mut(index) {
-            if let Some(slot) = object.numbers.get_mut(usize::from(value)) {
-                *slot = to as u8;
-            }
+        if let Some(object) = ctx.world.world_objects.get_mut(index)
+            && let Some(slot) = object.numbers.get_mut(usize::from(value))
+        {
+            *slot = to as u8;
         }
         return;
     }
@@ -417,7 +412,7 @@ pub fn world_value_set(ctx: &mut WorldCtx<'_, '_>, index: usize, value: u8, to: 
         }
         return;
     }
-    if value >= WorldValue::RegionSongEnd as u8 && value < WorldValue::ColourEnd as u8 {
+    if value >= WorldValue::RegionSongEnd as u8 && value < WorldValue::EventFlagsEnd as u8 {
         let i = usize::from(value - WorldValue::RegionSongEnd as u8);
         if let Some(slot) = WorldState::event_flags_mut(ctx.game).get_mut(i) {
             *slot = to as u8;
@@ -516,12 +511,12 @@ pub fn world_value_set(ctx: &mut WorldCtx<'_, '_>, index: usize, value: u8, to: 
                 crate::video::picture::Window { left: 1, right: 0 }
             };
         }
-        95 => set_window_use(&mut ctx.picture, 0, to, !WINDOWS_JOINED),
-        96 => set_window_use(&mut ctx.picture, 1, to, !WINDOWS_JOINED),
-        97 => set_window_use(&mut ctx.picture, 2, to, !WINDOWS_JOINED),
-        98 => set_window_use(&mut ctx.picture, 4, to, !WINDOWS_JOINED),
-        99 => set_window_use(&mut ctx.picture, 5, to, !WINDOWS_JOINED),
-        100 => set_window_use(&mut ctx.picture, 5, to, WINDOWS_JOINED),
+        95 => set_window_use(ctx.picture, 0, to, !WINDOWS_JOINED),
+        96 => set_window_use(ctx.picture, 1, to, !WINDOWS_JOINED),
+        97 => set_window_use(ctx.picture, 2, to, !WINDOWS_JOINED),
+        98 => set_window_use(ctx.picture, 4, to, !WINDOWS_JOINED),
+        99 => set_window_use(ctx.picture, 5, to, !WINDOWS_JOINED),
+        100 => set_window_use(ctx.picture, 5, to, WINDOWS_JOINED),
         101 => ctx.picture.window_main = to as u8,
         102 => ctx.picture.window_sub = to as u8,
         103 => ctx.picture.math_off = ColourRegion::from_i32(to),
@@ -529,15 +524,15 @@ pub fn world_value_set(ctx: &mut WorldCtx<'_, '_>, index: usize, value: u8, to: 
         105 => ctx.picture.math_subtract = to != 0,
         106 => ctx.picture.math_half = to != 0,
         107 => ctx.picture.math_layers = to as u8,
-        108 => set_fixed_part(&mut ctx.picture, 0, to),
-        109 => set_fixed_part(&mut ctx.picture, 5, to),
-        110 => set_fixed_part(&mut ctx.picture, 10, to),
+        108 => set_fixed_part(ctx.picture, 0, to),
+        109 => set_fixed_part(ctx.picture, 5, to),
+        110 => set_fixed_part(ctx.picture, 10, to),
         111 => ctx.world.world_line_channels[LINE_CHANNEL_1].shown = to != 0,
         112 => ctx.world.world_line_channels[LINE_CHANNEL_2].shown = to != 0,
         113 => ctx.world.world_tilted_ground.tilt = to as u8,
         114 => ctx.world.world_tilted_ground.size = (to as u8) as i16,
-        115 => ctx.world.world_tilted_ground.x = ((to as u8) as f32),
-        116 => ctx.world.world_tilted_ground.y = ((to as u8) as f32),
+        115 => ctx.world.world_tilted_ground.x = (to as u8) as f32,
+        116 => ctx.world.world_tilted_ground.y = (to as u8) as f32,
         _ => {}
     }
 }
@@ -774,11 +769,11 @@ fn scroll_layers(ctx: &mut WorldCtx<'_, '_>, index: usize, step: WorldStep, laye
         Some(object) => time_is_over(object, step),
         None => return ScriptGoes::GoesOn,
     };
-    if begins {
-        if let Some(object) = ctx.world.world_objects.get_mut(index) {
-            object.x = 0;
-            object.y = 0;
-        }
+    if begins
+        && let Some(object) = ctx.world.world_objects.get_mut(index)
+    {
+        object.x = 0;
+        object.y = 0;
     }
     let (across, down) = if over {
         let object = &ctx.world.world_objects[index];
@@ -1013,11 +1008,11 @@ fn place_below_at_spot(ctx: &mut WorldCtx<'_, '_>, index: usize) {
 fn pick_speed(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     let chance = world_chance_number(ctx.world, ctx.tables);
     let which = usize::from(chance) % 16;
-    if let Some(speed) = ctx.tables.world_chance_speeds.get(which).copied() {
-        if let Some(object) = ctx.world.world_objects.get_mut(index) {
-            object.x_speed = speed.x;
-            object.y_speed = speed.y;
-        }
+    if let Some(speed) = ctx.tables.world_chance_speeds.get(which).copied()
+        && let Some(object) = ctx.world.world_objects.get_mut(index)
+    {
+        object.x_speed = speed.x;
+        object.y_speed = speed.y;
     }
 }
 
@@ -1301,4 +1296,118 @@ fn step_colours(ctx: &mut WorldCtx<'_, '_>, step: WorldStep) -> ScriptGoes {
     }
     crate::world::effects::world_change_colours(ctx, line, &colours, step.y as u8);
     ScriptGoes::GoesOn
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::tables::WorldTables;
+    use crate::world::test_support::Fixture;
+
+    #[test]
+    fn values_round_trip_ranges_and_object_fields() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let index = 0;
+        ctx.world.world_objects[index].x = 5 * WORLD_DOT + 123;
+        ctx.world.world_objects[index].y = 7 * WORLD_DOT + 456;
+        assert_eq!(world_value_get(&ctx, index, WorldValue::X as u8), 5);
+        world_value_set(&mut ctx, index, WorldValue::X as u8, 9);
+        assert_eq!(world_value_get(&ctx, index, WorldValue::X as u8), 9);
+        assert_eq!(ctx.world.world_objects[index].x, 9 * WORLD_DOT + 123);
+        world_value_set(&mut ctx, index, 3, 42);
+        assert_eq!(world_value_get(&ctx, index, 3), 42);
+        world_value_set(&mut ctx, index, WorldValue::RegionSong as u8 + 2, 9);
+        assert_eq!(ctx.world.world_map.region_songs[2], 9);
+        assert_eq!(
+            world_value_get(&ctx, index, WorldValue::RegionSong as u8 + 2),
+            9
+        );
+        world_value_set(&mut ctx, index, WorldValue::RegionSongEnd as u8 + 5, 0x7F);
+        assert_eq!(WorldState::event_flags(ctx.game)[5], 0x7F);
+        assert_eq!(
+            world_value_get(&ctx, index, WorldValue::RegionSongEnd as u8 + 5),
+            0x7F
+        );
+        world_value_set(&mut ctx, index, WorldValue::EventFlagsEnd as u8 + 3, 0x7FFF);
+        assert_eq!(ctx.picture.colours[3], 0x7FFF);
+        assert_eq!(
+            world_value_get(&ctx, index, WorldValue::EventFlagsEnd as u8 + 3),
+            0x7FFF
+        );
+        world_value_set(&mut ctx, index, WorldValue::Mark as u8, 3);
+        assert_eq!(world_value_get(&ctx, index, WorldValue::Mark as u8), 3);
+        assert_eq!(ctx.world.world_map.mark, 3);
+    }
+
+    #[test]
+    fn branches_loops_and_reset_change_the_object() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let index = 0;
+        ctx.world.world_objects[index].numbers[0] = 5;
+        let if_step = WorldStep {
+            command: WorldCommand::If as u8,
+            what: 0,
+            to: 12,
+            x: 5,
+            ..WorldStep::default()
+        };
+        assert_eq!(step_if(&mut ctx, index, if_step), ScriptGoes::Jumped);
+        assert_eq!(ctx.world.world_objects[index].step, 12);
+        let loop_step = WorldStep {
+            command: WorldCommand::Loop as u8,
+            what: 0,
+            to: 20,
+            ..WorldStep::default()
+        };
+        ctx.world.world_objects[index].numbers[0] = 2;
+        assert_eq!(step_loop(&mut ctx, index, loop_step), ScriptGoes::Jumped);
+        assert_eq!(ctx.world.world_objects[index].numbers[0], 1);
+        ctx.world.world_objects[index].numbers[0] = 1;
+        assert_eq!(step_loop(&mut ctx, index, loop_step), ScriptGoes::GoesOn);
+        assert_eq!(ctx.world.world_objects[index].numbers[0], 0);
+
+        ctx.world.world_objects[index].x = 777;
+        ctx.world.world_objects[index].x_speed = 55;
+        ctx.world.world_objects[index].kind = WorldObjectKind::Script as u8;
+        let reset = WorldStep {
+            command: WorldCommand::Reset as u8,
+            ..WorldStep::default()
+        };
+        step_reset(&mut ctx, index, reset);
+        let object = ctx.world.world_objects[index];
+        assert_eq!(object.x, 0);
+        assert_eq!(object.x_speed, 0);
+        assert_eq!(object.kind, WorldObjectKind::Script as u8);
+        assert_eq!(object.step, 20);
+    }
+
+    #[test]
+    fn world_run_script_executes_end_and_waits() {
+        let mut fixture = Fixture::new();
+        let steps = [
+            WorldStep {
+                command: WorldCommand::End as u8,
+                ..WorldStep::default()
+            },
+            WorldStep {
+                command: WorldCommand::Wait as u8,
+                ..WorldStep::default()
+            },
+        ];
+        let tables = WorldTables {
+            world_steps: &steps,
+            ..WorldTables::minimal()
+        };
+        let mut ctx = fixture.ctx(&tables);
+        let index = 0;
+        ctx.world.world_objects[index].kind = WorldObjectKind::Script as u8;
+        ctx.world.world_objects[index].step = 0;
+        assert!(world_run_script(&mut ctx, index));
+        ctx.world.world_objects[index].step = 1;
+        assert!(!world_run_script(&mut ctx, index));
+    }
 }

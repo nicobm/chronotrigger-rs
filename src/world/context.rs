@@ -9,7 +9,7 @@ use crate::input::pads::PadButtons;
 use crate::system::frame::SystemState;
 use crate::system::game::Game;
 use crate::system::types::LanguageState;
-use crate::system::window_wipe::RandomState;
+use crate::system::window_wipe::{RandomState, WipeState};
 use crate::video::picture::{Picture, VideoResources};
 use crate::video::view::View;
 use crate::world::tables::WorldTables;
@@ -45,6 +45,7 @@ pub struct WorldCtx<'a, 't> {
     pub world: &'a mut WorldState,
     pub text: &'a mut TextState,
     pub random: &'a mut RandomState,
+    pub wipe: &'a mut WipeState,
     pub system: &'a mut SystemState,
     pub view: &'a View,
     pub language: LanguageState,
@@ -63,6 +64,7 @@ impl<'a, 't> WorldCtx<'a, 't> {
         world: &'a mut WorldState,
         text: &'a mut TextState,
         random: &'a mut RandomState,
+        wipe: &'a mut WipeState,
         system: &'a mut SystemState,
         view: &'a View,
         language: LanguageState,
@@ -77,6 +79,7 @@ impl<'a, 't> WorldCtx<'a, 't> {
             world,
             text,
             random,
+            wipe,
             system,
             view,
             language,

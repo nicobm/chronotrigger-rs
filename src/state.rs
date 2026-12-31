@@ -22,6 +22,8 @@ use crate::system::types::LanguageState;
 use crate::system::window_wipe::{RandomState, WipeState};
 use crate::video::picture::{Picture, VideoResources};
 use crate::video::view::View;
+use crate::world::text::TextState;
+use crate::world::types::WorldState;
 
 /// State of the played game: saved in three slots, quick-saved, and
 /// snapshotted for run-ahead.
@@ -42,6 +44,8 @@ pub struct GameState {
     pub random: RandomState,
     pub wipe: WipeState,
     pub menu_pad: MenuPadState,
+    pub world: WorldState,
+    pub text: TextState,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,6 +73,8 @@ impl Default for GameState {
             random: RandomState::default(),
             wipe: WipeState::default(),
             menu_pad: MenuPadState::new(),
+            world: WorldState::default(),
+            text: TextState::default(),
         }
     }
 }
@@ -143,12 +149,18 @@ mod tests {
     fn snapshots_restore_game_and_run_state() {
         let mut app = AppState::new();
         app.game.screen_colours[3] = 0x7FFF;
+        app.game.world.world_map.mark = 7;
+        app.game.text.world_name.letters_in_line = 3;
         app.run.view.margin = 12;
         let snapshot = app.snapshot();
         app.game.screen_colours[3] = 0;
+        app.game.world.world_map.mark = 0;
+        app.game.text.world_name.letters_in_line = 0;
         app.run.view.margin = 0;
         app.restore(snapshot.clone());
         assert_eq!(app.game.screen_colours[3], 0x7FFF);
+        assert_eq!(app.game.world.world_map.mark, 7);
+        assert_eq!(app.game.text.world_name.letters_in_line, 3);
         assert_eq!(app.run.view.margin, 12);
         assert_eq!(snapshot.run.view.margin, 12);
     }

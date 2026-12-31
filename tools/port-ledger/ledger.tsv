@@ -73,3 +73,66 @@ native/ct/src/system/window_wipe.c	src/system/window_wipe.rs	verified	Ragged wip
 native/ct/src/video/picture.c	src/video/picture.rs	verified	Owned tile-set/map arena, lines, shifts, window edges/rows, ground, figures and reset ported with tests
 native/ct/src/video/scenery.c	src/video/scenery.rs	verified	Side scenery art composition, seam cutting, piece kinds and nearest-colour tile output ported with tests
 native/ct/src/video/view.c	src/video/view.rs	verified	Window shape to wide/tall view margins ported with tests
+native/ct/src/video/picture_draw.c	src/video/draw.rs	verified	Tile layers, sprites, per-line overrides, window masking and colour mathematics drawn to a logical RGBA8 framebuffer with tests
+native/ct/src/video/picture_ground.c	src/video/draw.rs	partial	Turned ground and figures are sampled at logical pixel centres instead of window-resolution GPU geometry; documented phase limitation
+native/ct/src/video/picture_windows.c	src/video/draw.rs	partial	Window shapes, light and cuts follow per-line rules at logical resolution; reference draws window-resolution shapes
+native/ct/src/video/picture_handles.c	-	excluded	nshvc tile/map handle cache is replaced by typed arena IDs in VideoResources; no engine handles exist on the Rust target
+native/ct/src/world/chance_places.c	src/world/script.rs	verified	Chance place routines ported with script value/branch tests
+native/ct/src/world/dactyl_followers.c	src/world/dactyl.rs	verified	Follower Dactyls, their courses, take-off, landing and 48-frame speeds ported with tests
+native/ct/src/world/dactyl_leader.c	src/world/epoch.rs	verified	Leader Dactyl states, flight, landing and shadow ported with epoch tests
+native/ct/src/world/dactyl_shadows.c	src/world/dactyl.rs	verified	Follower Dactyl shadow states and air/ground placement ported with tests
+native/ct/src/world/engine_start.c	src/world/map.rs	verified	World screen setup ported with map tests
+native/ct/src/world/epoch_dial.c	src/world/epoch.rs	verified	Epoch dial flow, eras, needle buttons, touch choices and language refresh ported with tests
+native/ct/src/world/epoch_dial_graphics.c	src/world/epoch.rs	verified	Dial tiles, ground map, colours and initial objects ported with tests
+native/ct/src/world/epoch_flight.c	src/world/epoch.rs	verified	Epoch standing, take-off, hovering, flight, landing and dial dispatch ported with tests
+native/ct/src/world/epoch_needle.c	src/world/epoch.rs	verified	Rotated needle window edges ported with tests
+native/ct/src/world/epoch_ripple.c	src/world/epoch.rs	verified	Rippling dial ground edges ported with tests
+native/ct/src/world/epoch_shadow.c	src/world/epoch.rs	verified	Epoch shadow and air-place watch ported with tests
+native/ct/src/world/epoch_signs.c	src/world/epoch.rs	verified	Era sign lighting states ported with tests
+native/ct/src/world/epoch_travel.c	src/world/epoch.rs	verified	Epoch places, time travel, landing checks, reach and song ported with tests
+native/ct/src/world/era_map.c	src/world/epoch.rs;src/world/effects.rs	verified	Era map plane, sea filter, era name, backdrop and flow ported with tests
+native/ct/src/world/era_map_objects.c	src/world/epoch.rs	verified	Era map turn sizing, party/craft/name marks ported with tests
+native/ct/src/world/follower_boarding.c	src/world/people.rs	verified	Follower boarding and leaving ported with tests
+native/ct/src/world/follower_path.c	src/world/people.rs	verified	Follower path planning and blocked-leg fallback ported with tests
+native/ct/src/world/follower_walk.c	src/world/people.rs	verified	Follower trail walking, idle and script states ported with tests
+native/ct/src/world/geometry.c	src/world/geometry.rs	verified	Sines, direction, chance numbers, wrap sums and touch boxes ported with tests
+native/ct/src/world/leader_boarding.c	src/world/people.rs	verified	Leader boarding and leaving craft ported with tests
+native/ct/src/world/leader_place_triggers.c	src/world/people.rs	verified	Exit, event and mark triggers ported with tests
+native/ct/src/world/leader_walk.c	src/world/people.rs	verified	Leader pad and script walking states ported with tests
+native/ct/src/world/main_loop.c	src/world/main_loop.rs	partial	WorldGoTo, quick-save check, language reload, music and banner ported; WorldRun menu/era-map/dial flow and quick-save note wait for menu/app-loop integration
+native/ct/src/world/map_draw.c	src/world/map.rs	verified	Big-tile writes, layer drawing and whole-world plane ported with tests
+native/ct/src/world/map_keep.c	src/world/map.rs	verified	World keep/restore records and screen state ported with tests
+native/ct/src/world/map_load.c	src/world/map.rs	verified	World tiles, colours, maps, places, party graphics and loading ported with tests
+native/ct/src/world/map_lookups.c	src/world/map.rs	verified	Exit/event/mark lookups and ground/region reads ported with tests
+native/ct/src/world/map_scroll.c	src/world/map.rs	verified	Layer scrolling, on-screen positions and layer show ported with tests
+native/ct/src/world/music.c	src/world/main_loop.rs;src/world/script.rs	verified	Song data, sound/song commands, region music and music object ported with tests
+native/ct/src/world/native_lines.c	src/world/lines.rs	verified	Light lists, ground light, wipe and layer-1 heave ported with tests
+native/ct/src/world/native_loads.c	src/world/script.rs	verified	Block/field/story/song script routines ported with tests
+native/ct/src/world/native_places.c	src/world/script.rs	verified	Place, speed and landing restriction routines ported with tests
+native/ct/src/world/native_shapes.c	src/world/lines.rs	verified	Round windows, circles, beams and rim placement ported with tests
+native/ct/src/world/object_pictures.c	src/world/objects.rs	verified	Picture scripts and timing ported with tests
+native/ct/src/world/object_slots.c	src/world/objects.rs	verified	Object slots, starting scripts and running objects ported with tests
+native/ct/src/world/palette_fade.c	src/world/effects.rs	verified	Colour lines, immediate changes and 32-step fades ported with tests
+native/ct/src/world/place_name_banner.c	src/world/main_loop.rs	verified	Place name banner writer and banner object ported with tests
+native/ct/src/world/place_watch.c	src/world/people.rs	verified	Exit, event and mark place watching ported with tests
+native/ct/src/world/script_branches.c	src/world/script.rs	verified	Loop and conditional command branches ported with tests
+native/ct/src/world/script_layers.c	src/world/effects.rs	verified	Layer 3 drift/slide/wave and layer 1 creep ported with tests
+native/ct/src/world/script_lines.c	src/world/lines.rs	verified	Line channels, torn picture noise, waves and field cleanup ported with tests
+native/ct/src/world/script_loads.c	src/world/script.rs	verified	Script tile/block load commands ported with tests
+native/ct/src/world/script_map.c	src/world/script.rs	verified	Map command steps ported with script tests
+native/ct/src/world/script_motion.c	src/world/script.rs	verified	Script motion, picture and wait steps ported with tests
+native/ct/src/world/script_places.c	src/world/script.rs	verified	Script values and place/tile/copy commands ported with tests
+native/ct/src/world/script_run.c	src/world/script.rs	verified	Script command table, routines and frame runner ported with tests
+native/ct/src/world/screen_fade.c	src/world/effects.rs	verified	Brightness and block dissolve objects ported with tests
+native/ct/src/world/sprites.c	src/world/objects.rs	verified	Sprite clearing, shown picture queue, sorting and layout ported with tests
+native/ct/src/world/text_codes.c	src/world/text.rs	verified	Text reader codes, numbers and names ported with tests
+native/ct/src/world/text_digits.c	src/world/text.rs	verified	Number digits most-significant first ported with tests
+native/ct/src/world/text_glyphs.c	src/world/text.rs	verified	Text glyph drawing and canvas clear ported with tests
+native/ct/src/world/text_inserts.c	src/world/text.rs	verified	Inserted names, items, techniques and common words ported with tests
+native/ct/src/world/text_reader.c	src/world/text.rs	verified	Words, names and numbers into writer word buffer ported with tests
+native/ct/src/world/text_start.c	src/world/text.rs	verified	Text start, step and resume flow ported with tests
+native/ct/src/world/tile_upload.c	src/world/map.rs	verified	Tile upload commands and block patterns ported with tests
+native/ct/src/world/tilted_ground.c	src/world/effects.rs	verified	Tilted ground start, draw step and turn ported with tests
+native/ct/src/world/travel_change.c	src/world/people.rs	verified	Craft reach, boarding and getting off ported with tests
+native/ct/src/world/walker_steps.c	src/world/people.rs	verified	Trail, walker looks, pictures, ground and tile steps ported with tests
+native/ct/src/world/world_touch.c	-	excluded	Phone/tablet touch prompt overlay is not part of the Linux desktop target; raw touches stay in the platform input snapshot

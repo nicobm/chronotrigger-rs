@@ -4,9 +4,10 @@
 
 use crate::data::tables::enums::{WorldEngineScript, WorldObjectKind, WorldRoutine, WorldValue};
 use crate::data::tables::world::{
-    WorldEvent, WorldExit, WorldMark, WorldRecord, PLACE_NAMES, WORLD_BIG_COLUMNS,
-    WORLD_BIG_ROWS, WORLD_MOST_EVENTS, WORLD_MOST_EXITS, WORLD_MOST_MARKS,
+    WorldEvent, WorldExit, WorldMark, WorldRecord, WORLD_MOST_EVENTS, WORLD_MOST_EXITS,
+    WORLD_MOST_MARKS,
 };
+pub use crate::data::tables::world::{PLACE_NAMES, WORLD_BIG_COLUMNS, WORLD_BIG_ROWS};
 use crate::system::game::{Game, Spot, FIRST_WORLD, PARTY};
 use crate::video::lines::{Cell, LineValues, LINES_FIRST};
 use crate::video::picture::{RoundForm, TileMapId, TileSetId, VideoResources};
@@ -127,7 +128,6 @@ pub const PICTURE_ERA_PARTY: usize = WORLD_PICTURES;
 pub const PICTURE_ERA_CRAFT: usize = PICTURE_ERA_PARTY + 1;
 pub const PICTURE_PLACE_NAME: usize = PICTURE_ERA_PARTY + 2;
 pub const PICTURE_SCRIPTS: usize = WORLD_PICTURES + 3;
-pub const PLACE_NAMES: usize = PLACE_NAMES;
 
 pub const LIST_EXITS: u8 = 0;
 
@@ -309,6 +309,24 @@ pub enum EpochState {
     GoesInTime = 6,
     Comes = 7,
     WaitsExit = 8,
+}
+
+impl EpochState {
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::Begins),
+            1 => Some(Self::Stands),
+            2 => Some(Self::TakesOff),
+            3 => Some(Self::Hovers),
+            4 => Some(Self::Flies),
+            5 => Some(Self::Lands),
+            6 => Some(Self::GoesInTime),
+            7 => Some(Self::Comes),
+            8 => Some(Self::WaitsExit),
+            _ => None,
+        }
+    }
 }
 
 /// `WorldLinesKind` (`world_effects.h`).
@@ -855,14 +873,13 @@ impl WorldState {
     /// place, picture, look and numbers from the object that is running.
     pub fn fill_place(&mut self, from: usize, kind: WorldObjectKind) -> Option<usize> {
         let running = self.running_object();
-        let mut found = None;
-        for index in from..WORLD_OBJECTS {
-            if self.world_objects[index].kind == WorldObjectKind::None as u8 {
-                found = Some(index);
-                break;
-            }
-        }
-        let index = found?;
+        let index = self
+            .world_objects
+            .iter()
+            .enumerate()
+            .skip(from)
+            .find(|(_, object)| object.kind == WorldObjectKind::None as u8)
+            .map(|(index, _)| index)?;
         let mut object = running;
         object.kind = kind as u8;
         object.state = 0;

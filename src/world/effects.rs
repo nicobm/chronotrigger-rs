@@ -2,8 +2,9 @@
 //! backdrop (`era_map.c`): colours and brightness that change, and the plane
 //! of the world seen from the air.
 
-use crate::video::lines::{GroundEdge, LineValues, LINES_FIRST, LINES_LAST};
-use crate::video::picture::{Ground, LAYER_1};
+use crate::data::tables::world::GROUND_TILTS;
+use crate::video::lines::{LINES_FIRST, LINES_LAST};
+use crate::video::picture::{GroundEdge, LAYER_1, LAYER_3};
 use crate::world::context::WorldCtx;
 use crate::world::types::*;
 
@@ -29,10 +30,10 @@ pub fn world_change_colours(
         ctx.world.world_fades[line].on = false;
         let start = line * LINE_COLOURS;
         for n in 0..LINE_COLOURS {
-            if let Some(value) = to.get(n) {
-                if let Some(slot) = ctx.picture.colours.get_mut(start + n) {
-                    *slot = *value;
-                }
+            if let Some(value) = to.get(n)
+                && let Some(slot) = ctx.picture.colours.get_mut(start + n)
+            {
+                *slot = *value;
             }
         }
         return;
@@ -105,10 +106,11 @@ fn another_works(ctx: &WorldCtx<'_, '_>, index: usize, kind: crate::data::tables
         if other_index == index {
             continue;
         }
-        if let Some(other) = ctx.world.world_objects.get(other_index) {
-            if other.kind == kind as u8 && other.state == AT_WORK {
-                return true;
-            }
+        if let Some(other) = ctx.world.world_objects.get(other_index)
+            && other.kind == kind as u8
+            && other.state == AT_WORK
+        {
+            return true;
         }
     }
     false
@@ -167,8 +169,8 @@ pub fn world_fade_in_run(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
 
 fn size_of_blocks(ctx: &WorldCtx<'_, '_>) -> u32 {
     let mut size = 1u32;
-    for layer in 0..LAYERS {
-        let mosaic = u32::from(ctx.picture.layer[layer].mosaic);
+    for layer in &ctx.picture.layer {
+        let mosaic = u32::from(layer.mosaic);
         if mosaic > size {
             size = mosaic;
         }
@@ -178,9 +180,9 @@ fn size_of_blocks(ctx: &WorldCtx<'_, '_>) -> u32 {
 
 fn set_blocks(ctx: &mut WorldCtx<'_, '_>, index: usize, size: u32) {
     let layers = ctx.world.world_objects[index].numbers[1];
-    for layer in 0..LAYERS {
-        if ctx.picture.layer[layer].mosaic != 0 || (layers >> layer) & 1 != 0 {
-            ctx.picture.layer[layer].mosaic = size as u8;
+    for (layer, shown) in ctx.picture.layer.iter_mut().enumerate() {
+        if shown.mosaic != 0 || (layers >> layer) & 1 != 0 {
+            shown.mosaic = size as u8;
         }
     }
 }
@@ -220,7 +222,7 @@ struct TiltedStep {
     down_y: f32,
 }
 
-fn step_at(ctx: &WorldCtx<'_, '_>, ground: &WorldTiltedGround, further: f32) -> TiltedStep {
+fn step_at(ground: &WorldTiltedGround, further: f32) -> TiltedStep {
     const REACH: f32 = 255.0 / 256.0;
     const NEAREST: f32 = 1.0;
     let turn = ((ground.angle % FINE_TURN as i16) as f32)
@@ -259,17 +261,14 @@ pub fn world_tilted_ground_draw(ctx: &mut WorldCtx<'_, '_>, _index: usize, _give
         .unwrap_or(0);
     let tilt = f32::from(tilt) / 256.0;
     let ground = ctx.world.world_tilted_ground;
-    let middle = step_at(ctx, &ground, 0.0);
+    let middle = step_at(&ground, 0.0);
     let x = ground.x + middle.across_x * ground.ahead_x + middle.down_x * ground.ahead_y;
     let y = ground.y + middle.across_y * ground.ahead_x + middle.down_y * ground.ahead_y;
     let tiles = ctx.world.world_plane_tiles;
     let map = ctx.world.world_plane_map;
-    let edges = ctx
-        .picture
-        .ground(tiles, map, LINES_FIRST, LINES_LAST + 1);
     let mut updates = Vec::new();
     for row in LINES_FIRST..=LINES_LAST + 1 {
-        let step = step_at(ctx, &ground, tilt * (row as f32 / 2.0 - HALF_TO_MIDDLE));
+        let step = step_at(&ground, tilt * (row as f32 / 2.0 - HALF_TO_MIDDLE));
         let down = row as f32 + 1.0 - LINES_TO_FOOT;
         let left_x = x - step.across_x * MIDDLE_COLUMN + step.down_x * down;
         let left_y = y - step.across_y * MIDDLE_COLUMN + step.down_y * down;
@@ -283,13 +282,16 @@ pub fn world_tilted_ground_draw(ctx: &mut WorldCtx<'_, '_>, _index: usize, _give
             },
         ));
     }
+    ctx.picture.ground.layer = LAYER_1 as u8;
+    ctx.picture.ground.outside = GROUND_ENDS;
+    let edges = ctx
+        .picture
+        .ground(tiles, map, LINES_FIRST, LINES_LAST + 1);
     for (index, edge) in updates {
         if let Some(slot) = edges.get_mut(index) {
             *slot = edge;
         }
     }
-    ctx.picture.ground.layer = LAYER_1 as u8;
-    ctx.picture.ground.outside = GROUND_ENDS;
 }
 
 /// `WorldTiltedGroundStart`.
@@ -340,7 +342,269 @@ pub fn world_set_era_backdrop(ctx: &mut WorldCtx<'_, '_>) {
     world_show_era_backdrop(ctx);
 }
 
-const _: () = {
-    let _ = Ground::default;
-    let _: Option<LineValues<'static>> = None;
-};
+// ---- script_layers.c: layer 3 and layer 1 by themselves ----
+
+fn whole_dots(part: &mut u8, way: i32) -> i32 {
+    let place = i32::from(*part) + way;
+    *part = place as u8;
+    place >> 8
+}
+
+/// `WorldMoveLayer`: moves a picture layer by 256ths of a dot.
+pub fn world_move_layer(ctx: &mut WorldCtx<'_, '_>, layer: usize, across: i32, down: i32) {
+    if layer >= 4 {
+        return;
+    }
+    let mut x_part = ctx.picture.layer[layer].scroll_x_part;
+    let mut y_part = ctx.picture.layer[layer].scroll_y_part;
+    let dots_across = whole_dots(&mut x_part, across);
+    let dots_down = whole_dots(&mut y_part, down);
+    if layer == LAYER_3 {
+        ctx.picture.layer[layer].scroll_x = ctx.picture.layer[layer]
+            .scroll_x
+            .wrapping_add(dots_across as i16);
+        ctx.picture.layer[layer].scroll_y = ctx.picture.layer[layer]
+            .scroll_y
+            .wrapping_add(dots_down as i16);
+    } else if layer < 2 {
+        crate::world::map::world_scroll_across(ctx, layer, dots_across);
+        crate::world::map::world_scroll_up_or_down(ctx, layer, dots_down);
+    }
+    ctx.picture.layer[layer].scroll_x_part = x_part;
+    ctx.picture.layer[layer].scroll_y_part = y_part;
+}
+
+fn all_rests(ctx: &WorldCtx<'_, '_>) -> bool {
+    ctx.game.travel.epoch_status & EPOCH_IN_TIME != 0
+}
+
+fn go_along_with_map(ctx: &mut WorldCtx<'_, '_>) {
+    let moved_x = i32::from(ctx.world.world_map.moved_x);
+    let moved_y = i32::from(ctx.world.world_map.moved_y);
+    world_move_layer(ctx, LAYER_3, moved_x * 256, moved_y * 256);
+    ctx.world.world_map.moved_x = 0;
+    ctx.world.world_map.moved_y = 0;
+}
+
+/// `WorldLayer3Drift`.
+pub fn world_layer3_drift(ctx: &mut WorldCtx<'_, '_>, _index: usize) -> bool {
+    if !all_rests(ctx) {
+        world_move_layer(ctx, LAYER_3, -256 / 4, 256 / 8);
+        go_along_with_map(ctx);
+    }
+    false
+}
+
+/// `WorldLayer3WaveDrift`.
+pub fn world_layer3_wave_drift(ctx: &mut WorldCtx<'_, '_>, _index: usize) -> bool {
+    const WAVE_OF_LINE: i32 = 16;
+    if !all_rests(ctx) {
+        let moved_y = i32::from(ctx.world.world_map.moved_y);
+        if let Some(channel) = ctx
+            .world
+            .world_line_channels
+            .get_mut(LINE_CHANNEL_LAYER_3)
+        {
+            channel.phase = channel.phase.wrapping_add((moved_y * WAVE_OF_LINE) as i16);
+        }
+        world_move_layer(ctx, LAYER_3, -256 / 4, 256 / 4);
+        go_along_with_map(ctx);
+    }
+    false
+}
+
+fn slide(ctx: &mut WorldCtx<'_, '_>, index: usize, x_speed: i32, y_speed: i32) {
+    if all_rests(ctx) {
+        return;
+    }
+    let mut object = ctx.world.world_objects[index];
+    if object.state == 0 {
+        object.state = 1;
+        object.x = 0;
+        object.y = 0;
+        object.x_speed = x_speed;
+        object.y_speed = y_speed;
+    }
+    crate::world::objects::world_move_object(&mut object);
+    let across = object.x >> 8;
+    let down = object.y >> 8;
+    object.x &= 255;
+    object.y &= 255;
+    ctx.world.world_objects[index] = object;
+    world_move_layer(ctx, LAYER_3, across, down);
+    go_along_with_map(ctx);
+}
+
+/// `WorldLayer3Slide`.
+pub fn world_layer3_slide(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
+    const ACROSS: i32 = -0x376CF;
+    const DOWN: i32 = 2 * WORLD_DOT;
+    slide(ctx, index, ACROSS, DOWN);
+    false
+}
+
+/// `WorldLayer3SlideFast`.
+pub fn world_layer3_slide_fast(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
+    const ACROSS: i32 = -0x11520C;
+    const DOWN: i32 = -10 * WORLD_DOT;
+    slide(ctx, index, ACROSS, DOWN);
+    false
+}
+
+/// `WorldLayer1Creep`.
+pub fn world_layer1_creep(ctx: &mut WorldCtx<'_, '_>, _index: usize) -> bool {
+    world_move_layer(ctx, LAYER_1, 256 / 4, 0);
+    false
+}
+
+fn go_on_waving(
+    ctx: &mut WorldCtx<'_, '_>,
+    index: usize,
+    kind: WorldLinesKind,
+    steps: i16,
+) {
+    if all_rests(ctx) {
+        return;
+    }
+    if ctx.world.world_objects[index].state == 0 {
+        ctx.world.world_objects[index].state = 1;
+        let _ = crate::world::lines::start_lines(ctx, LINE_CHANNEL_LAYER_3, kind);
+    } else if let Some(channel) = ctx
+        .world
+        .world_line_channels
+        .get_mut(LINE_CHANNEL_LAYER_3)
+    {
+        channel.phase = channel.phase.wrapping_add(steps);
+    }
+}
+
+/// `WorldLayer3Wave`.
+pub fn world_layer3_wave(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
+    go_on_waving(ctx, index, WorldLinesKind::Wave3, 1);
+    false
+}
+
+/// `WorldLayer3Interlace`.
+pub fn world_layer3_interlace(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
+    go_on_waving(ctx, index, WorldLinesKind::Interlace3, 4);
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::tables::enums::WorldObjectKind;
+    use crate::video::lines::LINE_FIXED;
+    use crate::world::tables::WorldTables;
+    use crate::world::test_support::Fixture;
+
+    fn slot_of(ctx: &WorldCtx<'_, '_>, kind: WorldObjectKind) -> usize {
+        ctx.world
+            .world_objects
+            .iter()
+            .position(|object| object.kind == kind as u8)
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn colours_change_at_once_and_fade_in_32_steps() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let mut to = [0u16; LINE_COLOURS];
+        to[0] = 0x03E0;
+        world_change_colours(&mut ctx, 2, &to, 0);
+        assert_eq!(ctx.picture.colours[32], 0x03E0);
+        assert!(!ctx.world.world_fades[2].on);
+
+        ctx.picture.colours[32] = 0x001F;
+        world_change_colours(&mut ctx, 2, &to, 1);
+        assert!(ctx.world.world_fades[2].on);
+        for _ in 0..33 {
+            world_run_fades(&mut ctx);
+        }
+        assert_eq!(ctx.picture.colours[32], 0x03E0);
+        assert!(!ctx.world.world_fades[2].on);
+
+        world_clear_colours(&mut ctx);
+        assert_eq!(ctx.picture.colours[32], 0);
+        assert!(ctx.world.world_fades.iter().all(|fade| !fade.on));
+    }
+
+    #[test]
+    fn brightness_blocks_and_fade_in_out_run_to_their_ends() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let index = slot_of(&ctx, WorldObjectKind::FadeOut);
+        ctx.world.world_objects[index].kind = WorldObjectKind::FadeOut as u8;
+        ctx.world.world_objects[index].numbers[0] = 0;
+        assert!(world_fade_out_run(&mut ctx, index));
+        assert_eq!(ctx.picture.brightness, 0);
+
+        let index = slot_of(&ctx, WorldObjectKind::FadeIn);
+        ctx.world.world_objects[index].kind = WorldObjectKind::FadeIn as u8;
+        ctx.world.world_objects[index].numbers[0] = 0;
+        assert!(world_fade_in_run(&mut ctx, index));
+        assert_eq!(ctx.picture.brightness, 15);
+
+        let index = slot_of(&ctx, WorldObjectKind::IntoBlocks);
+        ctx.world.world_objects[index].kind = WorldObjectKind::IntoBlocks as u8;
+        ctx.world.world_objects[index].numbers[0] = 0;
+        ctx.world.world_objects[index].numbers[1] = 1;
+        assert!(world_into_blocks_run(&mut ctx, index));
+        assert_eq!(ctx.picture.layer[0].mosaic, 16);
+        let index = slot_of(&ctx, WorldObjectKind::FromBlocks);
+        ctx.world.world_objects[index].kind = WorldObjectKind::FromBlocks as u8;
+        ctx.world.world_objects[index].numbers[0] = 0;
+        ctx.world.world_objects[index].numbers[1] = 1;
+        assert!(world_from_blocks_run(&mut ctx, index));
+        assert_eq!(ctx.picture.layer[0].mosaic, 1);
+    }
+
+    #[test]
+    fn tilted_ground_and_era_backdrop_fill_edges_and_lines() {
+        let mut fixture = Fixture::new();
+        let tilts = [64u8];
+        let tables = WorldTables {
+            world_ground_tilts: &tilts,
+            ..WorldTables::minimal()
+        };
+        let mut ctx = fixture.ctx(&tables);
+        world_tilted_ground_start(&mut ctx, 0, 0);
+        assert!(ctx.world.world_tilted_ground.on);
+        assert!(ctx.picture.ground.on);
+        assert_eq!(ctx.picture.ground.outside, GROUND_ENDS);
+        let edge = ctx.picture.ground_edge(0);
+        assert_ne!(edge.across_x, 0.0);
+        world_tilted_ground_turn(&mut ctx, 16);
+        assert_eq!(ctx.world.world_tilted_ground.angle, 16);
+        world_show_era_backdrop(&mut ctx);
+        assert_eq!(
+            ctx.picture.lines_tall(LINE_FIXED).get(LINES_LAST),
+            Some(31 << 10)
+        );
+    }
+
+    #[test]
+    fn layer_motion_moves_scrolls_and_phase() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        ctx.picture.layer[2].scroll_x_part = 250;
+        world_move_layer(&mut ctx, 2, 10, 0);
+        assert_eq!(ctx.picture.layer[2].scroll_x_part, 4);
+        assert_eq!(ctx.picture.layer[2].scroll_x, 1);
+
+        let index = slot_of(&ctx, WorldObjectKind::Layer3Wave);
+        ctx.world.world_objects[index].kind = WorldObjectKind::Layer3Wave as u8;
+        assert!(!world_layer3_wave(&mut ctx, index));
+        assert_eq!(ctx.world.world_objects[index].state, 1);
+        assert_eq!(
+            ctx.world.world_line_channels[LINE_CHANNEL_LAYER_3].kind,
+            WorldLinesKind::Wave3 as u8
+        );
+        assert!(!world_layer3_wave(&mut ctx, index));
+        assert_eq!(ctx.world.world_line_channels[LINE_CHANNEL_LAYER_3].phase, 1);
+    }
+}

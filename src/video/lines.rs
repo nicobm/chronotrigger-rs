@@ -72,6 +72,8 @@ pub struct Cell {
 }
 
 impl Cell {
+    pub const SIZE: usize = 6;
+
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.tile == 0 && self.palette == 0
@@ -81,6 +83,10 @@ impl Cell {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tile {
     pub dots: [[u8; 8]; 8],
+}
+
+impl Tile {
+    pub const SIZE: usize = 64;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

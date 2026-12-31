@@ -16,8 +16,7 @@ pub const fn world_whole(value: i32) -> i32 {
 /// The short way across the world, less than half of it; back is negative.
 #[must_use]
 pub const fn world_way_across(from: i32, to: i32) -> i32 {
-    let way = (((to - from) % WORLD_WIDTH) + WORLD_WIDTH + WORLD_WIDTH / 2) % WORLD_WIDTH - WORLD_WIDTH / 2;
-    way
+    (((to - from) % WORLD_WIDTH) + WORLD_WIDTH + WORLD_WIDTH / 2) % WORLD_WIDTH - WORLD_WIDTH / 2
 }
 
 #[must_use]

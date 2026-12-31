@@ -121,7 +121,7 @@ struct BlackShape {
     valid: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Init {
     branch_main: [bool; 4],
     branch_sub: [bool; 4],
@@ -138,28 +138,6 @@ struct Init {
     mosaic_initial: [i32; 4],
     light_shape: bool,
     cut: bool,
-}
-
-impl Default for Init {
-    fn default() -> Self {
-        Self {
-            branch_main: [false; 4],
-            branch_sub: [false; 4],
-            main_layer_initial: [false; 4],
-            sub_layer_initial: [false; 4],
-            mask_main_initial: [0; 5],
-            mask_sub_initial: [0; 5],
-            sprites_main_initial: 0,
-            sprites_sub_initial: 0,
-            use_fixed_initial: 0,
-            fixed_initial: 0,
-            clip_initial: 0,
-            prevent_initial: 0,
-            mosaic_initial: [0; 4],
-            light_shape: false,
-            cut: false,
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -298,20 +276,20 @@ impl RowState {
     }
 
     fn scroll_x_value(&self, layer: usize, x: i32, margin: i32) -> i32 {
-        if layer < 2 {
-            if let Some(segments) = &self.shifted[layer] {
-                let _ = margin;
-                return eval_segments(segments, x);
-            }
+        if layer < 2
+            && let Some(segments) = &self.shifted[layer]
+        {
+            let _ = margin;
+            return eval_segments(segments, x);
         }
         self.eval(self.scroll_x[layer], x)
     }
 
     fn scroll_y_value(&self, layer: usize, x: i32) -> i32 {
-        if layer < 2 {
-            if let Some(segments) = &self.shifted[2 + layer] {
-                return eval_segments(segments, x);
-            }
+        if layer < 2
+            && let Some(segments) = &self.shifted[2 + layer]
+        {
+            return eval_segments(segments, x);
         }
         self.eval(self.scroll_y[layer], x)
     }
@@ -666,7 +644,7 @@ impl<'a> RenderCtx<'a> {
         }
         // Side-ground pattern (menus): fields the pattern supplies.
         if self.ground_sides {
-            let inside = line >= SIDE_GROUND_FIRST && line < SIDE_GROUND_END;
+            let inside = (SIDE_GROUND_FIRST..SIDE_GROUND_END).contains(&line);
             if let Some(side_raw) =
                 side_ground_value_raw(p, field, line, inside, self.layer2_height)
             {
@@ -1247,7 +1225,7 @@ fn build_shift_segments(
     };
     let mut beside_raw = own_raw;
     if ground {
-        let inside = line >= SIDE_GROUND_FIRST && line < SIDE_GROUND_END;
+        let inside = (SIDE_GROUND_FIRST..SIDE_GROUND_END).contains(&line);
         if let Some(value) =
             side_ground_value_raw(p, field, line, inside, ctx.layer2_height)
         {
@@ -1489,6 +1467,7 @@ fn sample_tile_texel(tiles: &TileSet, tile_index: u32) -> Option<&Tile> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn tile_rgb_at(
     ctx: &RenderCtx<'_>,
     row: &RowState,
@@ -1589,9 +1568,7 @@ fn sample_tiles(
         let ty = floor_div(ly, tw);
         let mut px = lx - tx * tw;
         let mut py = ly - ty * tw;
-        let Some(cell) = tile_cell_at(ctx, map, layer, tx, ty) else {
-            return None;
-        };
+        let cell = tile_cell_at(ctx, map, layer, tx, ty)?;
         if cell.hflip != 0 {
             px = tw - 1 - px;
         }
@@ -1602,9 +1579,7 @@ fn sample_tiles(
         let suby = if big { py / 8 } else { 0 };
         let base = u32::from(cell.tile.wrapping_add(first_tile as u16));
         let tile_index = base + subx as u32 + 16 * suby as u32;
-        let Some(tile) = sample_tile_texel(tiles, tile_index) else {
-            return None;
-        };
+        let tile = sample_tile_texel(tiles, tile_index)?;
         let dot = tile.dots[(py & 7) as usize][(px & 7) as usize];
         if dot == 0 {
             return None;
@@ -1622,9 +1597,7 @@ fn sample_tiles(
     let mut local_y = center_y - f64::from(char_row) * 8.0;
     let cell_x = floor_div(char_col, chars);
     let cell_y = floor_div(char_row, chars);
-    let Some(cell) = tile_cell_at(ctx, map, layer, cell_x, cell_y) else {
-        return None;
-    };
+    let cell = tile_cell_at(ctx, map, layer, cell_x, cell_y)?;
     let mut subx = char_col - cell_x * chars;
     let mut suby = char_row - cell_y * chars;
     let hflip = cell.hflip != 0;
@@ -1930,7 +1903,7 @@ fn sample_sprite(
             let col = (*qx / 8) as u32;
             let srow = (*qy / 8) as u32;
             let tile_index = u32::from(sprite.tile & 0xFF00)
-                | (((u32::from(sprite.tile & 0xF0).wrapping_add(srow.wrapping_mul(16))) & 0xF0))
+                | ((u32::from(sprite.tile & 0xF0).wrapping_add(srow.wrapping_mul(16))) & 0xF0)
                 | ((u32::from(sprite.tile & 0xFF).wrapping_add(col)) & 0x0F);
             if tile_index >= sprite.tiles.count {
                 continue;
@@ -2160,9 +2133,9 @@ fn apply_colour_math(
         let mut halve = half_bit && !clip;
         let mut y = [0u16; 3];
         let fixed_y = [
-            u16::from(settings.fixed15 & 31) << 3,
-            u16::from((settings.fixed15 >> 5) & 31) << 3,
-            u16::from((settings.fixed15 >> 10) & 31) << 3,
+            (settings.fixed15 & 31) << 3,
+            ((settings.fixed15 >> 5) & 31) << 3,
+            ((settings.fixed15 >> 10) & 31) << 3,
         ];
         if settings.fixed_of {
             y = fixed_y;
@@ -2181,7 +2154,7 @@ fn apply_colour_math(
         }
         for ch in 0..3 {
             let mut value = if settings.subtract {
-                if z[ch] > y[ch] { z[ch] - y[ch] } else { 0 }
+                z[ch].saturating_sub(y[ch])
             } else {
                 z[ch] + y[ch]
             };
@@ -2814,7 +2787,7 @@ pub fn draw_picture(
     if framebuffer.pixels.len() != total {
         framebuffer.pixels = vec![0; total];
     }
-    for pixel in framebuffer.pixels.chunks_exact_mut(4) {
+    for pixel in framebuffer.pixels.as_chunks_mut::<4>().0 {
         pixel[0] = 0;
         pixel[1] = 0;
         pixel[2] = 0;
@@ -2971,11 +2944,8 @@ pub fn draw_picture(
     } else {
         picture.math_black as i32
     };
-    init.prevent_initial = if shapes.light {
-        0
-    } else if shapes.black
-        && !shapes.cut
-        && picture.math_off == picture.math_black
+    init.prevent_initial = if shapes.light
+        || (shapes.black && !shapes.cut && picture.math_off == picture.math_black)
     {
         0
     } else {
@@ -3234,9 +3204,9 @@ mod tests {
 
     fn pattern_tile() -> Tile {
         let mut tile = Tile::default();
-        for y in 0..8 {
-            for x in 0..8 {
-                tile.dots[y][x] = (((y * 8 + x) % 4) + 1) as u8;
+        for (y, row) in tile.dots.iter_mut().enumerate() {
+            for (x, dot) in row.iter_mut().enumerate() {
+                *dot = (((y * 8 + x) % 4) + 1) as u8;
             }
         }
         tile
@@ -3351,8 +3321,8 @@ mod tests {
         ];
         let fb = draw(&picture, &resources);
         for (sx, sy) in [(0, 0), (5, 7), (13, 2), (42, 100)] {
-            let layer_x = sx as i32 + 3;
-            let layer_y = sy as i32 + 1 + 2;
+            let layer_x: i32 = sx + 3;
+            let layer_y: i32 = sy + 1 + 2;
             let dot = ((layer_y.rem_euclid(8) * 8 + layer_x.rem_euclid(8)) % 4 + 1) as usize;
             let rgb = colours[dot];
             assert_eq!(
@@ -3438,12 +3408,7 @@ mod tests {
     fn per_line_scroll_and_main_changes() {
         let mut resources = VideoResources::new();
         let set = resources.add_tile_set(4, 2);
-        let mut tile = Tile::default();
-        for y in 0..8 {
-            for x in 0..8 {
-                tile.dots[y][x] = 1;
-            }
-        }
+        let tile = solid_tile(1);
         resources.tiles_write(set, 0, &[Tile::default(), tile]);
         let map = resources.add_tile_map(1, 1);
         resources.map_put(
@@ -3461,12 +3426,10 @@ mod tests {
         picture.colours[1] = 0x001F; // tile red
         picture.layer[0].tiles = Some(set);
         picture.layer[0].map = Some(map);
-        let mut scroll = picture.lines(LINE_SCROLL_Y + 0);
         for line in 0..SCREEN_LINES as i32 {
-            scroll.set(line, 0);
+            picture.lines(LINE_SCROLL_Y).set(line, 0);
         }
-        drop(scroll);
-        picture.lines(LINE_SCROLL_Y + 0).set(2, 1);
+        picture.lines(LINE_SCROLL_Y).set(2, 1);
         // Change the palette entry by line: line 3 is green instead of red.
         // The layer's scroll tables are read-only from the renderer.
         let fb = draw(&picture, &resources);
@@ -3474,23 +3437,19 @@ mod tests {
         assert_eq!(pixel(&fb, 0, 2), [255, 0, 0, 255]);
 
         // Main bit off on lines 1..3: backdrop shows there.
-        let mut main_lines = picture.lines(LINE_MAIN + 0);
         for line in 0..SCREEN_LINES as i32 {
-            main_lines.set(line, 1);
+            picture.lines(LINE_MAIN).set(line, 1);
         }
-        drop(main_lines);
-        picture.lines(LINE_MAIN + 0).set(1, 0);
+        picture.lines(LINE_MAIN).set(1, 0);
         let fb = draw(&picture, &resources);
         assert_eq!(pixel(&fb, 0, 0), [255, 0, 0, 255]);
         assert_eq!(pixel(&fb, 0, 1), [0, 0, 0, 255]);
         assert_eq!(pixel(&fb, 0, 2), [255, 0, 0, 255]);
 
         // Line palette entry: change colour 1 on line 3 to green.
-        let mut palette = picture.lines(LINE_PALETTE + 1);
         for line in 0..SCREEN_LINES as i32 {
-            palette.set(line, 0x001F);
+            picture.lines(LINE_PALETTE + 1).set(line, 0x001F);
         }
-        drop(palette);
         picture.lines(LINE_PALETTE + 1).set(3, 0x03E0);
         let fb = draw(&picture, &resources);
         assert_eq!(pixel(&fb, 0, 3), [0, 255, 0, 255]);
@@ -3845,7 +3804,7 @@ mod tests {
 
     #[test]
     fn shape_light_and_cut() {
-        let mut resources = VideoResources::new();
+        let resources = VideoResources::new();
         let mut picture = picture_on();
         picture.main = 0;
         picture.colours[0] = 0x0004; // backdrop red 4

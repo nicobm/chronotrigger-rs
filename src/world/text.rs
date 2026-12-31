@@ -9,7 +9,11 @@
 
 use crate::data::format::BlockSet;
 use crate::data::tables::text::{ITEM_NAMES, NAME_END, NAME_END_JAPANESE, NAME_PICTURE, SECOND_NICKNAME_LETTERS};
-use crate::system::game::{member_there, Game, CHARACTERS, CRONO, EPOCH, MARLE, NAME_LETTERS, NAMES};
+use crate::system::game::{member_there, Game, CHARACTERS, NAME_LETTERS};
+
+const CRONO: u8 = 0;
+const MARLE: u8 = 1;
+const EPOCH: u8 = CHARACTERS as u8;
 use crate::system::types::LanguageState;
 use crate::video::picture::{TileSetId, VideoResources};
 use crate::world::tables::TextData;
@@ -264,15 +268,12 @@ pub fn text_resume(writer: &mut TextWriter, language: LanguageState) -> bool {
 
 fn next_byte(writer: &mut TextWriter) -> u8 {
     let at = writer.at as usize;
-    writer
-        .text_bytes
-        .get(at)
-        .copied()
-        .map(|byte| {
-            writer.at = writer.at.saturating_add(1);
-            byte
-        })
-        .unwrap_or(TextStop::Over as u8)
+    if let Some(&byte) = writer.text_bytes.get(at) {
+        writer.at = writer.at.saturating_add(1);
+        byte
+    } else {
+        TextStop::Over as u8
+    }
 }
 
 fn say_letter(writer: &mut TextWriter, letter: u16) {
@@ -401,8 +402,8 @@ pub fn text_say_number(writer: &mut TextWriter, mut number: u32, language: Langu
     }
     writer.word_letters = digits as u8;
     writer.word_at = 0;
-    for at in 1..=digits {
-        if let Some(slot) = writer.word.get_mut(at - 1) {
+    for at in (0..digits).rev() {
+        if let Some(slot) = writer.word.get_mut(at) {
             *slot = digit_0.wrapping_add((number % 10) as u16);
         }
         number /= 10;
@@ -528,12 +529,12 @@ pub fn text_put_in(
     } else if code == CODE_SECOND_NICKNAME {
         say_second_nickname(writer, data, game, language);
     } else if code == CODE_ITEM {
-        if usize::from(writer.item) < ITEM_NAMES {
-            if let Some(name) = data.item_names.get(usize::from(writer.item)) {
-                let rest = name.get(1..).unwrap_or(&[]);
-                let end = if language.japanese { NAME_END_JAPANESE } else { NAME_END };
-                text_say_name(writer, rest, end, language.ver(10, 8));
-            }
+        if usize::from(writer.item) < ITEM_NAMES
+            && let Some(name) = data.item_names.get(usize::from(writer.item))
+        {
+            let rest = name.get(1..).unwrap_or(&[]);
+            let end = if language.japanese { NAME_END_JAPANESE } else { NAME_END };
+            text_say_name(writer, rest, end, language.ver(10, 8));
         }
     } else if code == CODE_EPOCH {
         text_say_given_name(writer, EPOCH, GIVEN_NAME_LETTERS, game);
@@ -586,10 +587,10 @@ pub fn text_draw_letter(
                 0
             } + x.div_euclid(8);
             let tile = i32::from(canvas.first) + tile_offset;
-            if let Ok(tile_index) = u32::try_from(tile) {
-                if let Some(target) = resources.tile_at(tiles, tile_index) {
-                    target.dots[(row_abs & 7) as usize][(x & 7) as usize] = value;
-                }
+            if let Ok(tile_index) = u32::try_from(tile)
+                && let Some(target) = resources.tile_at(tiles, tile_index)
+            {
+                target.dots[(row_abs & 7) as usize][(x & 7) as usize] = value;
             }
         }
     }
@@ -621,7 +622,7 @@ mod tests {
     use crate::system::types::Language;
     use crate::video::picture::VideoResources;
 
-    fn block_list(blocks: &[&[u8]]) -> (Vec<u8>, Vec<u32>) {
+    fn block_list(blocks: &[&[u8]]) -> (Vec<u8>, Vec<u8>) {
         let mut bytes = Vec::new();
         let mut starts = Vec::new();
         for block in blocks {
@@ -650,9 +651,9 @@ mod tests {
         let mut resources = VideoResources::new();
         let set = resources.add_tile_set(16, 128);
         let mut glyph = Glyph::default();
-        for y in 0..12 {
-            for x in 0..12 {
-                glyph.dots[y][x] = ((x + y) % 4) as u8;
+        for (y, row) in glyph.dots.iter_mut().enumerate() {
+            for (x, dot) in row.iter_mut().enumerate() {
+                *dot = ((x + y) % 4) as u8;
             }
         }
         let glyphs = vec![glyph; 4];
@@ -700,7 +701,7 @@ mod tests {
         let words = data_file.blocks("common", 1).expect("words");
         let mut resources = VideoResources::new();
         let set = resources.add_tile_set(16, 64);
-        let glyphs = vec![Glyph::default(); 0];
+        let glyphs = vec![Glyph::default(); 260];
         let widths = vec![8u8; 260];
         let text_data = TextData {
             glyphs: &glyphs,
