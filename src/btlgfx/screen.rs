@@ -2,8 +2,149 @@
 //! (`btlgfx_screen_state.c`, `btlgfx_screen.h`).
 
 use crate::btlgfx::ways::Point;
-use crate::video::lines::{LINES_FIRST, LINES_KEPT, LINES_LAST};
+use crate::video::lines::{ColourRegion, LINES_FIRST, LINES_KEPT, LINES_LAST};
 use crate::video::picture::{WindowEdge, WindowRow};
+
+pub const WINDOW_USES: usize = 6;
+pub const WINDOW_JOIN_OR: u8 = 0;
+pub const WINDOW_JOIN_AND: u8 = 1;
+pub const WINDOW_JOIN_XOR: u8 = 2;
+pub const WINDOW_JOIN_XNOR: u8 = 3;
+
+/// `Tint`: the fixed colour that is mixed in (`field_video.h`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tint {
+    pub parts: u8,
+    pub strength: u8,
+}
+
+/// `ColourMixing`: which layers are mixed, and how.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ColourMixing {
+    pub layers: u8,
+    pub subtract: bool,
+    pub half: bool,
+}
+
+/// `FieldMixingOf`: the mixing bits of a place's record or a script.
+#[must_use]
+pub const fn field_mixing_of(setting: u8) -> ColourMixing {
+    ColourMixing {
+        layers: setting & 0x3F,
+        subtract: setting & 0x80 != 0,
+        half: setting & 0x40 != 0,
+    }
+}
+
+/// `BattleLook`: how the place is shown in a battle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BattleLook {
+    pub main: u8,
+    pub sub: u8,
+    pub window_main: u8,
+    pub window_sub: u8,
+    pub with_sub: bool,
+    pub black: ColourRegion,
+    pub unmixed: ColourRegion,
+    pub math_layers: u8,
+    pub subtract: bool,
+    pub half: bool,
+    pub tint: Tint,
+    pub layer_3_front: bool,
+    pub mosaic: u8,
+    pub mosaic_layers: u8,
+    pub window_use: [u8; WINDOW_USES],
+    pub window_join: [u8; WINDOW_USES],
+    pub rest: [WindowEdge; 2],
+    pub brightness: u8,
+}
+
+impl Default for BattleLook {
+    fn default() -> Self {
+        Self {
+            main: 0,
+            sub: 0,
+            window_main: 0,
+            window_sub: 0,
+            with_sub: false,
+            black: ColourRegion::Never,
+            unmixed: ColourRegion::Never,
+            math_layers: 0,
+            subtract: false,
+            half: false,
+            tint: Tint::default(),
+            layer_3_front: false,
+            mosaic: 0,
+            mosaic_layers: 0,
+            window_use: [0; WINDOW_USES],
+            window_join: [0; WINDOW_USES],
+            rest: [WindowEdge::default(); 2],
+            brightness: 0,
+        }
+    }
+}
+
+/// `battle_look` and `look_layers_allowed`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScreenLookState {
+    pub battle_look: BattleLook,
+    pub look_layers_allowed: u8,
+}
+
+/// `look_take_control`: the bytes that scripts give for mixing control.
+pub fn look_take_control(look: &mut BattleLook, control: u8) {
+    look.with_sub = control & 0x02 != 0;
+    look.unmixed = ColourRegion::from_i32(i32::from((control >> 4) & 3));
+    look.black = ColourRegion::from_i32(i32::from(control >> 6));
+}
+
+/// `look_take_math`: the layers that are mixed and how.
+pub fn look_take_math(look: &mut BattleLook, math: u8) {
+    let mixing = field_mixing_of(math);
+    look.math_layers = mixing.layers;
+    look.half = mixing.half;
+    look.subtract = mixing.subtract;
+}
+
+/// `look_take_tint`: the fixed colour and its strength.
+pub fn look_take_tint(look: &mut BattleLook, tint: u8) {
+    look.tint = Tint {
+        parts: tint >> 5,
+        strength: tint & 31,
+    };
+}
+
+/// `look_take_windows`: four bits for each of two layers' window use.
+pub fn look_take_windows(look: &mut BattleLook, first_layer: usize, mut use_bits: u8) {
+    const OUTSIDE_1: u8 = 1;
+    const IN_1: u8 = 2;
+    const OUTSIDE_2: u8 = 4;
+    const IN_2: u8 = 8;
+    for layer in first_layer..first_layer.saturating_add(2) {
+        let first = if use_bits & IN_1 != 0 {
+            crate::video::picture::WINDOW_WIN1
+        } else {
+            0
+        } | if use_bits & OUTSIDE_1 != 0 {
+            crate::video::picture::WINDOW_WIN1_INVERT
+        } else {
+            0
+        };
+        let second = if use_bits & IN_2 != 0 {
+            crate::video::picture::WINDOW_WIN2
+        } else {
+            0
+        } | if use_bits & OUTSIDE_2 != 0 {
+            crate::video::picture::WINDOW_WIN2_INVERT
+        } else {
+            0
+        };
+        if let Some(slot) = look.window_use.get_mut(layer) {
+            *slot = first | second;
+        }
+        use_bits >>= 4;
+    }
+}
 
 /// `FinePoint`: a corner between dots.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

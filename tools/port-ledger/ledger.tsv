@@ -89,7 +89,7 @@ native/ct/src/btlgfx/battle_numbers.c	src/btlgfx/numbers.rs	verified	Battle numb
 native/ct/src/btlgfx/effect_arithmetic.c	src/btlgfx/effect_arithmetic.rs	verified	Effect sine/cosine, point turning, half sine and squeezed sine ported with tests
 native/ct/src/btlgfx/way_measures.c	src/btlgfx/way_measures.rs	verified	Way quarter, step measure and high-leap peak ported with tests
 native/ct/src/btlgfx/path_homing.c	src/btlgfx/path_homing.rs	verified	Curved homing movers for figures and effect sprites ported with tests
-native/ct/src/btlgfx/btlgfx_screen_state.c	src/btlgfx/screen.rs	partial	Battle window row tables, note copy/fill, living scene, screen script/circle, shake and effect state ported with tests; look tables, line scrolls and remaining screen helpers pending
+native/ct/src/btlgfx/btlgfx_screen_state.c	src/btlgfx/screen.rs	partial	Battle window row tables, note copy/fill, living scene, screen script/circle, shake/effect state and BattleLook/look_take_* helpers ported with tests; line scrolls and remaining screen helpers pending
 native/ct/src/btlgfx/window_shapes.c	src/btlgfx/window_shapes.rs	verified	Hull filling and beam-corner shape drawing ported with tests
 native/ct/src/btlgfx/window_triangles.c	src/btlgfx/window_triangles.rs	verified	Triangle and falling-beam windows and slope calculation ported with tests
 native/ct/src/btlgfx/window_line.c	src/btlgfx/window_line.rs	verified	Slanting-line window cuts ported with tests
@@ -129,6 +129,7 @@ native/ct/src/btlgfx/screen_shake_start.c	src/btlgfx/screen_shake_start.rs	verif
 native/ct/src/btlgfx/screen_script_jumps.c	src/btlgfx/screen_script_jumps.rs	verified	Screen script jumps, loops, calls, returns and wait-back opcodes ported with tests
 native/ct/src/btlgfx/fighter_questions.c	src/btlgfx/fighter_questions.rs	verified	Fighter distance/nearest/farthest questions, region checks and closed-way obstacle tests ported with tests
 native/ct/src/btlgfx/screen_line_waves.c	src/btlgfx/screen_line_waves.rs	verified	Smear lines, line/whole waves, window edge bending, layer jitter and sway-down ported with tests
+native/ct/src/btlgfx/screen_script_layers.c	src/btlgfx/screen_script_layers.rs	verified	Screen layer/colour/mixing/mosaic/window-use/window-join opcodes ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
