@@ -6,10 +6,13 @@
 
 pub mod colours;
 pub mod fades;
+pub mod flight_names;
+pub mod ground;
 pub mod numbers;
 pub mod own;
 pub mod script;
 pub mod sprites;
+pub mod stars;
 pub mod tasks;
 
 use crate::data::tables::enums::SceneRoutine;
@@ -305,6 +308,29 @@ pub struct SceneSprites {
 
 pub const SCENE_SPRITES: usize = 4096;
 
+/// `SceneEye`: the point of a plane that it turns about, and its centre and
+/// scroll.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SceneEye {
+    pub centre_x: f32,
+    pub centre_y: f32,
+    pub scroll_x: f32,
+    pub scroll_y: f32,
+}
+
+/// `SceneGround`: a plane seen in depth.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SceneGround {
+    pub first: i16,
+    pub end: i16,
+    pub angle: f32,
+    pub length: f32,
+    pub nearness: f32,
+    pub step: f32,
+}
+
+pub const SCENE_NEARNESS_LEAST: f32 = 0.25;
+
 /// Everything a scene's routines share (`scene_state.h` and the scene globals
 /// of `scene_main.c`).
 #[derive(Clone, Debug)]
@@ -324,6 +350,7 @@ pub struct SceneState {
     pub music: u8,
     pub tasks: SceneTasks,
     pub sprites: SceneSprites,
+    pub stars: stars::SceneStars,
     pub colour_fades: [ColourFade; COLOUR_FADES],
     pub change_goal: u8,
     pub change_steps_left: u8,
@@ -353,6 +380,7 @@ impl Default for SceneState {
             music: 0,
             tasks: SceneTasks::default(),
             sprites: SceneSprites::default(),
+            stars: stars::SceneStars::default(),
             colour_fades: [ColourFade::default(); COLOUR_FADES],
             change_goal: 0,
             change_steps_left: 0,
