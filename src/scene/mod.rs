@@ -33,6 +33,7 @@ pub mod title;
 pub mod touch;
 pub mod turning;
 pub mod video;
+pub mod warp;
 
 use crate::data::tables::enums::SceneRoutine;
 use crate::data::tables::scenes::{ScenePart, SceneScript};
@@ -390,6 +391,7 @@ pub struct SceneState {
     pub race: race::RaceState,
     pub race_video: Option<race_load::RaceVideo>,
     pub race_watched_count: u16,
+    pub warp: warp::WarpState,
     pub future_lights: future::FutureLights,
     pub staff_next_page: u8,
     pub roll: staff_roll::RollState,
@@ -432,6 +434,7 @@ impl Default for SceneState {
             race: race::RaceState::default(),
             race_video: None,
             race_watched_count: 0,
+            warp: warp::WarpState::default(),
             future_lights: future::FutureLights::default(),
             staff_next_page: 0,
             roll: staff_roll::RollState::default(),
