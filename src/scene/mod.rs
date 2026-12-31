@@ -464,7 +464,7 @@ impl Default for SceneState {
 
 /// The calls scene routines make outside the scene module.
 pub trait SceneHost {
-    fn run_routine(&mut self, routine: SceneRoutine);
+    fn run_routine(&mut self, scene: &mut SceneState, routine: SceneRoutine);
     fn wipe_start(&mut self, covers: bool);
     fn sound_song_mark(&self) -> u16;
     fn sound_request(&mut self, command: u8, value_1: u8, value_2: u8, value_3: u8);

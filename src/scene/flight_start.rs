@@ -269,7 +269,7 @@ mod tests {
     struct Host;
 
     impl SceneHost for Host {
-        fn run_routine(&mut self, _routine: SceneRoutine) {}
+        fn run_routine(&mut self, _scene: &mut crate::scene::SceneState, _routine: SceneRoutine) {}
         fn wipe_start(&mut self, _covers: bool) {}
         fn sound_song_mark(&self) -> u16 {
             0

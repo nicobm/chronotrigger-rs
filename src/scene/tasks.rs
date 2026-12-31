@@ -84,7 +84,7 @@ impl SceneState {
         for running in 0..FRAME_TASKS {
             self.tasks.running = running;
             if let Some(task) = now.get(running).copied().flatten() {
-                host.run_routine(task);
+                host.run_routine(self, task);
             }
         }
     }
@@ -94,8 +94,9 @@ impl SceneState {
         self.tasks.blank_runs = true;
         for running in 0..BLANK_TASKS {
             self.tasks.running = running;
-            if let Some(task) = self.tasks.blank.get(running).copied().flatten() {
-                host.run_routine(task);
+            let task = self.tasks.blank.get(running).copied().flatten();
+            if let Some(task) = task {
+                host.run_routine(self, task);
             }
         }
     }
@@ -110,7 +111,11 @@ mod tests {
     }
 
     impl SceneHost for Host {
-        fn run_routine(&mut self, routine: SceneRoutine) {
+        fn run_routine(
+            &mut self,
+            _scene: &mut crate::scene::SceneState,
+            routine: SceneRoutine,
+        ) {
             self.ran.push(routine);
         }
         fn wipe_start(&mut self, _covers: bool) {}

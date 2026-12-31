@@ -156,7 +156,7 @@ impl SceneState {
                 }
                 SceneCommandKind::Run => {
                     if let Some(routine) = SceneRoutine::from_u8(command.value as u8) {
-                        host.run_routine(routine);
+                        host.run_routine(self, routine);
                     }
                 }
                 SceneCommandKind::FrameTask => {
@@ -298,7 +298,11 @@ mod tests {
     }
 
     impl SceneHost for Host {
-        fn run_routine(&mut self, routine: SceneRoutine) {
+        fn run_routine(
+            &mut self,
+            _scene: &mut SceneState,
+            routine: SceneRoutine,
+        ) {
             self.routines.push(routine);
         }
         fn wipe_start(&mut self, covers: bool) {

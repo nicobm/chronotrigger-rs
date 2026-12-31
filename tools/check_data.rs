@@ -41,8 +41,8 @@ fn run() -> Result<(), DataError> {
         match GameTables::load(&data, language) {
             Ok(game_tables) => println!(
                 "tables[{language:?}]: scene_scripts={} scene_sines={} characters={} enemy_records={} items={}",
-                game_tables.scene_scripts.len(),
-                game_tables.scene_sines.len(),
+                game_tables.scene_core.scene_scripts.len(),
+                game_tables.scene_core.scene_sines.len(),
                 game_tables.start_characters.len(),
                 game_tables.enemy_records.len(),
                 game_tables.item_facts.len()
