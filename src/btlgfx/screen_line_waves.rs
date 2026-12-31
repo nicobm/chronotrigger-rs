@@ -16,6 +16,7 @@ pub struct LineWavesState {
     pub wave_count: u8,
     pub wave_clock: u8,
     pub line_drifts: [i16; DRIFT_LINES],
+    pub line_drifts_on: [bool; DRIFT_LINES],
     pub edge_waves: [i8; 256],
 }
 
@@ -25,6 +26,7 @@ impl Default for LineWavesState {
             wave_count: 0,
             wave_clock: 0,
             line_drifts: [0; DRIFT_LINES],
+            line_drifts_on: [false; DRIFT_LINES],
             edge_waves: [0; 256],
         }
     }

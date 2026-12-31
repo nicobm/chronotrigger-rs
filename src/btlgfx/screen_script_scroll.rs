@@ -7,10 +7,11 @@ use crate::btlgfx::effect_arithmetic::{
 use crate::btlgfx::figures::{FIRST_ENEMY, SpecialEnemy};
 use crate::btlgfx::screen::{
     BattleBounds, BattleScreen, BattleWindows, EffectState, LineScroll, ScreenScript,
-    ScreenShake, ScreenTriangle, Shake, WAVE_LINES as SCREEN_WAVE_LINES,
+    ScreenShake, Shake, WAVE_LINES as SCREEN_WAVE_LINES,
 };
 use crate::btlgfx::screen_line_waves::battle_gfx_scattered_byte;
 use crate::btlgfx::screen_script_beams::battle_gfx_keep_first_pair_on_screen;
+use crate::btlgfx::screen_script_triangle::battle_gfx_triangle_middle;
 use crate::btlgfx::scripts::{ACTION_POINTS, ScriptState};
 use crate::btlgfx::ways::{HALF_TURN, Point, WaysState};
 use crate::video::picture::{LAYER_1, LAYER_2, LAYER_3};
@@ -193,17 +194,6 @@ pub fn battle_gfx_screen_pin_to_target(
     if let Some(own) = context.scripts.get_mut(context.own_index) {
         pin_layer(own, point);
     }
-}
-
-/// `BattleGfxTriangleMiddle`: sets a triangle's middle to the average of
-/// its corners and its scale to the whole.
-pub fn battle_gfx_triangle_middle(triangle: &mut ScreenTriangle) {
-    const WHOLE: u8 = 255;
-    const CORNERS: f32 = 3.0;
-    let corners = triangle.corners;
-    triangle.scale = WHOLE;
-    triangle.x = ((corners[0].x + corners[1].x + corners[2].x) / CORNERS).round() as i16;
-    triangle.y = ((corners[0].y + corners[1].y + corners[2].y) / CORNERS).round() as i16;
 }
 
 /// `BattleGfxScreenPinToTriangle`: pins the layer to the middle of a

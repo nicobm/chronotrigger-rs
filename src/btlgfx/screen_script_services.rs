@@ -258,7 +258,14 @@ pub fn battle_gfx_screen_swaying_beam(
     operands: &[u8],
 ) {
     let window = usize::from(operand(operands, 0) & 1);
-    battle_gfx_screen_swing_beam(context.windows, context.effect, window, context.bounds);
+    let action_points = context.script.action_show.points;
+    battle_gfx_screen_swing_beam(
+        context.windows,
+        context.effect,
+        window,
+        context.bounds,
+        &action_points,
+    );
 }
 
 /// `BattleGfxScreenCurtain`: opens one of the two bars of a cross over the
@@ -267,11 +274,13 @@ pub fn battle_gfx_screen_curtain(
     context: &mut ServicesContext<'_>,
     operands: &[u8],
 ) {
+    let action_points = context.script.action_show.points;
     battle_gfx_screen_cross_bar(
         context.windows,
         context.effect,
         operand(operands, 0) != 0,
         context.bounds,
+        &action_points,
     );
 }
 
@@ -304,7 +313,12 @@ pub fn battle_gfx_screen_triangle_on_targets_far(
     context: &mut ServicesContext<'_>,
     operands: &[u8],
 ) {
-    battle_gfx_screen_keep_points(context.effect, usize::from(operand(operands, 0) & 1));
+    let action_points = context.script.action_show.points;
+    battle_gfx_screen_keep_points(
+        context.effect,
+        usize::from(operand(operands, 0) & 1),
+        &action_points,
+    );
 }
 
 /// `BattleGfxScreenPinAtRandom`: pins the layer to a place near a point,

@@ -4,6 +4,7 @@ use crate::btlgfx::numbers::shape_sine;
 use crate::btlgfx::screen::{
     BattleBounds, BattleWindows, EffectState, FinePoint, edge_nothing, edge_whole,
 };
+use crate::btlgfx::ways::Point;
 use crate::btlgfx::window_shapes::battle_gfx_draw_shape;
 use crate::btlgfx::window_triangles::battle_gfx_slope;
 use crate::video::picture::{SCREEN_LINES, SCREEN_WIDTH, WindowEdge};
@@ -25,11 +26,12 @@ pub fn battle_gfx_screen_swing_beam(
     state: &EffectState,
     window: usize,
     bounds: BattleBounds,
+    action_points: &[Point],
 ) {
     const SWING: f32 = 40.0;
     const MIDDLE: f32 = 176.0;
     const WIDE: i32 = 32;
-    let target = state.action_points[0];
+    let target = action_points.first().copied().unwrap_or_default();
     let above = bounds.first_line as f32;
     let foot = f32::from(target.x) - WIDE as f32 / 2.0;
     let mut top = MIDDLE + SWING * shape_sine(state.frames);
@@ -63,10 +65,11 @@ pub fn battle_gfx_screen_cross_bar(
     state: &mut EffectState,
     across: bool,
     bounds: BattleBounds,
+    action_points: &[Point],
 ) {
     const UPRIGHT_FULL: u8 = 8;
     const ACROSS_FULL: u8 = 9;
-    let target = state.action_points[0];
+    let target = action_points.first().copied().unwrap_or_default();
     if across {
         let end = i32::from(target.y) + i32::from(state.bar_across);
         windows.window_rows_fill(
@@ -98,11 +101,19 @@ pub fn battle_gfx_screen_cross_bar(
 
 /// `BattleGfxScreenKeepPoints`: puts a triangle's corners on the action's
 /// first three points.
-pub fn battle_gfx_screen_keep_points(state: &mut EffectState, triangle: usize) {
+pub fn battle_gfx_screen_keep_points(
+    state: &mut EffectState,
+    triangle: usize,
+    action_points: &[Point],
+) {
     let Some(target) = state.screen_triangles.get_mut(triangle) else {
         return;
     };
-    for (corner, point) in target.corners.iter_mut().zip(state.action_points) {
+    for (corner, point) in target
+        .corners
+        .iter_mut()
+        .zip(action_points.iter().copied())
+    {
         *corner = FinePoint {
             x: f32::from(point.x),
             y: f32::from(point.y),
@@ -163,7 +174,6 @@ pub fn battle_gfx_fill_windows(windows: &mut BattleWindows, way: u8, bounds: Bat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::ways::Point;
 
     fn bounds() -> BattleBounds {
         BattleBounds {
@@ -178,26 +188,24 @@ mod tests {
     fn swing_beam_and_cross_bar_fill_windows() {
         let bounds = bounds();
         let mut windows = BattleWindows::default();
-        let mut state = EffectState {
-            action_points: [
-                Point { x: 120, y: 140 },
-                Point { x: 30, y: 60 },
-                Point { x: 40, y: 70 },
-            ],
-            ..EffectState::default()
-        };
-        battle_gfx_screen_swing_beam(&mut windows, &state, 0, bounds);
+        let mut state = EffectState::default();
+        let action_points = [
+            Point { x: 120, y: 140 },
+            Point { x: 30, y: 60 },
+            Point { x: 40, y: 70 },
+        ];
+        battle_gfx_screen_swing_beam(&mut windows, &state, 0, bounds, &action_points);
         assert_ne!(windows.window_row(0, 0), Some(&Default::default()));
         windows.window_rows_fill(0, 0, 224, WindowEdge::default(), bounds);
         state.bar_across = 1;
-        battle_gfx_screen_cross_bar(&mut windows, &mut state, true, bounds);
+        battle_gfx_screen_cross_bar(&mut windows, &mut state, true, bounds, &action_points);
         assert_eq!(state.bar_across, 2);
         assert_eq!(
             windows.window_row(1, 140),
             Some(&crate::btlgfx::screen::window_straight(edge_whole()))
         );
         state.bar_upright = 1;
-        battle_gfx_screen_cross_bar(&mut windows, &mut state, false, bounds);
+        battle_gfx_screen_cross_bar(&mut windows, &mut state, false, bounds, &action_points);
         assert_eq!(state.bar_upright, 2);
         let row = windows.window_row(0, 5).copied().unwrap_or_default();
         assert_eq!(row.upper.left, 119.0);
@@ -208,15 +216,13 @@ mod tests {
     fn bands_points_and_window_fill_work() {
         let bounds = bounds();
         let mut windows = BattleWindows::default();
-        let mut state = EffectState {
-            action_points: [
-                Point { x: 1, y: 2 },
-                Point { x: 3, y: 4 },
-                Point { x: 5, y: 6 },
-            ],
-            ..EffectState::default()
-        };
-        battle_gfx_screen_keep_points(&mut state, 1);
+        let mut state = EffectState::default();
+        let action_points = [
+            Point { x: 1, y: 2 },
+            Point { x: 3, y: 4 },
+            Point { x: 5, y: 6 },
+        ];
+        battle_gfx_screen_keep_points(&mut state, 1, &action_points);
         assert_eq!(
             state.screen_triangles[1].corners[2],
             FinePoint { x: 5.0, y: 6.0 }
