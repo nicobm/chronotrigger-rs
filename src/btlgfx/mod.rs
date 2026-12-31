@@ -4,7 +4,9 @@
 pub mod art;
 pub mod effect_arithmetic;
 pub mod effect_tiles;
+pub mod figures;
 pub mod numbers;
+pub mod path_circles;
 pub mod path_homing;
 pub mod path_lines;
 pub mod path_sums;
