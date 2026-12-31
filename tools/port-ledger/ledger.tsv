@@ -84,6 +84,11 @@ native/ct/src/scene/craft_flight.c	src/scene/craft_flight.rs	verified	Craft rock
 native/ct/src/scene/warp.c	src/scene/warp.rs	verified	Warp layer capture, bent sheets/strips, wave columns, flat layer, colour chain and short wipe ported with tests
 native/ct/src/scene/whirl_figures.c	src/scene/whirl_figures.rs	verified	Whirl figures setup, pose tiles/flips, drawing, animation stepping and circle/draw-in movement ported with tests
 native/ct/src/scene/whirl_scene.c	src/scene/whirl_scene.rs	verified	Whirl pattern/block maps, windows, waves, mosaic steps, turned ground and colour cycling ported with tests
+native/ct/src/btlgfx/path_sums.c	src/btlgfx/path_sums.rs	verified	BattleGfxIsNear proximity check ported with tests
+native/ct/src/btlgfx/battle_numbers.c	src/btlgfx/numbers.rs	verified	Battle number letters, name marks, battle sine times, angle between points and facing lookup ported with tests
+native/ct/src/btlgfx/effect_arithmetic.c	src/btlgfx/effect_arithmetic.rs	verified	Effect sine/cosine, point turning, half sine and squeezed sine ported with tests
+native/ct/src/btlgfx/way_measures.c	src/btlgfx/way_measures.rs	verified	Way quarter, step measure and high-leap peak ported with tests
+native/ct/src/btlgfx/path_homing.c	src/btlgfx/path_homing.rs	verified	Curved homing movers for figures and effect sprites ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

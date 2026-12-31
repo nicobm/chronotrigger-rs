@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 376 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 385 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 31.86% reference C bytes present, 29.33% verified
+- Translation ledger: about 32.27% reference C bytes present, 29.74% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -124,7 +124,13 @@ is committed.
     sheets/strips, wave, colours and short wipe), `whirl_scene.rs` and
     `whirl_figures.rs` ported with tests and a typed `SceneHost` boundary.
     Remaining scene pieces: scene main and routine dispatch (app-loop
-    integration).
+    integration). `GameTables` now groups the scene tables into nested
+    `scene_core`, `scene_title`, `scene_turning`, `scene_future`,
+    `scene_race`, `scene_flight`, `scene_craft`, `scene_staff` and
+    `scene_whirl` values; `SceneHost::run_routine` passes the scene state.
+  - btlgfx: foundation started under `src/btlgfx/` — ways/mover state,
+    battle numbers/angles, effect sine and point turning, way measures,
+    proximity and curved homing (11,658 bytes verified).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
