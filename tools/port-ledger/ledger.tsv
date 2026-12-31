@@ -63,6 +63,8 @@ native/ct/src/scene/scene_sprites.c	src/scene/sprites.rs	verified	Sprite add/cle
 native/ct/src/scene/scene_ground.c	src/scene/ground.rs	verified	Fine sine/cosine, turned plane edges, depth-row ground edges and clamping ported with tests
 native/ct/src/scene/scene_stars.c	src/scene/stars.rs	verified	Star scatter, deterministic extra-star chance, view-sized draw count, depth movement and steering ported with tests
 native/ct/src/scene/flight_names.c	src/scene/flight_names.rs	verified	Flight names placement/stepping and the scene colour fade helpers ported with tests
+native/ct/src/scene/scene_video.c	src/scene/video.rs	verified	Scene tile sets/maps, clear, map put, dot lookup, plane/layer show and field-layer copy ported with tests
+native/ct/src/scene/scene_touch.c	src/scene/touch.rs	verified	Scene touch-game layout/spots for the race and watch scenes ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

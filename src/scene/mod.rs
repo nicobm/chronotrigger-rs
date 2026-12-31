@@ -10,10 +10,13 @@ pub mod flight_names;
 pub mod ground;
 pub mod numbers;
 pub mod own;
+pub mod race;
 pub mod script;
 pub mod sprites;
 pub mod stars;
 pub mod tasks;
+pub mod touch;
+pub mod video;
 
 use crate::data::tables::enums::SceneRoutine;
 use crate::data::tables::scenes::{ScenePart, SceneScript};
@@ -45,6 +48,22 @@ pub enum SceneKind {
 }
 
 pub const SCENE_KINDS: usize = 16;
+pub const SCENE_RACE: u8 = 0;
+pub const SCENE_STAFF_PAGES: u8 = 1;
+pub const SCENE_TITLE: u8 = 2;
+pub const SCENE_WARP: u8 = 3;
+pub const SCENE_TURNING_PICTURE: u8 = 4;
+pub const SCENE_WHIRL: u8 = 5;
+pub const SCENE_CRAFT: u8 = 6;
+pub const SCENE_FUTURE: u8 = 7;
+pub const SCENE_FUTURE_OTHER: u8 = 8;
+pub const SCENE_RACE_OTHER: u8 = 9;
+pub const SCENE_FLIGHT: u8 = 10;
+pub const SCENE_FLIGHT_READY: u8 = 11;
+pub const SCENE_ROLL_SLOW: u8 = 12;
+pub const SCENE_ROLL_FAST: u8 = 13;
+pub const SCENE_FLIGHT_SECOND: u8 = 14;
+pub const SCENE_FLIGHT_THIRD: u8 = 15;
 
 impl SceneKind {
     #[must_use]
@@ -351,6 +370,7 @@ pub struct SceneState {
     pub tasks: SceneTasks,
     pub sprites: SceneSprites,
     pub stars: stars::SceneStars,
+    pub race: race::RaceState,
     pub colour_fades: [ColourFade; COLOUR_FADES],
     pub change_goal: u8,
     pub change_steps_left: u8,
@@ -381,6 +401,7 @@ impl Default for SceneState {
             tasks: SceneTasks::default(),
             sprites: SceneSprites::default(),
             stars: stars::SceneStars::default(),
+            race: race::RaceState::default(),
             colour_fades: [ColourFade::default(); COLOUR_FADES],
             change_goal: 0,
             change_steps_left: 0,
