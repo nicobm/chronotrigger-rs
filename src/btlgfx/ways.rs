@@ -124,6 +124,14 @@ pub struct WayMeasure {
     pub longer_down: bool,
 }
 
+/// The figure shifts that path motion updates (the drawing part of
+/// `BattleFigure.shift_x`/`shift_y`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FigureShifts {
+    pub x: [i8; MOVER_FIGURES],
+    pub y: [i8; MOVER_FIGURES],
+}
+
 /// The tables the ways need for sine and angle lookups.
 #[derive(Clone, Copy, Debug)]
 pub struct WaysData<'a> {

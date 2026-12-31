@@ -6,6 +6,7 @@ pub mod effect_arithmetic;
 pub mod effect_tiles;
 pub mod numbers;
 pub mod path_homing;
+pub mod path_lines;
 pub mod path_sums;
 pub mod screen;
 pub mod screen_tables;
