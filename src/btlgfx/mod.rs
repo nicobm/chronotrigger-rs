@@ -10,6 +10,7 @@ pub mod effect_tiles;
 pub mod effect_waits;
 pub mod fighter_boxes;
 pub mod fighter_pictures;
+pub mod fighter_questions;
 pub mod fighter_records;
 pub mod figures;
 pub mod numbers;
