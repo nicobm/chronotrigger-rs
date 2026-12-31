@@ -31,7 +31,7 @@ native/ct/src/data/scene_turning_tables.c	src/data/tables/scenes.rs	verified	Tur
 native/ct/src/data/scene_whirl_tables.c	src/data/tables/scenes.rs	verified	Whirl scene tables ported with size tests
 native/ct/src/data/shell_tables.c	src/data/tables/text.rs	verified	First names, lock letters, era map pictures and touch picture blocks ported with fixture tests
 native/ct/src/data/text_tables.c	src/data/tables/text.rs	verified	Text glyphs, widths, names and block tables ported with fixture tests
-native/ct/src/data/touch_texts.c	src/data/tables/touch_texts.rs	partial	Touch text constants and NewWords shapes ported; text rewriting (touch_texts_make) waits for the touch-control UI port
+native/ct/src/data/touch_texts.c	src/data/tables/touch_texts.rs	verified	Touch text constants, English/Japanese/restored word tables, text rewriting (touch_texts_make) and touch_text selection ported with tests
 native/ct/src/data/world_dial_tables.c	src/data/tables/world.rs	verified	World dial tables ported with record-size tests
 native/ct/src/data/world_figures_tables.c	src/data/tables/world.rs	verified	World figure tables ported with record-size tests
 native/ct/src/data/world_map_tables.c	src/data/tables/world.rs	verified	World map tables ported with record-size tests

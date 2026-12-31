@@ -103,6 +103,11 @@ pub struct BlockSet<'a> {
 }
 
 impl<'a> BlockSet<'a> {
+    #[cfg(test)]
+    pub(crate) fn from_parts(starts: Vec<u32>, bytes: &'a [u8]) -> Self {
+        Self { starts, bytes }
+    }
+
     #[must_use]
     pub fn len(&self) -> usize {
         self.starts.len().saturating_sub(1)

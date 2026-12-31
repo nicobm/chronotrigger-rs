@@ -20,11 +20,11 @@ real-data checks.
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
 | Rust implementation present (verified + ported + partial) | 686986 / 2828628 | 20726 / 83606 | 24.29% |
-| Rust verified by module tests | 602044 / 2828628 | 18063 / 83606 | 21.28% |
+| Rust verified by module tests | 609557 / 2828628 | 18242 / 83606 | 21.55% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
-| data | 65081 | 51571 |
+| data | 65081 | 59084 |
 | input | 57949 | 3863 |
 | menu | 4807 | 0 |
 | movie | 49352 | 49352 |
