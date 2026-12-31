@@ -308,6 +308,8 @@ pub struct EffectState {
     pub sound_waits: bool,
     pub sound: u8,
     pub sound_place: u8,
+    pub colour_sets: [u8; 2],
+    pub colour_count: u8,
     pub action_points: [Point; 3],
     pub screen_triangles: [ScreenTriangle; 2],
     pub frames: u8,

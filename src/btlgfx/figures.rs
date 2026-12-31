@@ -222,4 +222,5 @@ pub struct FigureMotionState {
     pub walks_held: bool,
     pub colour_round: ColourRound,
     pub special_enemy: SpecialEnemy,
+    pub palettes_swapped: bool,
 }

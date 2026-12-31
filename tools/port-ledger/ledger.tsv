@@ -132,6 +132,8 @@ native/ct/src/btlgfx/screen_line_waves.c	src/btlgfx/screen_line_waves.rs	verifie
 native/ct/src/btlgfx/screen_script_layers.c	src/btlgfx/screen_script_layers.rs	verified	Screen layer/colour/mixing/mosaic/window-use/window-join opcodes ported with tests
 native/ct/src/btlgfx/screen_script_beams.c	src/btlgfx/screen_script_beams.rs	verified	Beam/pair point keeping, cone/beam drawing and turning-line opcodes ported with tests
 native/ct/src/btlgfx/screen_script_circle.c	src/btlgfx/screen_script_circle.rs	verified	Circle/oval/square screen-script opcodes, styles, growth and window cuts ported with tests
+native/ct/src/btlgfx/screen_script_services.c	src/btlgfx/screen_script_services.rs	verified	Screen layout/hold/keep/load/sound/colour/window/band/wave service opcodes ported with tests
+native/ct/src/btlgfx/effect_tile_maps.c	src/btlgfx/effect_tile_maps.rs	partial	BattleGfxLoadEffectColours ported with tests; effect map spreading, picture loading and clearing pending field maps/resources
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
