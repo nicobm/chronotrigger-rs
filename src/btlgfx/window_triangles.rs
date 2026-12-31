@@ -54,6 +54,7 @@ mod tests {
         let bounds = BattleBounds {
             first_line: 0,
             last_line: 20,
+            ..BattleBounds::default()
         };
         let mut windows = BattleWindows::default();
         let corners = [

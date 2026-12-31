@@ -92,6 +92,7 @@ mod tests {
         let bounds = BattleBounds {
             first_line: 0,
             last_line: 223,
+            ..BattleBounds::default()
         };
         let mut windows = BattleWindows::default();
         windows.slanting_line.border = Point { x: 200, y: 112 };
@@ -109,6 +110,7 @@ mod tests {
         let bounds = BattleBounds {
             first_line: 100,
             last_line: 120,
+            ..BattleBounds::default()
         };
         let mut windows = BattleWindows::default();
         windows.slanting_line.border = Point { x: 255, y: 150 };

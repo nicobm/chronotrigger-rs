@@ -30,6 +30,7 @@ mod tests {
         let bounds = BattleBounds {
             first_line: 0,
             last_line: 4,
+            ..BattleBounds::default()
         };
         let mut windows = BattleWindows::default();
         let edge = WindowEdge {

@@ -18,11 +18,59 @@ pub struct SlantingLine {
     pub border: Point,
 }
 
-/// The battle's own first and last picture lines (with the field slide).
+/// The battle's own first and last picture lines and columns (with the
+/// field slide).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BattleBounds {
     pub first_line: i32,
     pub last_line: i32,
+    pub first_column: i32,
+    pub last_column: i32,
+}
+
+/// `WAVE_LINES`: the living background's waves.
+pub const WAVE_LINES: usize = 32;
+
+/// `LineScroll`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LineScroll {
+    pub x: i16,
+    pub y: i16,
+}
+
+/// The part of `LivingScene` that holds the battlefield's living waves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LivingSceneWaves {
+    pub wave_step: u8,
+    pub waves_off: bool,
+    pub waves: [LineScroll; WAVE_LINES],
+}
+
+/// `ScreenTriangle` (`btlgfx_screen.h`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScreenTriangle {
+    pub x: i16,
+    pub y: i16,
+    pub depth: u8,
+    pub distances: [u8; 3],
+    pub angles: [u8; 3],
+    pub squeeze_x: u8,
+    pub squeeze_y: u8,
+    pub corners: [FinePoint; 3],
+    pub turns: [u8; 3],
+    pub scale: u8,
+}
+
+/// The screen effect counters and the action points that window effects use.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EffectState {
+    pub action_points: [Point; 3],
+    pub screen_triangles: [ScreenTriangle; 2],
+    pub frames: u8,
+    pub band_half_height: u8,
+    pub band_side: u8,
+    pub bar_across: u8,
+    pub bar_upright: u8,
 }
 
 /// `WindowRow` tables for the two windows, current and before the frame.
@@ -138,6 +186,7 @@ mod tests {
         let bounds = BattleBounds {
             first_line: 4,
             last_line: 8,
+            ..BattleBounds::default()
         };
         let mut windows = BattleWindows::default();
         let edge = WindowEdge {
