@@ -421,6 +421,35 @@ pub struct PictureCut {
     pub foot: i16,
 }
 
+/// How the columns beside the screen get their vertical scroll: the
+/// reference's `side_scroll_y` callback, or a table read by column with the
+/// end values held (the title's waves).
+#[derive(Clone, Debug)]
+pub enum SideScrollY {
+    Function(fn(i32) -> i16),
+    Columns(Vec<i16>),
+}
+
+impl SideScrollY {
+    #[must_use]
+    pub fn value(&self, column: i32) -> i16 {
+        match self {
+            Self::Function(f) => f(column),
+            Self::Columns(columns) => {
+                if columns.is_empty() {
+                    return 0;
+                }
+                let at = if column < 0 {
+                    0
+                } else {
+                    (column as usize).min(columns.len() - 1)
+                };
+                columns.get(at).copied().unwrap_or(0)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub tiles: Option<TileSetId>,
@@ -434,7 +463,7 @@ pub struct Layer {
     pub mosaic: u8,
     pub by_column: bool,
     pub column_scroll_y: [i16; SCREEN_COLUMNS],
-    pub side_scroll_y: Option<fn(i32) -> i16>,
+    pub side_scroll_y: Option<SideScrollY>,
 }
 
 impl Default for Layer {

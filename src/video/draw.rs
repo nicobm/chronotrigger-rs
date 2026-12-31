@@ -2743,8 +2743,8 @@ fn make_opt_table(
         if own || layer.side_scroll_y.is_some() {
             let scroll = if own {
                 i32::from(layer.column_scroll_y[column as usize])
-            } else if let Some(side_scroll_y) = layer.side_scroll_y {
-                i32::from(side_scroll_y(column))
+            } else if let Some(side_scroll_y) = &layer.side_scroll_y {
+                i32::from(side_scroll_y.value(column))
             } else {
                 0
             };

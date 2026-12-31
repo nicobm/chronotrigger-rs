@@ -17,6 +17,7 @@ pub mod sprites;
 pub mod staff_pages;
 pub mod stars;
 pub mod tasks;
+pub mod title;
 pub mod touch;
 pub mod turning;
 pub mod video;
@@ -370,6 +371,7 @@ pub struct SceneState {
     pub paused: bool,
     pub no_restart: bool,
     pub music: u8,
+    pub music_started: u8,
     pub tasks: SceneTasks,
     pub sprites: SceneSprites,
     pub stars: stars::SceneStars,
@@ -403,6 +405,7 @@ impl Default for SceneState {
             paused: false,
             no_restart: false,
             music: 0,
+            music_started: 0,
             tasks: SceneTasks::default(),
             sprites: SceneSprites::default(),
             stars: stars::SceneStars::default(),
@@ -441,5 +444,12 @@ impl SceneState {
         {
             slot.at = at;
         }
+    }
+
+    /// `SceneStartMusic`: starts a piece of music when a scene is set up.
+    pub fn start_music(&mut self, music: u8, host: &mut dyn SceneHost) {
+        self.music = music;
+        self.music_started = music;
+        host.sound_request(crate::sound::SOUND_SONG, music, 0xFF, 0xFF);
     }
 }
