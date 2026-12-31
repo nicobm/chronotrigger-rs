@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 260 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 277 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 20.86% reference C bytes present, 17.86% verified
+- Translation ledger: about 22.54% reference C bytes present, 19.54% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`).
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
@@ -71,6 +71,14 @@ is committed.
     for the desktop target.
   - platform: Wayland-only winit + wgpu presenter (Vulkan or pure GL), headless
     loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread
+  - pause: complete pause screen under `src/pause/` — `mod.rs` state machine
+    (open/close, repeat, quick-save/title/quit flows, key capture, sound hold),
+    `art.rs` 256x224 screen/windows/letters/faces, `panel.rs` offers/layout/
+    navigation/pointer hit test/scaled overlay image and `saved.rs` quick-save
+    page, backed by a typed `PauseHost` boundary and `PauseData` views over
+    `GameTables`; `movie/mod.rs` holds the cinematic quality enum/cycle. Not yet
+    wired into the app loop or platform overlay.
+
   - convert: complete pure-Rust ROM->`game.dat` converter under `src/convert/`
     (all 36 `parts.h` parts, cartridge SHA-1/version handling, pack/records/
     pictures/scene helpers, deterministic CPython-compatible RNG helpers,

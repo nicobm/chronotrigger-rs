@@ -13,6 +13,8 @@ pub const REFERENCE_COMMIT: &str = "367d40a22a172fa630348397a44741df9675ad70";
 pub mod convert;
 pub mod data;
 pub mod input;
+pub mod movie;
+pub mod pause;
 pub mod platform;
 pub mod sound;
 pub mod startup;
