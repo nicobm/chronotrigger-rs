@@ -46,6 +46,7 @@ use super::menus::{
     PAUSE_FACE_TILES, PAUSE_LETTER_COLOURS, PAUSE_STORY_NAME, PAUSE_WINDOW_COLOURS,
     PAUSE_WINDOW_TILES, PauseTables, RunList, TechniqueHeal,
 };
+use super::touch_texts::TouchTexts;
 use super::{CHARACTERS, Cell, Glyph, MEMBERS, NAME_LETTERS, Tile};
 use crate::system::types::Language;
 
@@ -508,6 +509,7 @@ pub struct GameTables<'a> {
     pub side_over_art: BlockSet<'a>,
     pub side_tiles: Vec<u16>,
     pub place_rooms: BlockSet<'a>,
+    pub touch_texts: TouchTexts,
 }
 
 impl<'a> GameTables<'a> {
@@ -565,6 +567,8 @@ impl<'a> GameTables<'a> {
         let scene_staff = SceneStaffTables::load(data)?;
         let scene_race = SceneRaceTables::load(data)?;
         let scene_sides = FieldSidesTables::load(data)?;
+        let touch_texts =
+            TouchTexts::make(&scripts.dialogue_texts, &menu_lists.menu_notices, data.language());
         Ok(Self {
             text_glyphs: text.text_glyphs,
             text_glyph_count: text.text_glyph_count,
@@ -1021,6 +1025,7 @@ impl<'a> GameTables<'a> {
             side_over_art: scene_sides.side_over_art,
             side_tiles: scene_sides.side_tiles,
             place_rooms: scene_sides.place_rooms,
+            touch_texts,
         })
     }
 

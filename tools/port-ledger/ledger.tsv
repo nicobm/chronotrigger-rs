@@ -1,5 +1,5 @@
 module	rust_targets	status	notes
-native/ct/src/data/data.c	src/data/format.rs;src/data/mod.rs;src/data/tables/game.rs	partial	CTDATA reader/writer, section validation, language/restored selection, block sets and typed per-part loading ported; touch-text rewriting and platform asset wrapper remain partial
+native/ct/src/data/data.c	src/data/format.rs;src/data/mod.rs;src/data/tables/game.rs	verified	CTDATA reader/writer, section validation, language/restored selection, block sets, typed per-part binding, touch-text rewriting and platform asset loading ported; raw data_at/data_holds pointer helpers are replaced by owned Rust Data/state
 native/ct/src/data/battle_attacks_tables.c	src/data/tables/items.rs	verified	Attack records, techniques and steps ported in typed items/battle loaders with size tests
 native/ct/src/data/battle_enemies_tables.c	src/data/tables/items.rs	verified	Enemy records, loot, scripts, conditions and actions ported with size tests
 native/ct/src/data/battle_party_tables.c	src/data/tables/items.rs	verified	Party records, techniques and level-gain tables ported with size tests

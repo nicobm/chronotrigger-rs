@@ -36,9 +36,9 @@ is committed.
 
 - 301 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 24.29% reference C bytes present, 21.55% verified
+- Translation ledger: about 24.29% reference C bytes present, 21.76% verified
   (`cargo run --bin port-ledger -- --check` and
-  `cargo run --bin verify-ledger -- --check`).
+  `cargo run --bin verify-ledger -- --check`); the `data` area is 100% verified.
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB
@@ -54,7 +54,8 @@ is committed.
   - data: CTDATA container reader/writer, sound tables, all typed non-sound
     game tables (`src/data/tables/*`) with `GameTables` + `AppState::tables`;
     `touch_texts.rs` rewrites dialogue/menu notices with the touch-control
-    words for English, Japanese and Restored texts
+    words for English, Japanese and Restored texts and is built during
+    `GameTables` binding (`tables.touch_texts`)
   - video: picture/view model with `VideoResources` arena IDs, line tables,
     window edges/rows, ground edges, figures, scenery composition, plus the
     logical-resolution CPU picture renderer (`src/video/draw.rs`). Turned
