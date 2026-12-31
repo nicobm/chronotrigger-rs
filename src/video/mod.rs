@@ -1,6 +1,7 @@
 //! `native/ct/src/video`: the picture model, view, per-line values and
 //! drawing. The console video registers are replaced by typed Rust state.
 
+pub mod draw;
 pub mod lines;
 pub mod picture;
 pub mod scenery;
