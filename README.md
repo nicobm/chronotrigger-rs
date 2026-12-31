@@ -67,12 +67,12 @@ snapshot and the Rust module ledger.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 930247 / 2828628 | 27730 / 83606 | 32.89% |
-| Rust verified by module tests | 854047 / 2828628 | 25288 / 83606 | 30.19% |
+| Rust implementation present (verified + ported + partial) | 932320 / 2828628 | 27783 / 83606 | 32.96% |
+| Rust verified by module tests | 856120 / 2828628 | 25341 / 83606 | 30.27% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
-| btlgfx | 29181 | 24413 |
+| btlgfx | 31254 | 26486 |
 | data | 66490 | 66490 |
 | input | 57949 | 3863 |
 | menu | 4807 | 0 |

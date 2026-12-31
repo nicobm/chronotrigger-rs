@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 394 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 397 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 32.89% reference C bytes present, 30.19% verified
+- Translation ledger: about 32.96% reference C bytes present, 30.27% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -131,8 +131,9 @@ is committed.
   - btlgfx: foundation started under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
     proximity and curved homing, battle window rows, shapes, triangles,
-    slanting line, frame copies, window effects and living-background waves
-    (24,413 bytes verified; screen state partial).
+    slanting line, frame copies, window effects, living-background waves and
+    effect/sprite tile loading (26,486 bytes verified; screen state
+    partial).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

@@ -96,6 +96,7 @@ native/ct/src/btlgfx/window_line.c	src/btlgfx/window_line.rs	verified	Slanting-l
 native/ct/src/btlgfx/window_table_copies.c	src/btlgfx/window_table_copies.rs	verified	Repeating the previous frame's window rows ported with tests
 native/ct/src/btlgfx/window_effects.c	src/btlgfx/window_effects.rs	verified	Swing beam, cross bars, kept triangle points, middle/narrow bands and fill windows ported with tests
 native/ct/src/btlgfx/screen_tables.c	src/btlgfx/screen_tables.rs	verified	Living background waves stepping and rest ported with tests
+native/ct/src/btlgfx/effect_tiles.c	src/btlgfx/effect_tiles.rs	verified	Screen effect tile sets, empty-cell clears and action sprite set loading ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

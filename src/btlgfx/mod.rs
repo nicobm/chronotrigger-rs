@@ -1,7 +1,9 @@
 //! `native/ct/src/btlgfx`: the battle's picture, figures, ways and
 //! screen effects.
 
+pub mod art;
 pub mod effect_arithmetic;
+pub mod effect_tiles;
 pub mod numbers;
 pub mod path_homing;
 pub mod path_sums;
