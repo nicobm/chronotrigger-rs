@@ -89,7 +89,7 @@ native/ct/src/btlgfx/battle_numbers.c	src/btlgfx/numbers.rs	verified	Battle numb
 native/ct/src/btlgfx/effect_arithmetic.c	src/btlgfx/effect_arithmetic.rs	verified	Effect sine/cosine, point turning, half sine and squeezed sine ported with tests
 native/ct/src/btlgfx/way_measures.c	src/btlgfx/way_measures.rs	verified	Way quarter, step measure and high-leap peak ported with tests
 native/ct/src/btlgfx/path_homing.c	src/btlgfx/path_homing.rs	verified	Curved homing movers for figures and effect sprites ported with tests
-native/ct/src/btlgfx/btlgfx_screen_state.c	src/btlgfx/screen.rs	partial	Battle window row tables, note copy and row fill ported with tests; line scrolls, look tables and remaining screen state pending
+native/ct/src/btlgfx/btlgfx_screen_state.c	src/btlgfx/screen.rs	partial	Battle window row tables, note copy/fill, living scene, screen script/circle, shake and effect state ported with tests; look tables, line scrolls and remaining screen helpers pending
 native/ct/src/btlgfx/window_shapes.c	src/btlgfx/window_shapes.rs	verified	Hull filling and beam-corner shape drawing ported with tests
 native/ct/src/btlgfx/window_triangles.c	src/btlgfx/window_triangles.rs	verified	Triangle and falling-beam windows and slope calculation ported with tests
 native/ct/src/btlgfx/window_line.c	src/btlgfx/window_line.rs	verified	Slanting-line window cuts ported with tests
@@ -123,6 +123,10 @@ native/ct/src/btlgfx/script_leaps.c	src/btlgfx/script_leaps.rs	verified	Marked-p
 native/ct/src/btlgfx/script_animations.c	src/btlgfx/script_animations.rs	verified	Figure/sprite animation play, play-once, show-first/show-step and speed commands ported with tests
 native/ct/src/btlgfx/script_palettes.c	src/btlgfx/script_palettes.rs	verified	Action colour/loop commands, fighter effect colours, colour round and flicker commands ported with tests
 native/ct/src/btlgfx/action_actors.c	src/btlgfx/action_actors.rs	verified	Action clear, taken-square marking and actor/helper/target setup ported with tests
+native/ct/src/btlgfx/script_sounds.c	src/btlgfx/script_sounds.rs	verified	Script sound/weapon/point sound and shake-screen commands ported with tests
+native/ct/src/btlgfx/effect_waits.c	src/btlgfx/effect_waits.rs	partial	Battle sound request and asked-sound helpers ported with tests; menu-step wait flows pending battle menus
+native/ct/src/btlgfx/screen_shake_start.c	src/btlgfx/screen_shake_start.rs	verified	Screen shake directions/layers, colour flash orders and stop/order dispatch ported with tests
+native/ct/src/btlgfx/screen_script_jumps.c	src/btlgfx/screen_script_jumps.rs	verified	Screen script jumps, loops, calls, returns and wait-back opcodes ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

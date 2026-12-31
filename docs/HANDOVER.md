@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 439 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 445 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 37.41% reference C bytes present, 34.55% verified
+- Translation ledger: about 37.94% reference C bytes present, 35.02% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -140,7 +140,9 @@ is committed.
     facing lookup, script heading/number/place/straight/curve/circle/arc/
     walk/leap/animation/palette commands, figure-look effects, action clear/
     actor-setup and number tile digits with expanded figure/effect play/trail/
-    priority state (147,592 bytes verified; screen and figure state partial).
+    priority state, script sounds, screen shake/flash orders and screen-script
+    jump/loop/call opcodes (160,887 bytes verified; screen, figure and
+    effect-wait state partial).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

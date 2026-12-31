@@ -38,12 +38,65 @@ pub struct LineScroll {
     pub y: i16,
 }
 
-/// The part of `LivingScene` that holds the battlefield's living waves.
+/// `LivingScene`: the last battle's living background.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct LivingSceneWaves {
+pub struct LivingScene {
+    pub darkened: bool,
+    pub own_colour_changes: bool,
+    pub set: [u16; 14],
+    pub count: u8,
+    pub moving: bool,
+    pub step: u8,
+    pub shown: u8,
+    pub frames: u8,
+    pub order: u8,
+    pub pace: u8,
     pub wave_step: u8,
     pub waves_off: bool,
     pub waves: [LineScroll; WAVE_LINES],
+    pub picture: u8,
+    pub picture_wanted: u8,
+    pub loads: bool,
+    pub asked: bool,
+}
+
+/// The part of `LivingScene` that holds the battlefield's living waves.
+pub type LivingSceneWaves = LivingScene;
+
+/// `ScreenCircle`: a circle drawn by the screen's effect scripts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScreenCircle {
+    pub x: i16,
+    pub y: i16,
+    pub radius: u8,
+    pub style: u8,
+}
+
+/// `ScreenScript`: one of the screen effect's two scripts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScreenScript {
+    pub running: bool,
+    pub place: u32,
+    pub step_frames: u8,
+    pub countdown: u8,
+    pub frame_offset: u16,
+    pub layer_x: i16,
+    pub layer_y: i16,
+    pub moved_x: i16,
+    pub moved_y: i16,
+    pub swing_grows: bool,
+    pub swing_middle: i16,
+    pub swing_speed: u16,
+    pub swing_change: u16,
+    pub swing_way: i32,
+    pub path_angles: [u8; 3],
+    pub scattered: [u8; 6],
+    pub loop_start: u32,
+    pub loop_count: u8,
+    pub return_place: u32,
+    pub line_ends: [u8; 2],
+    pub kept_ends: [[u8; 2]; 4],
+    pub curve_step: u8,
 }
 
 /// `ScreenTriangle` (`btlgfx_screen.h`).
@@ -59,6 +112,29 @@ pub struct ScreenTriangle {
     pub corners: [FinePoint; 3],
     pub turns: [u8; 3],
     pub scale: u8,
+}
+
+/// A shake, across or down (`Shake`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shake {
+    pub on: bool,
+    pub distance: u8,
+    pub count: u8,
+    pub period: u8,
+    pub fade_count: u8,
+    pub fade_period: u8,
+    pub strength: u8,
+    pub goal: u8,
+}
+
+/// `ScreenShake`: both ways and the layers that move.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScreenShake {
+    pub across: Shake,
+    pub down: Shake,
+    pub layers: u8,
+    pub x: [i16; crate::scene::video::FIELD_LAYERS],
+    pub y: [i16; crate::scene::video::FIELD_LAYERS],
 }
 
 /// `BattleScreen`: how far the battle's screen is, its windows and what an
@@ -87,6 +163,10 @@ pub struct BattleScreen {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EffectState {
     pub running: bool,
+    pub signal: bool,
+    pub sound_waits: bool,
+    pub sound: u8,
+    pub sound_place: u8,
     pub action_points: [Point; 3],
     pub screen_triangles: [ScreenTriangle; 2],
     pub frames: u8,
