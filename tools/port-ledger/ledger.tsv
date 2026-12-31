@@ -53,6 +53,13 @@ native/ct/src/movie/movie_motion.c	src/movie/motion.rs	verified	Three-level cell
 native/ct/src/movie/movie_smooth.c	src/movie/smooth.rs	verified	Wave smoothing, weak-wave removal, row interpolation and brightness/colour join ported with round-trip tests
 native/ct/src/movie/movie_sound.c	src/movie/sound.rs	verified	37800 Hz group unpack, 2-pole predictor, ring playback, due/fade scheduling and flat-curve stereo mix ported with tests (owned state replaces raw atomics)
 native/ct/src/movie/movie_stream.c	src/movie/stream.rs	verified	Forward 2352-byte sector reader, 16 kept packed frames, sound/frame separation, look-ahead and frame lookup ported with tests
+native/ct/src/scene/scene_numbers.c	src/scene/numbers.rs	verified	Scene sine/cosine table lookup, divide-by-zero fallback, integer square root and step-to helpers ported with tests
+native/ct/src/scene/scene_tasks.c	src/scene/tasks.rs	verified	Frame/blank task lists, add/remove/replace/end, live blank list and copied frame list ported with tests
+native/ct/src/scene/scene_script.c	src/scene/script.rs	verified	Scene object scripts: set/add/from, loops, calls/returns, tasks, numbers, screen settings, waits, sound and scene end ported with tests
+native/ct/src/scene/scene_own.c	src/scene/own.rs	verified	Per-scene script numbers for title, whirl, craft, flight and colour fade state ported with tests
+native/ct/src/scene/scene_colours.c	src/scene/colours.rs	verified	Shown/screen colour copy, letter colours, dark/light colour fades, change/approach and goal interpolation ported with tests
+native/ct/src/scene/scene_fades.c	src/scene/fades.rs	verified	Fade in/out, fade with sound, silence stop-all and scene end tasks ported with tests
+native/ct/src/scene/scene_sprites.c	src/scene/sprites.rs	verified	Sprite add/clear/send, part/number drawing and sprite text layout ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

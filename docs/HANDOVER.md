@@ -34,12 +34,12 @@ is committed.
 
 ## Current state (main branch)
 
-- 303 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 319 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 24.34% reference C bytes present, 21.81% verified
+- Translation ledger: about 25.29% reference C bytes present, 22.76% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
-  is 100% verified.
+  and `pause`/`movie` cores are 100% verified.
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB
@@ -100,6 +100,12 @@ is committed.
     pictures/scene helpers, deterministic CPython-compatible RNG helpers,
     optional PlayStation movies) exposed as `chronotrigger-rs install`; output
     matches the local reference `game.dat` byte for byte.
+  - scene: shared scene foundation under `src/scene/` — `mod.rs` scene state
+    (objects, own title/whirl/craft/flight states, tasks, sprites, colour
+    fades), `numbers.rs`, `tasks.rs`, `script.rs`, `own.rs`, `colours.rs`,
+    `fades.rs` and `sprites.rs` ported with tests and a typed `SceneHost`
+    boundary. Individual scene set-ups/routines (title, race, flight, warp,
+    turning, future, whirl, craft, staff roll) still to port.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

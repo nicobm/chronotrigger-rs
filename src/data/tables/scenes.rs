@@ -136,6 +136,100 @@ pub enum SceneScript {
 
 pub const SCENE_ROUTINES: usize = 160;
 
+impl SceneCommandKind {
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::Set),
+            1 => Some(Self::Add),
+            2 => Some(Self::SetFrom),
+            3 => Some(Self::AddFrom),
+            4 => Some(Self::Loop),
+            5 => Some(Self::LoopFrames),
+            6 => Some(Self::Run),
+            7 => Some(Self::FrameTask),
+            8 => Some(Self::NoFrameTask),
+            9 => Some(Self::BlankTask),
+            10 => Some(Self::NoBlankTask),
+            11 => Some(Self::Put),
+            12 => Some(Self::OtherWord),
+            13 => Some(Self::OtherScript),
+            14 => Some(Self::Screen),
+            15 => Some(Self::Call),
+            16 => Some(Self::Return),
+            17 => Some(Self::WaitMark),
+            18 => Some(Self::Sound),
+            19 => Some(Self::FrameEnds),
+            20 => Some(Self::GoOnNextFrame),
+            21 => Some(Self::GoOn),
+            22 => Some(Self::SceneEnds),
+            _ => None,
+        }
+    }
+}
+
+impl SceneNumber {
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::FlyerRests),
+            1 => Some(Self::LightsStay),
+            2 => Some(Self::MosaicFrames),
+            3 => Some(Self::Work),
+            4 => Some(Self::WhirlMoves),
+            5 => Some(Self::Mosaic),
+            6 => Some(Self::FlyerTiles),
+            7 => Some(Self::NamesPlace),
+            8 => Some(Self::Sway),
+            9 => Some(Self::Leaving),
+            10 => Some(Self::LateLineFrames),
+            11 => Some(Self::LargeFlyer),
+            12 => Some(Self::NamesPause),
+            13 => Some(Self::NamesTime),
+            14 => Some(Self::NamesFramesLeft),
+            15 => Some(Self::NamesToCome),
+            16 => Some(Self::CompanionsLeave),
+            17 => Some(Self::ReadyPicture),
+            18 => Some(Self::Wipe),
+            19 => Some(Self::Scene),
+            20 => Some(Self::Music),
+            21 => Some(Self::Lines),
+            22 => Some(Self::Light),
+            23 => Some(Self::FadeFrames),
+            24 => Some(Self::CanPause),
+            25 => Some(Self::NoRestart),
+            26 => Some(Self::ColoursFirst),
+            27 => Some(Self::ColoursSpeed),
+            _ => None,
+        }
+    }
+}
+
+impl SceneScreen {
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::PlaneGoesOn),
+            1 => Some(Self::SpriteWindows),
+            2 => Some(Self::WindowLeft),
+            3 => Some(Self::WindowRight),
+            4 => Some(Self::Shown),
+            5 => Some(Self::Sub),
+            6 => Some(Self::Cut),
+            7 => Some(Self::Maths),
+            8 => Some(Self::TwoPriorities),
+            _ => None,
+        }
+    }
+}
+
+impl SceneScript {
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SceneCommand {
     pub does: u8,

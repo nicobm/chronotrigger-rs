@@ -16,6 +16,7 @@ pub mod input;
 pub mod movie;
 pub mod pause;
 pub mod platform;
+pub mod scene;
 pub mod sound;
 pub mod startup;
 pub mod state;

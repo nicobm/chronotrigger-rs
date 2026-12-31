@@ -61,6 +61,12 @@ pub const GROUND_TILE_0: u8 = 2;
 
 pub const SHIFTS_MOST: usize = 4 * SCREEN_COLUMNS * SCREEN_LINES / 8;
 
+/// Window-selection bits of `Picture::window_use` (`NSHVC_WIN1`..`NSHVC_WIN2_INVERT`).
+pub const WINDOW_WIN1: u8 = 1;
+pub const WINDOW_WIN1_INVERT: u8 = 2;
+pub const WINDOW_WIN2: u8 = 4;
+pub const WINDOW_WIN2_INVERT: u8 = 8;
+
 static PICTURE_VERSION: AtomicU32 = AtomicU32::new(0);
 
 pub fn picture_version() -> u32 {
