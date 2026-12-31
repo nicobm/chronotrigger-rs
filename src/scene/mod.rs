@@ -12,6 +12,8 @@ pub mod ground;
 pub mod numbers;
 pub mod own;
 pub mod race;
+pub mod race_load;
+pub mod race_sprites;
 pub mod script;
 pub mod sprites;
 pub mod staff_pages;
@@ -376,6 +378,8 @@ pub struct SceneState {
     pub sprites: SceneSprites,
     pub stars: stars::SceneStars,
     pub race: race::RaceState,
+    pub race_video: Option<race_load::RaceVideo>,
+    pub race_watched_count: u16,
     pub future_lights: future::FutureLights,
     pub staff_next_page: u8,
     pub colour_fades: [ColourFade; COLOUR_FADES],
@@ -410,6 +414,8 @@ impl Default for SceneState {
             sprites: SceneSprites::default(),
             stars: stars::SceneStars::default(),
             race: race::RaceState::default(),
+            race_video: None,
+            race_watched_count: 0,
             future_lights: future::FutureLights::default(),
             staff_next_page: 0,
             colour_fades: [ColourFade::default(); COLOUR_FADES],

@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 336 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 340 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 26.73% reference C bytes present, 24.20% verified
+- Translation ledger: about 27.25% reference C bytes present, 24.72% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -109,10 +109,12 @@ is committed.
     `future.rs` (lost-future set-up, lights, colours, text and restart),
     `staff_pages.rs` (five-page short staff list), `turning.rs` (turning
     picture and its stars/edge) and `title.rs` (title set-up, pendulum, arc
-    emblem, letters, waves, colour runs and leave flow) ported with tests and a
-    typed `SceneHost` boundary. Individual scene set-ups/routines still to
-    port: race, flight, warp, whirl, craft, full staff roll, scene
-    main/routines.
+    emblem, letters, waves, colour runs and leave flow), `race_load.rs`
+    (race land/horizon/art, watched wipe and wide resources) and
+    `race_sprites.rs` (markers, signs, numbers and boost gauge) ported with
+    tests and a typed `SceneHost` boundary. Individual scene set-ups/routines
+    still to port: race course/view, flight, warp, whirl, craft, full staff
+    roll, scene main/routines.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
