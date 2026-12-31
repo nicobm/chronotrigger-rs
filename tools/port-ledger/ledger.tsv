@@ -117,6 +117,10 @@ native/ct/src/btlgfx/script_straight_ways.c	src/btlgfx/script_straight_ways.rs	v
 native/ct/src/btlgfx/script_curved_ways.c	src/btlgfx/script_curved_ways.rs	verified	Curve start/shorter-turn logic and CurveTo commands ported with tests
 native/ct/src/btlgfx/script_circles.c	src/btlgfx/script_circles.rs	verified	Circle/ellipse round commands and round start state ported with tests
 native/ct/src/btlgfx/script_arcs.c	src/btlgfx/script_arcs.rs	verified	Leap arc start/rise/four-leaps commands ported with tests
+native/ct/src/btlgfx/script_figure_looks.c	src/btlgfx/script_figure_looks.rs	verified	Figure trail, shift, shake, priority and no-op mark commands ported with tests
+native/ct/src/btlgfx/script_walks.c	src/btlgfx/script_walks.rs	verified	Walk-on, fixed/free step walk commands, closed-ground and fighter-meets checks ported with tests
+native/ct/src/btlgfx/script_leaps.c	src/btlgfx/script_leaps.rs	verified	Marked-point leaps/dips, high leap, dash timing, waits and way-point marking ported with tests
+native/ct/src/btlgfx/script_animations.c	src/btlgfx/script_animations.rs	verified	Figure/sprite animation play, play-once, show-first/show-step and speed commands ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

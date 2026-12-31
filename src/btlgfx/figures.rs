@@ -2,7 +2,7 @@
 //! (`btlgfx_figures.h`): figure shifts, shakes and an effect sprite's draw
 //! order.
 
-use crate::btlgfx::ways::{Facing, FigureShifts, MOVER_FIGURES, MOVER_SPRITES, Point};
+use crate::btlgfx::ways::{FigureShifts, MOVER_FIGURES, MOVER_SPRITES, Point};
 use crate::data::tables::field::{FigureLook, LOOK_SPRITES_MOST};
 use crate::video::picture::Sprite;
 
@@ -41,11 +41,34 @@ pub struct EffectPlay {
     pub playing: Playing,
     pub frames: u32,
     pub steps_a_facing: u8,
-    pub facing_before: Facing,
+    pub facing_before: u8,
     pub step: u8,
     pub frames_left: u8,
     pub once_begun: bool,
     pub only_step: bool,
+}
+
+pub const TRAIL_COPIES: usize = 4;
+
+/// The trail of copies that a figure leaves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FigureTrail {
+    pub on: bool,
+    pub delay: u8,
+    pub countdown: u8,
+    pub places: [Point; TRAIL_COPIES],
+}
+
+/// The playing part of a `BattleFigure`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FigurePlay {
+    pub playing: Playing,
+    pub pose: u8,
+    pub step: u8,
+    pub frames: u8,
+    pub facing: u8,
+    pub once_begun: bool,
+    pub only_step: u8,
 }
 
 /// `EffectSprite`: one of the eight sprites of an action.
@@ -109,6 +132,12 @@ pub struct FigurePicture {
     pub number_on_body: bool,
     pub number_bounces_low: bool,
     pub number: FigureNumber,
+    pub palette: u8,
+    pub usual_palette: u8,
+    pub priority: u8,
+    pub usual_priority: u8,
+    pub trail: FigureTrail,
+    pub play: FigurePlay,
 }
 
 impl Default for FigurePicture {
@@ -128,6 +157,12 @@ impl Default for FigurePicture {
             number_on_body: false,
             number_bounces_low: false,
             number: FigureNumber::default(),
+            palette: 0,
+            usual_palette: 0,
+            priority: 0,
+            usual_priority: 0,
+            trail: FigureTrail::default(),
+            play: FigurePlay::default(),
         }
     }
 }

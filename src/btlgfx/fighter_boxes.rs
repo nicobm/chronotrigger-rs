@@ -48,6 +48,14 @@ fn on_the_field(edge: i32) -> i16 {
     edge.clamp(0, most) as i16
 }
 
+/// `square_of`: the field square that a place is in, held on the field.
+#[must_use]
+pub fn square_of(place: Point) -> u8 {
+    let column = (i32::from(place.x).clamp(0, 255)) >> 4;
+    let row = (i32::from(place.y).clamp(0, 255)) >> 4;
+    (row * 16 + column) as u8
+}
+
 /// `BattleGfxFindBox`: works out one fighter's box from the place it is
 /// tried at.
 pub fn battle_gfx_find_box(
