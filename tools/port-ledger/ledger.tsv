@@ -76,6 +76,10 @@ native/ct/src/scene/race_course.c	src/scene/race_course.rs	verified	Race speeds,
 native/ct/src/scene/staff_roll.c	src/scene/staff_roll.rs	verified	Roll begin/upload/step/wait, last words, slow/fast starts and drifting stars ported with tests
 native/ct/src/scene/flight_lamps.c	src/scene/flight_lamps.rs	verified	Far lamp discovery, lamp tiles, screen projection and figure list ported with tests
 native/ct/src/scene/flight_view.c	src/scene/flight_view.rs	verified	Flight across/down mapping, view off, depth/land views, box/fog lines, ground/sky, colours and glitter ported with tests
+native/ct/src/scene/flight_flyer.c	src/scene/flight_flyer.rs	verified	Flyer circle/draw/sway, ready pictures, fireworks, star course and star movement ported with tests
+native/ct/src/scene/flight_start.c	src/scene/flight_start.rs	verified	Flight night/day setup, colours, scripts, firework start and flyer loading ported with tests
+native/ct/src/scene/flight_parts.c	src/scene/flight_parts.rs	verified	Flight moon/clouds, horizon, stars, planet, roll part and in-flight roll start ported with tests
+native/ct/src/scene/flight_light.c	src/scene/flight_light.rs	verified	Flight dust/words/light-window part, light opening, closing and end-of-flight check ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

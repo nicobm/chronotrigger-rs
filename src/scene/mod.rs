@@ -6,8 +6,12 @@
 
 pub mod colours;
 pub mod fades;
+pub mod flight_flyer;
 pub mod flight_lamps;
+pub mod flight_light;
 pub mod flight_names;
+pub mod flight_parts;
+pub mod flight_start;
 pub mod flight_view;
 pub mod future;
 pub mod ground;
@@ -396,7 +400,9 @@ pub struct SceneState {
     pub whirl: WhirlState,
     pub craft: CraftState,
     pub flight: FlightState,
+    pub flight_flyer: flight_flyer::FlightFlyerState,
     pub flight_lamps: flight_lamps::FlightLamps,
+    pub flight_light: flight_light::FlightLightState,
     pub flight_video: flight_view::FlightVideoState,
     pub future_is_dark: bool,
 }
@@ -435,7 +441,9 @@ impl Default for SceneState {
             whirl: WhirlState::default(),
             craft: CraftState::default(),
             flight: FlightState::default(),
+            flight_flyer: flight_flyer::FlightFlyerState::default(),
             flight_lamps: flight_lamps::FlightLamps::default(),
+            flight_light: flight_light::FlightLightState::default(),
             flight_video: flight_view::FlightVideoState::default(),
             future_is_dark: false,
         }
