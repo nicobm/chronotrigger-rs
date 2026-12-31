@@ -9,11 +9,15 @@ pub mod frame;
 pub mod grain;
 pub mod motion;
 pub mod smooth;
+pub mod sound;
+pub mod stream;
 
 pub use frame::{movie_frame_coarse, movie_frame_unpack};
 pub use grain::movie_grain;
 pub use motion::{movie_lay_over, movie_motion, MotionDesk, MovieDot, MovieWay};
 pub use smooth::{movie_between, movie_enlarge_row, movie_join, movie_join_row, movie_smooth};
+pub use sound::MovieSound;
+pub use stream::MovieStream;
 
 /// `Movie` values from `movie/movie.h`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -87,19 +87,21 @@ pub mod files {
 
     use crate::data::DataError;
 
-    pub fn read_asset(name: &str) -> Result<Vec<u8>, DataError> {
+    /// The first existing asset file in the game's data search path.
+    #[must_use]
+    pub fn asset_path(name: &str) -> Option<PathBuf> {
         let mut candidates = Vec::new();
         if let Ok(dir) = std::env::var("CT_ASSETS_DIR") {
             candidates.push(PathBuf::from(dir).join(name));
         }
         candidates.push(PathBuf::from("assets").join(name));
         candidates.push(PathBuf::from(name));
-        for path in candidates {
-            if path.is_file() {
-                return std::fs::read(&path).map_err(|_| DataError::Missing);
-            }
-        }
-        Err(DataError::Missing)
+        candidates.into_iter().find(|path| path.is_file())
+    }
+
+    pub fn read_asset(name: &str) -> Result<Vec<u8>, DataError> {
+        let path = asset_path(name).ok_or(DataError::Missing)?;
+        std::fs::read(&path).map_err(|_| DataError::Missing)
     }
 }
 
