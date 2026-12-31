@@ -5,7 +5,8 @@ cross-checked against [jeff-strutb/chronotrigger](https://github.com/jeff-strutb
 (commit `367d40a22a172fa630348397a44741df9675ad70`). Linux only, Wayland only,
 Vulkan only by default with a pure OpenGL/EGL fallback, pure-Rust audio via
 `oxisound-pulse`, and no C/C++ game code or build dependencies. No game data is
-included: supply your own `game.dat`.
+included: build `game.dat` from your own cartridge with the built-in converter:
+`chronotrigger-rs install <rom.sfc>`.
 
 ## Build
 
@@ -15,6 +16,22 @@ cargo build --release
 # Pure OpenGL/EGL without Vulkan:
 cargo build --release --no-default-features --features gl
 ```
+
+## Install the game data
+
+The ROM-to-`game.dat` converter is written in Rust inside the game binary and
+runs once when you install your own cartridge:
+
+```bash
+chronotrigger-rs install "/path/to/Chrono Trigger (USA).sfc"
+# with both cartridges (USA + Japan) for both language slots:
+chronotrigger-rs install --usa "/path/to/usa.sfc" --jp "/path/to/jp.sfc"
+```
+
+Without `--out`, `game.dat` is installed to
+`${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat`. Without `--jp`
+the USA cartridge is used for both language slots. No ROM or game data is
+stored in the repository.
 
 Run `chronotrigger-rs [--assets <DIR>]` from a terminal: it prints a seven-line
 startup subsystem report (video, audio, input, assets, config). If any check

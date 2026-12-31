@@ -1,5 +1,9 @@
 /target
 /assets/game.dat
 /assets/movies
+/game.dat
 *.sav
+*.sfc
+*.smc
+*.fig
 startup-failure.log

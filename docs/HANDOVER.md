@@ -12,17 +12,29 @@ is committed.
 - User ROM for local testing only: `/home/vm/Descargas/Chrono Trigger (USA).sfc`
   (SHA-1 `de5822f4f2f7a55acb8926d4c0eaa63d5d989312`). Never copy it into the
   repo.
-- Local `game.dat` when present is generated outside the repo from the USA ROM
-  (with the temporary upstream converter copy using USA data for both language
-  slots); in the latest session it was absent from `/tmp/opencode/ct-data`, so
-  live-asset checks still need it regenerated outside the repo. Validate with:
-  `cargo run --example check_data -- /path/to/game.dat`.
-- A Rust ROM->`game.dat` converter still has to be written under `tools/`; the
-  repo policy forbids Python/shell converters.
+- Local `game.dat` (`/tmp/opencode/ct-data/game.dat`, 527 sections, 25.9 MB)
+  was the oracle generated with the upstream converter using USA data for both
+  language slots. The in-Rust converter (`src/convert/`) produces a
+  byte-identical file with:
+  `cargo run --release --bin chronotrigger-rs -- install --usa "/home/vm/Descargas/Chrono Trigger (USA).sfc" --out /tmp/opencode/ct-data/game-rust.dat`.
+  The `.sfc` stays in `~/Descargas/Chrono Trigger (USA).sfc` and is ignored by
+  `.gitignore` (`*.sfc`, `*.smc`, `*.fig`, `/game.dat`); never copy it into the
+  repo. Validate with
+  `cargo run --example check_data -- /tmp/opencode/ct-data/game.dat` or run
+  `chronotrigger-rs --assets /tmp/opencode/ct-data`.
+- The ROM->`game.dat` converter is pure safe Rust inside the game crate
+  (`src/convert/`), not Python/shell and not `tools/`: it reads the player's
+  USA/Japan cartridges, validates SHA-1, builds every part in `parts.h` order
+  and writes the `CTDATA` container. `chronotrigger-rs install <usa.sfc>
+  [--jp <jp.sfc>] [--out <game.dat>]` runs it and installs to
+  `${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat` by default.
+  Optional PlayStation movie extraction is ported in `src/convert/movies.rs`.
+  The optional DS "Restored" third-language script (`convert/restored/*.py`)
+  is not ported yet.
 
 ## Current state (main branch)
 
-- 182 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 260 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: about 20.86% reference C bytes present, 17.86% verified
   (`cargo run --bin port-ledger -- --check` and
@@ -59,6 +71,11 @@ is committed.
     for the desktop target.
   - platform: Wayland-only winit + wgpu presenter (Vulkan or pure GL), headless
     loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread
+  - convert: complete pure-Rust ROM->`game.dat` converter under `src/convert/`
+    (all 36 `parts.h` parts, cartridge SHA-1/version handling, pack/records/
+    pictures/scene helpers, deterministic CPython-compatible RNG helpers,
+    optional PlayStation movies) exposed as `chronotrigger-rs install`; output
+    matches the local reference `game.dat` byte for byte.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
@@ -77,8 +94,9 @@ have been merged into `main`; their old worktrees can be pruned.
    tables, sound start + audio thread, GameMain/flow, renderer draw, language
    reload, quick save snapshots, input/run-ahead snapshots (`AppState` clone),
    fullscreen/CRT filter, plus the world `WorldRun` menu/era-map/dial flow.
-3. Implement Rust ROM->`game.dat` converter (USA + Japan cartridges, optional
-   DS restored script / movies) under `tools/`.
+3. Port the optional DS "Restored" third-language script generator
+   (`convert/restored`) into `src/convert/restored/` if desired; the normal
+   USA/Japan `game.dat` converter and optional PS movies are done.
 4. Complete quick-save serialization for game state + sound state, and
    native-compatible save slots (`game1..3.sav`, common.sav).
 5. Reach 100% ledger with tests; run live verification with the user's local

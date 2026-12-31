@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use crate::convert;
 use crate::data::{self, DataError, GameTables, SoundTables};
 use crate::input::controls::Bindings;
 use crate::platform;
@@ -509,6 +510,7 @@ pub fn print_cli_help() {
         "{GAME_TITLE} — pure-Rust Linux/Wayland/Vulkan port\n\n\
          Usage:\n  \
          chronotrigger-rs [--assets <DIR>]\n  \
+         chronotrigger-rs install <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
          chronotrigger-rs --version\n  \
          chronotrigger-rs --help\n\n\
          Environment:\n  \
@@ -520,6 +522,140 @@ pub fn print_cli_help() {
     );
 }
 
+/// Default location used by `install`: `$XDG_DATA_HOME/chrono-trigger/game.dat`,
+/// else `$HOME/.local/share/chrono-trigger/game.dat`.
+fn install_path_for(xdg: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
+    let base = match xdg {
+        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+        _ => match home {
+            Some(dir) if !dir.as_os_str().is_empty() => dir.join(".local/share"),
+            _ => return None,
+        },
+    };
+    Some(base.join("chrono-trigger").join("game.dat"))
+}
+
+fn default_install_path() -> Result<PathBuf, String> {
+    let xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    install_path_for(xdg.as_deref(), home.as_deref()).ok_or_else(|| {
+        String::from(
+            "cannot choose an install path: set --out, or XDG_DATA_HOME or HOME",
+        )
+    })
+}
+
+fn print_install_help() {
+    println!(
+        "Convert your own Chrono Trigger SNES cartridge into game.dat.\n\n\
+         Usage:\n  \
+         chronotrigger-rs install <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
+         chronotrigger-rs install --usa <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n\n\
+         Without --jp the USA cartridge is used for both language slots.\n\
+         Without --out the file is installed to\n\
+         ${{XDG_DATA_HOME:-$HOME/.local/share}}/chrono-trigger/game.dat."
+    );
+}
+
+fn run_install(args: &[String]) -> i32 {
+    let mut usa: Option<PathBuf> = None;
+    let mut jp: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut references: Option<PathBuf> = None;
+    let mut index = 0usize;
+    while let Some(arg) = args.get(index) {
+        match arg.as_str() {
+            "-h" | "--help" | "help" => {
+                print_install_help();
+                return 0;
+            }
+            "--usa" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("Usage: chronotrigger-rs install --usa <usa.sfc>");
+                    return 2;
+                };
+                usa = Some(PathBuf::from(value));
+                index += 1;
+            }
+            "--jp" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("Usage: chronotrigger-rs install --jp <jp.sfc>");
+                    return 2;
+                };
+                jp = Some(PathBuf::from(value));
+                index += 1;
+            }
+            "--out" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("Usage: chronotrigger-rs install --out <game.dat>");
+                    return 2;
+                };
+                out = Some(PathBuf::from(value));
+                index += 1;
+            }
+            "--references" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("Usage: chronotrigger-rs install --references <DIR>");
+                    return 2;
+                };
+                references = Some(PathBuf::from(value));
+                index += 1;
+            }
+            other if !other.starts_with('-') && usa.is_none() => {
+                usa = Some(PathBuf::from(other));
+            }
+            other => {
+                eprintln!("Unknown argument: {other}\n");
+                print_install_help();
+                return 2;
+            }
+        }
+        index += 1;
+    }
+    let Some(usa) = usa else {
+        eprintln!("Missing a USA cartridge path\n");
+        print_install_help();
+        return 2;
+    };
+    let out = match out {
+        Some(path) if path.is_dir() => path.join("game.dat"),
+        Some(path) => path,
+        None => match default_install_path() {
+            Ok(path) => path,
+            Err(error) => {
+                eprintln!("install: {error}");
+                return 1;
+            }
+        },
+    };
+    match convert::convert_cartridges(&usa, jp.as_deref(), &out) {
+        Ok(sections) => {
+            let bytes = std::fs::metadata(&out).map_or(0, |metadata| metadata.len());
+            println!(
+                "Installed {}: {} sections, {} bytes",
+                out.display(),
+                sections,
+                bytes
+            );
+            let assets_dir = out
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let references = references.unwrap_or_else(|| PathBuf::from("references"));
+            match convert::movies::take(assets_dir, &references) {
+                Ok(true) => println!("Movies installed beside {}", out.display()),
+                Ok(false) => {}
+                Err(error) => eprintln!("Movies were not installed: {error}"),
+            }
+            0
+        }
+        Err(error) => {
+            eprintln!("install: {error}");
+            1
+        }
+    }
+}
+
 /// `chronotrigger-rs` version string.
 pub fn version_line() -> String {
     version_label()
@@ -529,6 +665,9 @@ pub fn version_line() -> String {
 /// binaries. Returns the process exit code.
 pub fn run_cli() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(args.first().map(String::as_str), Some("install") | Some("convert")) {
+        return run_install(args.get(1..).unwrap_or(&[]));
+    }
     let mut assets_dir: Option<PathBuf> = None;
     let mut index = 0;
     while let Some(arg) = args.get(index) {
@@ -634,5 +773,25 @@ mod tests {
         assert_eq!(language_label(Language::English), "English");
         assert_eq!(language_label(Language::Japanese), "Japanese");
         assert_eq!(language_label(Language::Restored), "Restored");
+    }
+
+    #[test]
+    fn install_path_prefers_xdg_then_home() {
+        let xdg = Path::new("/data");
+        let home = Path::new("/home/player");
+        assert_eq!(
+            install_path_for(Some(xdg), Some(home)),
+            Some(PathBuf::from("/data/chrono-trigger/game.dat"))
+        );
+        assert_eq!(
+            install_path_for(None, Some(home)),
+            Some(PathBuf::from(
+                "/home/player/.local/share/chrono-trigger/game.dat"
+            ))
+        );
+        assert_eq!(install_path_for(Some(Path::new("")), Some(home)), Some(PathBuf::from(
+            "/home/player/.local/share/chrono-trigger/game.dat"
+        )));
+        assert_eq!(install_path_for(None, None), None);
     }
 }
