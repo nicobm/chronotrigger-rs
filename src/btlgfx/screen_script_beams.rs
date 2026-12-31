@@ -69,33 +69,37 @@ fn within_or_beyond(place: i32, margin: i16, bounds: BattleBounds) -> i16 {
     }
 }
 
-fn keep_pair(context: &mut BeamScriptContext<'_>, pair: usize) {
+fn keep_pair(script: &mut ScriptState, bounds: BattleBounds, margin: i16, pair: usize) {
     const FROM_EDGE: i32 = 8;
     let lowest_lines = SCREEN_LINES as i32 - SHAPES_FOOT;
-    let mut points = pair_points(context.script, pair);
+    let mut points = pair_points(script, pair);
     for point in &mut points {
-        point.x = if context.margin > 0 {
-            within_or_beyond(i32::from(point.x), context.margin, context.bounds)
+        point.x = if margin > 0 {
+            within_or_beyond(i32::from(point.x), margin, bounds)
         } else {
             within(
                 i32::from(point.x),
-                context.bounds.first_column + FROM_EDGE,
-                context.bounds.last_column + 1 - FROM_EDGE,
+                bounds.first_column + FROM_EDGE,
+                bounds.last_column + 1 - FROM_EDGE,
             )
         };
         point.y = within(
             i32::from(point.y),
-            context.bounds.first_line + FROM_EDGE,
-            context.bounds.last_line + 1 - lowest_lines,
+            bounds.first_line + FROM_EDGE,
+            bounds.last_line + 1 - lowest_lines,
         );
     }
-    set_pair_points(context.script, pair, points);
+    set_pair_points(script, pair, points);
 }
 
 /// `BattleGfxKeepFirstPairOnScreen`: keeps the first two points of the
 /// action in the picture.
-pub fn battle_gfx_keep_first_pair_on_screen(context: &mut BeamScriptContext<'_>) {
-    keep_pair(context, 0);
+pub fn battle_gfx_keep_first_pair_on_screen(
+    script: &mut ScriptState,
+    bounds: BattleBounds,
+    margin: i16,
+) {
+    keep_pair(script, bounds, margin, 0);
 }
 
 fn half_width_across(points: &[Point; PAIR], half_width: i16) -> FinePoint {
@@ -128,7 +132,7 @@ pub fn battle_gfx_screen_cone_to_target(
     const HALF_WIDTH: usize = 14;
     let pair = usize::from(operand(operands, 1));
     let points = pair_points(context.script, pair);
-    battle_gfx_keep_first_pair_on_screen(context);
+    battle_gfx_keep_first_pair_on_screen(context.script, context.bounds, context.margin);
     let width = half_width_across(
         &pair_points(context.script, SECOND_PAIR),
         context.script.script.variables[HALF_WIDTH],
@@ -166,7 +170,7 @@ pub fn battle_gfx_screen_beam_between_points(
     operands: &[u8],
 ) {
     let pair = usize::from(operand(operands, 1));
-    keep_pair(context, pair);
+    keep_pair(context.script, context.bounds, context.margin, pair);
     let points = pair_points(context.script, pair);
     let width = half_width_across(&points, context.script.script.variables[14]);
     let window = usize::from(operand(operands, 0) & 1);
@@ -180,7 +184,7 @@ pub fn battle_gfx_screen_beam_along_second_pair(
     operands: &[u8],
 ) {
     let pair = usize::from(operand(operands, 1));
-    battle_gfx_keep_first_pair_on_screen(context);
+    battle_gfx_keep_first_pair_on_screen(context.script, context.bounds, context.margin);
     let points = pair_points(context.script, pair);
     let width = half_width_across(
         &pair_points(context.script, SECOND_PAIR),
@@ -301,7 +305,11 @@ mod tests {
             first_line: -16,
             last_line: 239,
         };
-        battle_gfx_keep_first_pair_on_screen(&mut context);
+        battle_gfx_keep_first_pair_on_screen(
+            context.script,
+            context.bounds,
+            context.margin,
+        );
         assert_eq!(
             context.script.action_show.points[0],
             Point { x: -108, y: -8 }
