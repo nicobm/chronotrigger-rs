@@ -423,6 +423,31 @@ mod tests {
     }
 
     #[test]
+    fn only_connected_controllers_are_counted_and_sampled() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = sample_input();
+        set_controller(0, ControllerInput::default());
+        assert_eq!(connected_controller_count(), 0);
+        set_controller(
+            0,
+            ControllerInput {
+                on: true,
+                buttons: ctl::SOUTH,
+                seq: 1,
+                ..ControllerInput::default()
+            },
+        );
+        assert_eq!(connected_controller_count(), 1);
+        let sample = sample_input();
+        assert!(sample.controllers[0].on);
+        assert_eq!(sample.controllers[0].buttons, ctl::SOUTH);
+        set_controller(0, ControllerInput::default());
+        assert_eq!(connected_controller_count(), 0);
+        let sample = sample_input();
+        assert!(!sample.controllers[0].on);
+    }
+
+    #[test]
     fn key_names_match_controls_usage() {
         assert_eq!(key_name(b'X'), "A-Z");
         assert_eq!(key_name(key::ESCAPE), "Escape");
