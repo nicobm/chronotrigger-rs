@@ -9,6 +9,9 @@
 
 use std::sync::Arc;
 
+use crate::runtime::audio::RuntimeAudio;
+
+pub mod audio;
 pub mod field_host;
 pub mod field_run;
 pub mod field_place;
@@ -175,6 +178,7 @@ pub struct GameRuntime {
     pub movie_net: MovieNet,
     pub movie_quality: MovieQualityState,
     pub quick_save: QuickSaveState,
+    pub audio: RuntimeAudio,
     pub song_volume: u8,
     pub quality_clock: Instant,
 }
@@ -224,9 +228,78 @@ impl GameRuntime {
             movie_net: MovieNet::new(),
             movie_quality: MovieQualityState::default(),
             quick_save: QuickSaveState::default(),
+            audio: RuntimeAudio::new(),
             song_volume: 0,
             quality_clock: Instant::now(),
         }
+    }
+
+    /// `settings_start`: loads `settings.sav` into the settings and bindings.
+    pub fn settings_start(&mut self) {
+        let crate::state::RunState {
+            settings, controls, ..
+        } = &mut self.state.run;
+        settings.start(&mut controls.bindings);
+    }
+
+    /// `settings_update`: keeps a fullscreen switch made by the system keys.
+    pub fn settings_update(&mut self) {
+        let crate::state::RunState {
+            settings, controls, ..
+        } = &mut self.state.run;
+        settings.update(&controls.bindings);
+    }
+
+    /// `controls_read`: reads typing, keyboard and connected gamepads.
+    pub fn controls_read(&mut self, input: &crate::platform::input::Input) {
+        let japanese = self.state.game.language.japanese;
+        let crate::state::RunState {
+            controls,
+            typing,
+            touch,
+            ..
+        } = &mut self.state.run;
+        controls.read(input, typing, touch, japanese);
+    }
+
+    /// `pads_read`: updates the work buttons and menu pad state.
+    pub fn pads_read(&mut self) {
+        let crate::state::RunState {
+            controls,
+            touch,
+            typing,
+            pads,
+            ..
+        } = &mut self.state.run;
+        pads.read(controls, touch, typing);
+    }
+
+    /// `view_follow_window`: updates the visible margins from the window size.
+    pub fn view_follow_window(&mut self) -> bool {
+        let window = crate::platform::display_info();
+        self.state.run.view.follow_window(window)
+    }
+
+    /// `typing_read` is called by `controls_read`; `Input` remains available
+    /// for a surface that needs to inspect raw keys.
+    pub fn start_audio(&mut self) -> bool {
+        self.audio.start()
+    }
+
+    /// `sound_tick`: the music-code step, used when no audio thread runs.
+    pub fn sound_tick(&mut self) {
+        self.audio.tick();
+    }
+
+    /// `mix_fine` from `sound.h`: adds the driver into `lr`.
+    pub fn sound_mix(&mut self, lr: &mut [f32], _fine_frames: u32) {
+        self.audio.mix_fine(lr);
+    }
+
+    /// Installs the sound table set loaded from the game data once.
+    pub fn install_sound_tables(&mut self, data: &'static crate::data::Data) -> Result<bool, crate::data::DataError> {
+        let tables = crate::data::SoundTables::load(data)?;
+        Ok(crate::sound::install_tables(tables))
     }
 
     /// `movie_shows`: whether a movie currently owns the picture.
@@ -420,6 +493,29 @@ mod tests {
         rt.field_state.script_data[31] = 5;
         assert_eq!(rt.execute_field_command(30).at, 32);
         assert_eq!(rt.state.game.game.song, 5);
+    }
+
+    #[test]
+    fn runtime_reads_input_updates_pads_view_and_mixes_audio() {
+        let mut rt = runtime();
+        let mut input = crate::platform::input::Input::default();
+        let key = rt.state.run.controls.bindings.keys[crate::input::controls::Action::Confirm.index()];
+        if let Some(word) = input.keys.get_mut(usize::from(key >> 5)) {
+            *word |= 1u32 << (key & 31);
+        }
+        rt.controls_read(&input);
+        assert_ne!(
+            rt.state.run.controls.held() & (1u16 << crate::input::controls::ACTION_CONFIRM),
+            0
+        );
+        rt.settings_update();
+        rt.pads_read();
+        assert_ne!(rt.state.run.pads.pad_buttons(0), 0);
+        let _ = rt.view_follow_window();
+        rt.sound_tick();
+        let mut lr = [0.0f32; 64];
+        rt.sound_mix(&mut lr, 32);
+        assert!(lr.iter().all(|value| value.is_finite()));
     }
 
     #[test]

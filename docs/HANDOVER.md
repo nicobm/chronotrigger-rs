@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 792 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 794 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: **100.00% of the desktop/non-excluded reference C
   source** is present and verified (2,640,979 / 2,640,979 bytes, 78,352 /
@@ -224,7 +224,11 @@ is committed.
     event runner borrows stay disjoint. `FieldInterruptsHost` is wired as
     well (`field_frame_work`, `field_language_changed`), with pad reading,
     moving tiles, choice hand, picture start/show and language reload.
-    Next: requests/main-loop and leave-scene/scene hosts, then menus.
+    `RuntimeAudio` (`src/runtime/audio.rs`) now owns the shared
+    `SoundDriver`, audio-thread startup, silent tick/mix and `SoundStateHost`
+    snapshots; runtime methods read controls/typing/touch, update settings,
+    pads and view, and install sound tables. Next: requests/main-loop and
+    leave-scene/scene hosts, then menus.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
