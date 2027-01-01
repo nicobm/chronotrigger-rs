@@ -439,7 +439,7 @@ native/ct/src/world/geometry.c	src/world/geometry.rs	verified	Sines, direction, 
 native/ct/src/world/leader_boarding.c	src/world/people.rs	verified	Leader boarding and leaving craft ported with tests
 native/ct/src/world/leader_place_triggers.c	src/world/people.rs	verified	Exit, event and mark triggers ported with tests
 native/ct/src/world/leader_walk.c	src/world/people.rs	verified	Leader pad and script walking states ported with tests
-native/ct/src/world/main_loop.c	src/world/main_loop.rs	partial	WorldGoTo, quick-save check, language reload, music, banner and WorldFrameWork ported; WorldRun menu/era-map/dial flow and quick-save note wait for menu/app-loop integration
+native/ct/src/world/main_loop.c	src/world/main_loop.rs	verified	WorldGoTo, quick save note/check, language reload, music, banner, WorldFrameWork and the complete WorldRun enter/leave/menu/era-map/dial flows ported with tests through a WorldRunHost menu boundary
 native/ct/src/world/map_draw.c	src/world/map.rs	verified	Big-tile writes, layer drawing and whole-world plane ported with tests
 native/ct/src/world/map_keep.c	src/world/map.rs	verified	World keep/restore records and screen state ported with tests
 native/ct/src/world/map_load.c	src/world/map.rs	verified	World tiles, colours, maps, places, party graphics and loading ported with tests

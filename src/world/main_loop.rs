@@ -1,12 +1,16 @@
 //! `main_loop.c`, `music.c` and `place_name_banner.c`: the world's outer
 //! loop bits, the region songs and the place-name banner.
 
-use crate::data::tables::world::{NAME_LENGTHS, PICTURE_PLACE_NAME};
+use crate::data::tables::enums::WorldEngineScript;
+use crate::data::tables::world::{NAME_LENGTHS, NO_WORLD_STEP, PICTURE_PLACE_NAME};
 use crate::sound::{
-    sound_request, SOUND_FULL, SOUND_MIDDLE, SOUND_SONG, SOUND_SONG_VOLUME,
+    sound_request, SOUND_EFFECT_LOWER_VOLUME, SOUND_EFFECT_VOLUME, SOUND_FULL, SOUND_MIDDLE,
+    SOUND_SONG, SOUND_SONG_VOLUME,
 };
-use crate::system::game::{Arrival, FIRST_WORLD};
-use crate::system::game::story_byte::BATTLE_SONG_OFF;
+use crate::system::flow::{Flow, FlowChain, flow_done, flow_wait, flow_wait_frames};
+use crate::system::frame::FrameWorkId;
+use crate::system::game::story_byte::{self, BATTLE_SONG_OFF};
+use crate::system::game::{Arrival, FIRST_WORLD, Game, Spot};
 use crate::world::context::WorldCtx;
 use crate::world::text::{
     text_canvas_clear, text_start, text_step, TextCanvas, TextStop, TEXT_MARGIN_NONE,
@@ -21,6 +25,17 @@ const ROWS_TO_LEADER: u32 = 14;
 const ROWS_BELOW_DOOR: u32 = ROWS_TO_LEADER + 2;
 
 // ---- main_loop.c ----
+
+/// The menu and flow work the world main loop calls outside the world module.
+pub trait WorldRunHost {
+    fn world_menu_open(
+        &mut self,
+        ctx: &mut WorldCtx<'_, '_>,
+        chain: &mut FlowChain,
+        menu: u8,
+        answer: &mut u8,
+    ) -> Flow;
+}
 
 fn place_in_middle(ctx: &WorldCtx<'_, '_>, rows: u32) -> Arrival {
     const MIDDLE: i32 = 16;
@@ -55,6 +70,385 @@ pub fn world_go_to(ctx: &mut WorldCtx<'_, '_>, to: Arrival) {
     };
     ctx.game.arrival = to;
     ctx.world.world_map.main_state = WorldMainState::Leaves;
+}
+
+fn open_world(ctx: &mut WorldCtx<'_, '_>) {
+    crate::world::map::world_set_screen(ctx);
+    crate::world::objects::world_clear_objects(ctx);
+    crate::world::objects::world_clear_sprites(ctx);
+    crate::world::lines::world_lines_off(ctx);
+    crate::world::effects::world_clear_colours(ctx);
+    ctx.world.world_tilted_ground.on = false;
+    crate::world::geometry::world_seed_chance(ctx.world);
+    crate::world::map::world_load(ctx);
+    ctx.system.set_frame_work(Some(FrameWorkId::World));
+}
+
+fn name_again(ctx: &mut WorldCtx<'_, '_>) {
+    ctx.world.world_map.place_name_again = ctx.world.world_map.place_name != 0;
+}
+
+fn start_event(ctx: &mut WorldCtx<'_, '_>, number: u8) {
+    for member in 0..crate::system::game::PARTY {
+        if let Some(slot) = ctx.world.world_map.walker_scripts.get_mut(member) {
+            *slot = NO_WORLD_STEP;
+        }
+    }
+    ctx.world.world_map.event_over = false;
+    ctx.game.travel.guidance = WorldGuidance::LedByScript as u8;
+    ctx.world.world_map.main_state = WorldMainState::Walks;
+    let map_number = ctx.world.world_map.number;
+    let script = ctx
+        .tables
+        .world_event_scripts
+        .get(usize::from(map_number))
+        .and_then(|scripts| scripts.get(usize::from(number)))
+        .copied()
+        .unwrap_or(NO_WORLD_STEP);
+    let _ = crate::world::objects::world_start_script(ctx, script);
+}
+
+fn enter_place(chain: &mut FlowChain, ctx: &mut WorldCtx<'_, '_>) -> Flow {
+    const BEGIN: u16 = 0;
+    const GETS_DARK: u16 = 1;
+    const FRAMES: u16 = 18;
+    #[derive(Clone, Copy, Default)]
+    struct Keep {
+        left: u16,
+    }
+    let (mut at, mut k) = chain.enter::<Keep>();
+    let flow = loop {
+        match at {
+            BEGIN => {
+                let index = usize::try_from(ctx.world.world_map.exit_found).unwrap_or(usize::MAX);
+                let way_out = ctx.world.world_map.exits.get(index).copied().unwrap_or_default();
+                if way_out.place == EXIT_STARTS_SCRIPT {
+                    start_event(ctx, way_out.to_x);
+                    break flow_done();
+                }
+                let _ = crate::world::objects::world_start_engine_script(
+                    ctx,
+                    WorldEngineScript::FadeOut,
+                );
+                k.left = FRAMES;
+                at = GETS_DARK;
+            }
+            GETS_DARK => {
+                if flow_wait_frames(&mut k.left) == Flow::Waits {
+                    break flow_wait();
+                }
+                let index = usize::try_from(ctx.world.world_map.exit_found).unwrap_or(usize::MAX);
+                let way_out = ctx.world.world_map.exits.get(index).copied().unwrap_or_default();
+                world_go_to(
+                    ctx,
+                    Arrival {
+                        place: way_out.place,
+                        x: way_out.to_x,
+                        y: way_out.to_y,
+                        facing: way_out.facing,
+                    },
+                );
+                break flow_done();
+            }
+            _ => break flow_done(),
+        }
+    };
+    chain.leave(at, k, flow)
+}
+
+fn open_menu_flow(
+    chain: &mut FlowChain,
+    ctx: &mut WorldCtx<'_, '_>,
+    host: &mut dyn WorldRunHost,
+    menu: u8,
+    leaves: &mut bool,
+) -> Flow {
+    const BEGIN: u16 = 0;
+    const GETS_DARK: u16 = 1;
+    const IN_MENU: u16 = 2;
+    const GETS_LIGHT: u16 = 3;
+    const FRAMES: u16 = 17;
+    const MENU_GAME_BEGINS: u8 = 1;
+    #[derive(Clone, Copy, Default)]
+    struct Keep {
+        left: u16,
+        answer: u8,
+    }
+    let (mut at, mut k) = chain.enter::<Keep>();
+    *leaves = false;
+    let flow = loop {
+        match at {
+            BEGIN => {
+                let _ = crate::world::objects::world_start_engine_script(
+                    ctx,
+                    WorldEngineScript::FadeOut,
+                );
+                k.left = FRAMES;
+                at = GETS_DARK;
+            }
+            GETS_DARK => {
+                if flow_wait_frames(&mut k.left) == Flow::Waits {
+                    break flow_wait();
+                }
+                crate::world::map::world_keep(ctx);
+                at = IN_MENU;
+            }
+            IN_MENU => {
+                if host.world_menu_open(ctx, chain, menu, &mut k.answer) == Flow::Waits {
+                    break flow_wait();
+                }
+                if k.answer == MENU_GAME_BEGINS {
+                    *leaves = true;
+                    break flow_done();
+                }
+                crate::world::map::world_bring_back(ctx);
+                ctx.system.set_frame_work(Some(FrameWorkId::World));
+                let _ = crate::world::objects::world_start_engine_script(
+                    ctx,
+                    WorldEngineScript::FadeIn,
+                );
+                name_again(ctx);
+                k.left = FRAMES;
+                at = GETS_LIGHT;
+            }
+            GETS_LIGHT => {
+                if flow_wait_frames(&mut k.left) == Flow::Waits {
+                    break flow_wait();
+                }
+                ctx.world.world_map.main_state = WorldMainState::Walks;
+                break flow_done();
+            }
+            _ => break flow_done(),
+        }
+    };
+    chain.leave(at, k, flow)
+}
+
+fn open_era_map(chain: &mut FlowChain, ctx: &mut WorldCtx<'_, '_>) -> Flow {
+    const BEGIN: u16 = 0;
+    const GETS_DARK: u16 = 1;
+    const SHOWN: u16 = 2;
+    const GETS_LIGHT: u16 = 3;
+    const FRAMES_OUT: u16 = 34;
+    const FRAMES_IN: u16 = 41;
+    #[derive(Clone, Copy, Default)]
+    struct Keep {
+        left: u16,
+    }
+    let (mut at, mut k) = chain.enter::<Keep>();
+    let flow = loop {
+        match at {
+            BEGIN => {
+                let _ = crate::world::objects::world_start_engine_script(
+                    ctx,
+                    WorldEngineScript::BlocksOut,
+                );
+                k.left = FRAMES_OUT;
+                at = GETS_DARK;
+            }
+            GETS_DARK => {
+                if flow_wait_frames(&mut k.left) == Flow::Waits {
+                    break flow_wait();
+                }
+                crate::world::map::world_keep(ctx);
+                at = SHOWN;
+            }
+            SHOWN => {
+                if crate::world::epoch::world_show_era_map(ctx, chain) == Flow::Waits {
+                    break flow_wait();
+                }
+                crate::world::map::world_bring_back(ctx);
+                let _ = crate::world::objects::world_start_engine_script(
+                    ctx,
+                    WorldEngineScript::BlocksIn,
+                );
+                name_again(ctx);
+                k.left = FRAMES_IN;
+                at = GETS_LIGHT;
+            }
+            GETS_LIGHT => {
+                if flow_wait_frames(&mut k.left) == Flow::Waits {
+                    break flow_wait();
+                }
+                ctx.world.world_map.main_state = WorldMainState::Walks;
+                break flow_done();
+            }
+            _ => break flow_done(),
+        }
+    };
+    chain.leave(at, k, flow)
+}
+
+fn world_stays_dark(ctx: &WorldCtx<'_, '_>) -> bool {
+    const CLOSED: u8 = 0x0A;
+    const ANOTHER_SONG: u8 = 0x02;
+    let closed = ctx
+        .game
+        .story
+        .get(story_byte::WORLD_CLOSED)
+        .copied()
+        .unwrap_or(0);
+    let song = ctx
+        .game
+        .story
+        .get(story_byte::WORLD_SONG)
+        .copied()
+        .unwrap_or(0);
+    closed & CLOSED != 0 || song & ANOTHER_SONG != 0
+}
+
+fn open_dial(chain: &mut FlowChain, ctx: &mut WorldCtx<'_, '_>) -> Flow {
+    const BEGIN: u16 = 0;
+    const GETS_DARK: u16 = 1;
+    const SHOWN: u16 = 2;
+    const GETS_LIGHT: u16 = 3;
+    const FRAMES_OUT: u16 = 18;
+    const FRAMES_IN: u16 = 17;
+    #[derive(Clone, Copy, Default)]
+    struct Keep {
+        left: u16,
+    }
+    let (mut at, mut k) = chain.enter::<Keep>();
+    let flow = loop {
+        match at {
+            BEGIN => {
+                let _ = crate::world::objects::world_start_engine_script(
+                    ctx,
+                    WorldEngineScript::FadeOut,
+                );
+                k.left = FRAMES_OUT;
+                at = GETS_DARK;
+            }
+            GETS_DARK => {
+                if flow_wait_frames(&mut k.left) == Flow::Waits {
+                    break flow_wait();
+                }
+                sound_request(SOUND_EFFECT_VOLUME, 0, SOUND_FULL, 0);
+                crate::world::map::world_keep(ctx);
+                at = SHOWN;
+            }
+            SHOWN => {
+                if crate::world::epoch::world_show_epoch_dial(ctx, chain) == Flow::Waits {
+                    break flow_wait();
+                }
+                crate::world::map::world_bring_back(ctx);
+                if world_stays_dark(ctx) {
+                    break flow_done();
+                }
+                let _ = crate::world::objects::world_start_engine_script(
+                    ctx,
+                    WorldEngineScript::FadeIn,
+                );
+                name_again(ctx);
+                k.left = FRAMES_IN;
+                at = GETS_LIGHT;
+            }
+            GETS_LIGHT => {
+                if flow_wait_frames(&mut k.left) == Flow::Waits {
+                    break flow_wait();
+                }
+                ctx.world.world_map.main_state = WorldMainState::Walks;
+                break flow_done();
+            }
+            _ => break flow_done(),
+        }
+    };
+    chain.leave(at, k, flow)
+}
+
+fn do_state(
+    chain: &mut FlowChain,
+    ctx: &mut WorldCtx<'_, '_>,
+    host: &mut dyn WorldRunHost,
+    state: WorldMainState,
+    leaves: &mut bool,
+) -> Flow {
+    const MENU_MAIN: u8 = 1;
+    const MENU_EXCHANGE: u8 = 5;
+    *leaves = false;
+    match state {
+        WorldMainState::Enters => enter_place(chain, ctx),
+        WorldMainState::OpensMenu => open_menu_flow(chain, ctx, host, MENU_MAIN, leaves),
+        WorldMainState::OpensExchange => open_menu_flow(chain, ctx, host, MENU_EXCHANGE, leaves),
+        WorldMainState::OpensEraMap => open_era_map(chain, ctx),
+        WorldMainState::OpensDial => open_dial(chain, ctx),
+        _ => flow_done(),
+    }
+}
+
+/// `WorldRun`: a world map, from opening it until the party leaves.
+pub fn world_run(
+    chain: &mut FlowChain,
+    ctx: &mut WorldCtx<'_, '_>,
+    host: &mut dyn WorldRunHost,
+) -> Flow {
+    const OPENS: u16 = 0;
+    const GOES_ROUND: u16 = 1;
+    const DOES: u16 = 2;
+    #[derive(Clone, Copy, Default)]
+    struct Keep {
+        state: u8,
+    }
+    let (mut at, mut k) = chain.enter::<Keep>();
+    let flow = loop {
+        match at {
+            OPENS => {
+                open_world(ctx);
+                at = GOES_ROUND;
+                break flow_wait();
+            }
+            GOES_ROUND => {
+                if ctx.world.world_map.main_state == WorldMainState::Leaves {
+                    sound_request(SOUND_EFFECT_VOLUME, 0, SOUND_FULL, 0);
+                    sound_request(SOUND_EFFECT_LOWER_VOLUME, 0, SOUND_FULL, 0);
+                    crate::world::lines::world_lines_off(ctx);
+                    ctx.system.set_frame_work(None);
+                    break flow_done();
+                }
+                k.state = ctx.world.world_map.main_state.as_u8();
+                at = DOES;
+            }
+            DOES => {
+                let mut leaves = false;
+                let state = WorldMainState::from_u8(k.state).unwrap_or(WorldMainState::Walks);
+                if do_state(chain, ctx, host, state, &mut leaves) == Flow::Waits {
+                    break flow_wait();
+                }
+                if leaves {
+                    break flow_done();
+                }
+                at = GOES_ROUND;
+                break flow_wait();
+            }
+            _ => break flow_wait(),
+        }
+    };
+    chain.leave(at, k, flow)
+}
+
+/// `WorldQuickNote`: notes where the party stands for a quick save.
+pub fn world_quick_note(world: &WorldState, of: &mut Game) {
+    const MIDDLE: i32 = 16;
+    let layer = world.world_map.layers[1];
+    let where_x =
+        (i32::from(layer.x) / 8 + MIDDLE).rem_euclid(WORLD_COLUMNS as i32);
+    let where_y = (i32::from(layer.y) / 8 + ROWS_TO_LEADER as i32)
+        .rem_euclid(WORLD_ROWS as i32);
+    of.arrival = Arrival {
+        place: FIRST_WORLD + u16::from(world.world_map.number),
+        x: where_x as u8,
+        y: where_y as u8,
+        facing: of.arrival.facing,
+    };
+    let spot = Spot {
+        x: u16::from(of.arrival.x) * 8,
+        y: u16::from(of.arrival.y) * 8,
+    };
+    if of.travel.by == WorldTravelBy::Epoch as u8 {
+        of.travel.epoch = spot;
+    } else if of.travel.by == WorldTravelBy::Dactyls as u8 {
+        of.travel.dactyl = spot;
+    }
 }
 
 /// `WorldMayQuickSave`.
@@ -433,3 +827,162 @@ mod tests {
     }
 }
 
+
+
+#[cfg(test)]
+mod world_run_tests {
+    use super::*;
+    use crate::system::frame::FrameWorkId;
+    use crate::world::tables::WorldTables;
+    use crate::world::test_support::Fixture;
+    use crate::world::types::WorldMainState;
+
+    struct Host {
+        menu_answers: Vec<u8>,
+        menu_waits: usize,
+        menu_codes: Vec<u8>,
+    }
+
+    impl Default for Host {
+        fn default() -> Self {
+            Self {
+                menu_answers: vec![0],
+                menu_waits: 0,
+                menu_codes: Vec::new(),
+            }
+        }
+    }
+
+    impl WorldRunHost for Host {
+        fn world_menu_open(
+            &mut self,
+            _ctx: &mut WorldCtx<'_, '_>,
+            _chain: &mut FlowChain,
+            menu: u8,
+            answer: &mut u8,
+        ) -> Flow {
+            self.menu_codes.push(menu);
+            if self.menu_waits > 0 {
+                self.menu_waits -= 1;
+                return Flow::Waits;
+            }
+            *answer = self.menu_answers.first().copied().unwrap_or(0);
+            Flow::Done
+        }
+    }
+
+    #[test]
+    fn world_run_opens_waits_and_closes_when_leaving() {
+        let mut fixture = Fixture::new();
+        fixture.game.arrival.place = FIRST_WORLD;
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let mut host = Host::default();
+        let mut chain = FlowChain::new();
+        assert_eq!(world_run(&mut chain, &mut ctx, &mut host), Flow::Waits);
+        assert_eq!(
+            ctx.system.frame_work_now(),
+            Some(FrameWorkId::World)
+        );
+        ctx.world.world_map.main_state = WorldMainState::Leaves;
+        assert_eq!(world_run(&mut chain, &mut ctx, &mut host), Flow::Done);
+        assert_eq!(ctx.system.frame_work_now(), None);
+    }
+
+    #[test]
+    fn world_run_enters_a_place_after_the_fade_and_notes_quick_save() {
+        let mut fixture = Fixture::new();
+        fixture.game.arrival.place = FIRST_WORLD;
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let mut host = Host::default();
+        let mut chain = FlowChain::new();
+        assert_eq!(world_run(&mut chain, &mut ctx, &mut host), Flow::Waits);
+        let exit = crate::data::tables::world::WorldExit {
+            place: 0x42,
+            to_x: 7,
+            to_y: 8,
+            facing: 2,
+            ..crate::data::tables::world::WorldExit::default()
+        };
+        ctx.world.world_map.exits[0] = exit;
+        ctx.world.world_map.exit_found = 0;
+        ctx.world.world_map.main_state = WorldMainState::Enters;
+        for _ in 0..40 {
+            let flow = world_run(&mut chain, &mut ctx, &mut host);
+            if flow == Flow::Done || ctx.world.world_map.main_state == WorldMainState::Leaves {
+                break;
+            }
+        }
+        assert_eq!(ctx.world.world_map.main_state, WorldMainState::Leaves);
+        assert_eq!(world_run(&mut chain, &mut ctx, &mut host), Flow::Done);
+        assert_eq!(ctx.game.arrival.place, 0x42);
+        assert_eq!(ctx.game.arrival.x, 7);
+        assert_eq!(ctx.game.arrival.y, 8);
+        assert_eq!(ctx.game.arrival.facing, 2);
+
+        let mut world = ctx.world.clone();
+        let mut game = Game {
+            travel: crate::system::game::WorldTravel {
+                by: WorldTravelBy::Epoch as u8,
+                ..Default::default()
+            },
+            ..Game::default()
+        };
+        world.world_map.layers[1].x = 160;
+        world.world_map.layers[1].y = 112;
+        world.world_map.number = 3;
+        game.arrival.facing = 1;
+        world_quick_note(&world, &mut game);
+        assert_eq!(game.arrival.place, FIRST_WORLD + 3);
+        assert_eq!(game.arrival.x, (160 / 8 + 16) % WORLD_COLUMNS as u8);
+        assert_eq!(game.arrival.y, (112 / 8 + ROWS_TO_LEADER as i32) as u8);
+        assert_eq!(game.travel.epoch.x, u16::from(game.arrival.x) * 8);
+        assert_eq!(game.travel.epoch.y, u16::from(game.arrival.y) * 8);
+    }
+
+    #[test]
+    fn open_menu_returns_to_walking_or_leaves_for_a_loaded_game() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut chain = FlowChain::new();
+        let mut host = Host {
+            menu_answers: vec![0],
+            menu_waits: 1,
+            menu_codes: Vec::new(),
+        };
+        let mut leaves = false;
+        let mut ctx = fixture.ctx(&tables);
+        let mut flow = open_menu_flow(&mut chain, &mut ctx, &mut host, 1, &mut leaves);
+        for _ in 0..80 {
+            if flow == Flow::Done {
+                break;
+            }
+            flow = open_menu_flow(&mut chain, &mut ctx, &mut host, 1, &mut leaves);
+        }
+        assert_eq!(flow, Flow::Done);
+        assert!(!leaves);
+        assert_eq!(ctx.world.world_map.main_state, WorldMainState::Walks);
+        assert_eq!(host.menu_codes, vec![1, 1]);
+        assert_eq!(ctx.system.frame_work_now(), Some(FrameWorkId::World));
+
+        let mut fixture = Fixture::new();
+        let mut ctx = fixture.ctx(&tables);
+        let mut host = Host {
+            menu_answers: vec![1],
+            menu_waits: 0,
+            menu_codes: Vec::new(),
+        };
+        let mut chain = FlowChain::new();
+        let mut leaves = false;
+        let mut flow = open_menu_flow(&mut chain, &mut ctx, &mut host, 5, &mut leaves);
+        for _ in 0..80 {
+            if flow == Flow::Done {
+                break;
+            }
+            flow = open_menu_flow(&mut chain, &mut ctx, &mut host, 5, &mut leaves);
+        }
+        assert_eq!(flow, Flow::Done);
+        assert!(leaves);
+    }
+}
