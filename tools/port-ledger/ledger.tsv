@@ -184,6 +184,11 @@ native/ct/src/field/sprite_palettes.c	src/field/sprite_palettes.rs	verified	Plac
 native/ct/src/field/colour_fades.c	src/field/colour_fades.rs	verified	Dark/light level fades and endless dark/light waves over colour runs ported with tests
 native/ct/src/field/palette_animation.c	src/field/palette_animation.rs	verified	Moving colour slots clear/load/start, picture/list stepping, turns and per-frame update ported with tests
 native/ct/src/field/colour_parts.c	src/field/colour_parts.rs	verified	Colour part masks, darken and lighten sums ported with tests
+native/ct/src/field/map_block_copy.c	src/field/map_block_copy.rs	verified	Map block tile/ground part copying and visible/unseen draw requests ported with tests
+native/ct/src/field/walk_pad.c	src/field/walk_pad.rs	verified	Pad directions to walk step, dash double pace, align and leader checks ported with tests
+native/ct/src/field/map_scroll_limits.c	src/field/map_scroll_limits.rs	verified	Map view step clamping at scroll limits, middle-of-screen waiting and edge stops ported with tests
+native/ct/src/field/map_scroll_pixels.c	src/field/map_scroll_pixels.rs	verified	Map layer whole-dot scrolling, half-speed scroll and wave line advance ported with tests
+native/ct/src/field/layer_drift.c	src/field/layer_drift.rs	verified	Self-drifting layers 2/3 fractional dot accumulation and battle picture callback ported with tests
 native/ct/src/field/tile_animation.c	src/field/tile_animation.rs	verified	Moving tile animation load, half-slot stepping, sheet tile writes and clock update ported with tests
 native/ct/src/field/event_movies.c	src/field/event_movies.rs	verified	Place movie table, dark-fade wait, leave-for-movie request and forget ported with tests
 native/ct/src/field/event_compare.c	src/field/event_compare.rs	verified	Eight unsigned byte/word comparison ways for script conditionals ported with tests

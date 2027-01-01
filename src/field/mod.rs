@@ -8,14 +8,20 @@ pub mod colour_parts;
 pub mod dialogue_shades;
 pub mod event_compare;
 pub mod event_movies;
+pub mod layer_drift;
+pub mod map_block_copy;
+pub mod map_scroll_limits;
+pub mod map_scroll_pixels;
 pub mod palette_animation;
 pub mod screen_fades;
 pub mod sprite_palettes;
 pub mod tile_animation;
+pub mod walk_pad;
 
 use crate::data::tables::field::{
-    FieldFiguresTables, FieldMovingTables, FieldScreenTables, FigureLook, PlaceColourMove,
-    PlaceRecord, PLACE_COLOUR_MOVES, PLACE_PALETTES, PLACE_PALETTE_COLOURS,
+    FieldFiguresTables, FieldMovingTables, FieldScreenTables, FigureLook, GroundLevel, MapGround,
+    PlaceColourMove, PlaceRecord, ScrollLimits, PLACE_COLOUR_MOVES, PLACE_PALETTES,
+    PLACE_PALETTE_COLOURS,
 };
 use crate::video::lines::ColourRegion;
 use crate::world::text::TextWriter;
@@ -36,6 +42,29 @@ pub const LAYER_1: usize = 0;
 pub const LAYER_2: usize = 1;
 pub const LAYER_3: usize = 2;
 pub const SPRITES: usize = 128;
+pub const MAP_SIDE: usize = 64;
+pub const TILE_DOTS: i32 = 16;
+pub const TILE_PLACES: i32 = 0x100;
+pub const STEP_DOT: i32 = 0x10;
+pub const NO_EXIT: u8 = 0x80;
+pub const NO_CHEST: u8 = 0x80;
+pub const FIELD_MAP_CELLS: usize = 128;
+pub const FIELD_WINDOW_ROWS: usize = 128;
+pub const FIELD_WINDOW_ROWS_COUNT: usize = 64;
+pub const FIELD_MAP_ROWS: usize = FIELD_WINDOW_ROWS + FIELD_WINDOW_ROWS_COUNT;
+pub const FIELD_DIALOGUE_ROWS: usize = FIELD_WINDOW_ROWS;
+pub const FIELD_BATTLE_ROWS: usize = FIELD_WINDOW_ROWS + 32;
+pub const VIEW_COLUMNS: u8 = 32;
+pub const VIEW_ROWS: u8 = 28;
+pub const DOORS_REMEMBERED: usize = 16;
+pub const COPY_LAYER_1: u8 = 0x01;
+pub const COPY_LAYER_2: u8 = 0x02;
+pub const COPY_LAYER_3: u8 = 0x04;
+pub const COPY_SHAPES: u8 = 0x08;
+pub const COPY_PROPERTIES: u8 = 0x10;
+pub const COPY_HEIGHTS: u8 = 0x20;
+pub const COPY_LAYER_1_SET: u8 = 0x40;
+pub const COPY_LAYER_2_SET: u8 = 0x80;
 pub const DIALOGUE_OPEN_LINES: i32 = 0x28;
 pub const DIALOGUE_LINES: usize = 4;
 pub const NO_DIALOGUE_LIST: u8 = 0xFF;
@@ -133,6 +162,209 @@ pub struct FieldObject {
     pub text_shown: bool,
     pub wait_turns: u8,
     pub result: u16,
+}
+
+/// `MapLayer`: one of a place's three map layers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MapLayer {
+    pub columns: u8,
+    pub rows: u8,
+    pub column_mask: u8,
+    pub row_mask: u8,
+    pub there: bool,
+    pub on_its_own: bool,
+    pub half_speed: bool,
+    pub goes_round: bool,
+    pub loop_columns: u8,
+    pub loop_rows: u8,
+    pub x: i32,
+    pub y: i32,
+    pub rest_x: i8,
+    pub rest_y: i8,
+    pub drift_x: i8,
+    pub drift_y: i8,
+    pub event_x: i8,
+    pub event_y: i8,
+}
+
+impl MapLayer {
+    #[must_use]
+    pub const fn x_dots(&self) -> i32 {
+        if self.half_speed { self.x >> 1 } else { self.x }
+    }
+
+    #[must_use]
+    pub const fn y_dots(&self) -> i32 {
+        if self.half_speed { self.y >> 1 } else { self.y }
+    }
+}
+
+/// `FieldMap`: a place's map and how its view scrolls.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldMap {
+    pub layers: [MapLayer; FIELD_LAYERS],
+    pub tiles: [[[u16; MAP_SIDE]; MAP_SIDE]; FIELD_LAYERS],
+    pub ground: [[MapGround; MAP_SIDE]; MAP_SIDE],
+    pub exits: [[u8; MAP_SIDE]; MAP_SIDE],
+    pub chests: [[u8; MAP_SIDE]; MAP_SIDE],
+    pub limits: ScrollLimits,
+    pub main: u8,
+    pub sub: u8,
+    pub mixing: ColourMixing,
+    pub layer_3_given_up: bool,
+    pub scrolls: bool,
+    pub shakes: bool,
+    pub event_scroll_frames: u8,
+    pub goal_state: u8,
+    pub goal_column_reached: bool,
+    pub goal_row_reached: bool,
+    pub goal_left: u8,
+    pub goal_top: u8,
+}
+
+impl Default for FieldMap {
+    fn default() -> Self {
+        Self {
+            layers: [MapLayer::default(); FIELD_LAYERS],
+            tiles: [[[0; MAP_SIDE]; MAP_SIDE]; FIELD_LAYERS],
+            ground: [[MapGround::default(); MAP_SIDE]; MAP_SIDE],
+            exits: [[NO_EXIT; MAP_SIDE]; MAP_SIDE],
+            chests: [[NO_CHEST; MAP_SIDE]; MAP_SIDE],
+            limits: ScrollLimits::default(),
+            main: 0,
+            sub: 0,
+            mixing: ColourMixing::default(),
+            layer_3_given_up: false,
+            scrolls: false,
+            shakes: false,
+            event_scroll_frames: 0,
+            goal_state: 0,
+            goal_column_reached: false,
+            goal_row_reached: false,
+            goal_left: 0,
+            goal_top: 0,
+        }
+    }
+}
+
+impl FieldMap {
+    #[must_use]
+    pub fn view_left(&self) -> u8 {
+        (self.layers[LAYER_1].x >> 3) as u8
+    }
+
+    #[must_use]
+    pub fn view_top(&self) -> u8 {
+        (self.layers[LAYER_1].y >> 3) as u8
+    }
+
+    #[must_use]
+    pub fn view_right(&self) -> u8 {
+        self.view_left().wrapping_add(VIEW_COLUMNS)
+    }
+
+    #[must_use]
+    pub fn view_bottom(&self) -> u8 {
+        self.view_top().wrapping_add(VIEW_ROWS)
+    }
+}
+
+/// `WalkStep`: what the leader's step for the frame is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WalkStep {
+    pub push_x: i8,
+    pub push_y: i8,
+    pub pad_x: i8,
+    pub pad_y: i8,
+    pub x: i16,
+    pub y: i16,
+    pub leader_x: i8,
+    pub leader_y: i8,
+    pub on_ladder: bool,
+    pub is_pushed: bool,
+    pub leader_height: u8,
+}
+
+/// `TileSpot`: a tile on the map.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TileSpot {
+    pub column: u8,
+    pub row: u8,
+}
+
+/// `Place`: a place across and down, in 256ths of a tile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    pub x: u16,
+    pub y: u16,
+}
+
+/// `SpotGround`: what the ground is at one exact spot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SpotGround {
+    pub level: GroundLevel,
+    pub upper_depth: u8,
+    pub lower_depth: u8,
+    pub ladder: bool,
+}
+
+/// `FieldDoors`: doors and chests remembered in the place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FieldDoors {
+    pub asked: TileSpot,
+    pub opened: [TileSpot; DOORS_REMEMBERED],
+    pub opened_count: u8,
+    pub chest: TileSpot,
+    pub door_sound: u8,
+    pub chest_sound: u8,
+}
+
+impl Default for FieldDoors {
+    fn default() -> Self {
+        Self {
+            asked: TileSpot::default(),
+            opened: [TileSpot::default(); DOORS_REMEMBERED],
+            opened_count: 0,
+            chest: TileSpot::default(),
+            door_sound: 0,
+            chest_sound: 0,
+        }
+    }
+}
+
+/// `MapCopy`: a block of the map that a script has asked to copy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MapCopy {
+    pub first_column: u8,
+    pub first_row: u8,
+    pub last_column: u8,
+    pub last_row: u8,
+    pub to_column: u8,
+    pub to_row: u8,
+    pub parts: u8,
+}
+
+/// The map operations that reach the picture.
+pub trait MapHost {
+    fn field_screen_show(&mut self);
+    fn map_draw_waiting(&mut self);
+    fn map_draw_tiles(
+        &mut self,
+        layer: usize,
+        column: i32,
+        row: i32,
+        columns: i32,
+        rows: i32,
+    );
+    fn map_tiles_wait(
+        &mut self,
+        layer: usize,
+        column: i32,
+        row: i32,
+        columns: i32,
+        rows: i32,
+    );
+    fn map_sides_follow(&mut self, copy: &MapCopy);
 }
 
 /// `ColourMixing`: which layers are mixed with the sub screen or tint.
