@@ -1044,7 +1044,7 @@ record!(MemberOrder, 6, r => {
     MemberOrder { menu, kind, target, partners, number }
 });
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct BattlePartyTables {
     pub hit_point_gains: Vec<[GainStep; GAIN_STEPS]>,
     pub magic_point_gains: Vec<[GainStep; GAIN_STEPS]>,

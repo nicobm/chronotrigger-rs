@@ -29,6 +29,7 @@ pub struct BattleTables<'a> {
     pub weapon_records: &'a [WeaponRecord],
     pub character_elements: &'a [u8],
     pub strike_areas: &'a [StrikeArea],
+    pub start_characters: &'a [crate::data::tables::items::Character],
 }
 
 /// The per-action draw inputs: `SETUP_SHOW` and the 256-number table.

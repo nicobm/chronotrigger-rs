@@ -17,4 +17,18 @@ pub trait BattleHost {
     fn battle_gfx_enemy_speech(&mut self, _state: &mut BattleState, _line: u8) -> Flow {
         Flow::Done
     }
+    fn battle_gfx_start(&mut self, _state: &mut BattleState) -> Flow {
+        Flow::Done
+    }
+    fn battle_gfx_frame(&mut self, _state: &mut BattleState) -> Flow {
+        Flow::Done
+    }
+    fn battle_gfx_won(&mut self, _state: &mut BattleState) -> Flow {
+        Flow::Done
+    }
+    fn battle_gfx_lost(&mut self, _state: &mut BattleState) -> Flow {
+        Flow::Done
+    }
+    fn battle_gfx_leave(&mut self, _state: &mut BattleState) {}
+    fn battle_gfx_may_choose(&mut self, _state: &mut BattleState, _member: u8) {}
 }

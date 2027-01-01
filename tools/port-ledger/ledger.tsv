@@ -263,6 +263,24 @@ native/ct/src/battle/member_gauges.c	src/battle/member_gauges.rs	verified	Take m
 native/ct/src/battle/menus_taken_back.c	src/battle/menus_taken_back.rs	verified	Can-take-part state checks and taking back marked members orders with host menu close ported with tests
 native/ct/src/battle/shared_tech_partners.c	src/battle/shared_tech_partners.rs	verified	Shared-technique group checks and marked partner order drop ported with tests
 native/ct/src/battle/attack_strength.c	src/battle/attack_strength.rs	verified	Strength kinds, state modifiers, wake target and target defence ported with tests
+native/ct/src/battle/enemy_records.c	src/battle/enemy_records.rs	verified	Fighter listing, enemy record creation, bring-back, all-fell marking and field enemy marks ported with tests
+native/ct/src/battle/party_records.c	src/battle/party_records.rs	verified	Member record copy and show-battle party/items setup ported with tests
+native/ct/src/battle/tech_lists.c	src/battle/tech_lists.rs	verified	Single/double/triple technique list entries, MP saving and payment ported with tests
+native/ct/src/battle/level_gain.c	src/battle/level_gain.rs	verified	Experience spending, level growth and reserve sharing ported with tests
+native/ct/src/battle/technique_learning.c	src/battle/technique_learning.rs	verified	Technique point spending and own/group technique learning ported with tests
+native/ct/src/battle/fighters_down.c	src/battle/fighters_down.rs	verified	Who-stands update, fall/come-back flow and clearing fallen enemies ported with tests
+native/ct/src/battle/enemy_action_checks.c	src/battle/enemy_action_checks.rs	verified	Walk/attack/technique/raise action checks and random one-of-four choice ported with tests
+native/ct/src/battle/enemy_actions.c	src/battle/enemy_actions.rs	verified	Enemy technique and plain blow setup into result lists ported with tests
+native/ct/src/battle/enemy_actions_self.c	src/battle/enemy_actions_self.rs	verified	Replace/die/counter/raise script actions and speech flow ported with tests
+native/ct/src/battle/enemy_actions_strike.c	src/battle/enemy_actions_strike.rs	verified	Walk/attack/technique script actions, partners and target choice flow ported with tests
+native/ct/src/battle/enemy_script_run.c	src/battle/enemy_script_run.rs	verified	State-selected enemy scripts, part conditions and part search ported with tests
+native/ct/src/battle/enemy_script_steps.c	src/battle/enemy_script_steps.rs	verified	Script preparation, action readiness, running actions and script dispatch ported with tests
+native/ct/src/battle/member_turn.c	src/battle/member_turn.rs	verified	Member turn attack/item/technique flows, order forgetting and gauge restart ported with tests
+native/ct/src/battle/unasked_attacks.c	src/battle/unasked_attacks.rs	verified	Berserk/confused self-actions and gear answer attacks ported with tests
+native/ct/src/battle/battle_setup.c	src/battle/battle_setup.rs	verified	Battle setup records, clocks, lists, figures, loot flags and accessory effects ported with tests
+native/ct/src/battle/battle_turns.c	src/battle/battle_turns.rs	verified	Turn queue, enemy/member own turns, answers and timer turn flow ported with tests
+native/ct/src/battle/battle_main.c	src/battle/battle_main.rs	verified	Prepare, rounds, timers, defeat/victory/flight, rewards and whole-battle flow ported with tests
+native/ct/src/battle/fighters.c	src/battle/state.rs;src/btlgfx/battle_state.rs	verified	Shared globals replaced by typed FightersState/BattleState fields; fighter_field translation ported and tested
 native/ct/src/battle/attack_effects.c	src/battle/attack_effects.rs	verified	Added effects (critical, scale, kind, fallen, clock, states, elements, halving, felling, clear bits) ported with tests
 native/ct/src/battle/item_theft.c	src/battle/item_theft.rs	verified	Thief chance, better-loot roll, robbed/dropped item once-only theft and battle win item hook ported with tests
 native/ct/src/battle/item_menu_list.c	src/battle/item_menu_list.rs	verified	Usable item check, battle item entry, bag item list and party weapon list ported with tests
