@@ -165,8 +165,10 @@ struct Totals {
     total_lines: u64,
     excluded_bytes: u64,
     excluded_lines: u64,
-    included_bytes: u64,
-    included_lines: u64,
+    enhanced_bytes: u64,
+    enhanced_lines: u64,
+    core_bytes: u64,
+    core_lines: u64,
     present_bytes: u64,
     verified_bytes: u64,
     verified_lines: u64,
@@ -224,6 +226,21 @@ fn validate(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<Totals, Strin
                 totals.excluded_bytes += file.bytes;
                 totals.excluded_lines += file.lines;
             }
+            "enhanced" => {
+                if row.targets.is_empty() {
+                    return Err(format!("{}: enhanced needs Rust target(s)", row.module));
+                }
+                for target in &row.targets {
+                    if !Path::new(target).is_file() {
+                        return Err(format!("{}: target missing: {target}", row.module));
+                    }
+                }
+                if row.notes.is_empty() {
+                    return Err(format!("{}: enhanced needs a scope note", row.module));
+                }
+                totals.enhanced_bytes += file.bytes;
+                totals.enhanced_lines += file.lines;
+            }
             other => return Err(format!("{}: unknown status {other}", row.module)),
         }
     }
@@ -231,8 +248,8 @@ fn validate(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<Totals, Strin
         totals.total_bytes += file.bytes;
         totals.total_lines += file.lines;
     }
-    totals.included_bytes = totals.total_bytes - totals.excluded_bytes;
-    totals.included_lines = totals.total_lines - totals.excluded_lines;
+    totals.core_bytes = totals.total_bytes - totals.excluded_bytes - totals.enhanced_bytes;
+    totals.core_lines = totals.total_lines - totals.excluded_lines - totals.enhanced_lines;
     Ok(totals)
 }
 
@@ -252,7 +269,7 @@ fn render_marker(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<String, 
     let verified_lines = totals.verified_lines;
     let ref_map: BTreeMap<&str, &RefFile> =
         reference.iter().map(|file| (file.module.as_str(), file)).collect();
-    let mut by_area: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+    let mut by_area: BTreeMap<String, (u64, u64, u64, u64)> = BTreeMap::new();
     for row in ledger {
         if let Some(file) = ref_map.get(row.module.as_str()) {
             let area = row
@@ -261,13 +278,18 @@ fn render_marker(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<String, 
                 .and_then(|rest| rest.split('/').next())
                 .unwrap_or("other")
                 .to_owned();
-            let entry = by_area.entry(area).or_insert((0, 0));
+            let entry = by_area.entry(area).or_insert((0, 0, 0, 0));
             entry.0 += file.bytes;
-            if row.status == "verified" || row.status == "ported" || row.status == "partial" {
-                mapped_lines += file.lines;
-                if row.status == "verified" {
-                    entry.1 += file.bytes;
+            match row.status.as_str() {
+                "verified" | "ported" | "partial" => {
+                    mapped_lines += file.lines;
+                    if row.status == "verified" {
+                        entry.1 += file.bytes;
+                    }
                 }
+                "enhanced" => entry.2 += file.bytes,
+                "excluded" => entry.3 += file.bytes,
+                _ => {}
             }
         }
     }
@@ -282,21 +304,33 @@ fn render_marker(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<String, 
     .map_err(|e| e.to_string())?;
     writeln!(
         text,
-        "| Rust implementation present (verified + ported + partial) | {} / {total_bytes} | {mapped_lines} / {total_lines} | {:.2}% |",
+        "| Rust implementation present (SNES core, verified + ported + partial) | {} / {} | {mapped_lines} / {} | {:.2}% |",
         totals.present_bytes,
-        percent(totals.present_bytes, total_bytes)
+        totals.core_bytes,
+        totals.core_lines,
+        percent(totals.present_bytes, totals.core_bytes)
     )
     .map_err(|e| e.to_string())?;
     writeln!(
         text,
-        "| Rust verified by module tests (raw reference total, including excluded touch modules) | {} / {total_bytes} | {verified_lines} / {total_lines} | {:.2}% |",
+        "| SNES-original core: Rust verified by tests | {} / {} | {verified_lines} / {} | {:.2}% |",
         totals.verified_bytes,
-        percent(totals.verified_bytes, total_bytes)
+        totals.core_bytes,
+        totals.core_lines,
+        percent(totals.verified_bytes, totals.core_bytes)
     )
     .map_err(|e| e.to_string())?;
     writeln!(
         text,
-        "| Excluded phone/tablet touch modules (Linux desktop target has no touch overlay) | {} / {total_bytes} | {} / {total_lines} | {:.2}% |",
+        "| Enhanced native extras (kept separate, not part of the SNES target) | {} / {total_bytes} | {} / {total_lines} | {:.2}% |",
+        totals.enhanced_bytes,
+        totals.enhanced_lines,
+        percent(totals.enhanced_bytes, total_bytes)
+    )
+    .map_err(|e| e.to_string())?;
+    writeln!(
+        text,
+        "| Excluded phone/tablet touch modules (not ported) | {} / {total_bytes} | {} / {total_lines} | {:.2}% |",
         totals.excluded_bytes,
         totals.excluded_lines,
         percent(totals.excluded_bytes, total_bytes)
@@ -304,30 +338,20 @@ fn render_marker(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<String, 
     .map_err(|e| e.to_string())?;
     writeln!(
         text,
-        "| Rust verified, desktop scope (all non-excluded reference C) | {} / {} | {verified_lines} / {} | {:.2}% |",
+        "\n> Scope: the SNES-original target is the certified SNES behaviour record; it is {:.2}% translated and verified ({} / {} bytes). The {} bytes of enhanced native extras (wide view scenery, pause/quick-save, PlayStation movies and movie enhancement, keyboard typing, native language switch, touch layout metadata) are kept as separate optional modules and are not part of the SNES target. {} bytes of phone/tablet touch overlay modules are not ported. The raw reference total is {total_bytes} bytes. The ledger measures translated reference source, not runtime/playability parity.",
+        percent(totals.verified_bytes, totals.core_bytes),
         totals.verified_bytes,
-        totals.included_bytes,
-        totals.included_lines,
-        percent(totals.verified_bytes, totals.included_bytes)
-    )
-    .map_err(|e| e.to_string())?;
-    writeln!(
-        text,
-        "\n> Scope: {} bytes ({} lines) are deliberately excluded phone/tablet touch modules. Excluding them, Rust verified coverage is {:.2}% ({}/{} bytes); the {:.2}% raw total includes those excluded bytes. The ledger measures translated reference source, not full runtime/playability parity.",
-        totals.excluded_bytes,
-        totals.excluded_lines,
-        percent(totals.verified_bytes, totals.included_bytes),
-        totals.verified_bytes,
-        totals.included_bytes,
-        percent(totals.verified_bytes, total_bytes)
+        totals.core_bytes,
+        totals.enhanced_bytes,
+        totals.excluded_bytes
     )
     .map_err(|e| e.to_string())?;
     if !by_area.is_empty() {
         writeln!(text).map_err(|e| e.to_string())?;
-        writeln!(text, "| Area | Reference bytes | Verified Rust bytes |").map_err(|e| e.to_string())?;
-        writeln!(text, "| :--- | ---: | ---: |").map_err(|e| e.to_string())?;
-        for (area, (bytes, verified)) in by_area {
-            writeln!(text, "| {area} | {bytes} | {verified} |").map_err(|e| e.to_string())?;
+        writeln!(text, "| Area | Reference bytes | SNES core verified | Enhanced extras | Excluded touch |").map_err(|e| e.to_string())?;
+        writeln!(text, "| :--- | ---: | ---: | ---: | ---: |").map_err(|e| e.to_string())?;
+        for (area, (bytes, verified, enhanced, excluded)) in by_area {
+            writeln!(text, "| {area} | {bytes} | {verified} | {enhanced} | {excluded} |").map_err(|e| e.to_string())?;
         }
     }
     for warning in &totals.warnings {
@@ -475,17 +499,15 @@ fn run() -> Result<(), String> {
                 return Err(format!("{} is stale; run port-ledger --write", readme_path.display()));
             }
             println!(
-                "port-ledger: raw {} / {} bytes present ({:.2}%), {} verified ({:.2}%); desktop non-excluded {} / {} verified ({:.2}%); excluded touch {} bytes ({:.2}%)",
-                totals.present_bytes,
-                totals.total_bytes,
-                percent(totals.present_bytes, totals.total_bytes),
+                "port-ledger: SNES core {} / {} bytes verified ({:.2}%); enhanced extras {} bytes ({:.2}%); excluded touch {} bytes ({:.2}%); raw reference total {} bytes",
                 totals.verified_bytes,
-                percent(totals.verified_bytes, totals.total_bytes),
-                totals.verified_bytes,
-                totals.included_bytes,
-                percent(totals.verified_bytes, totals.included_bytes),
+                totals.core_bytes,
+                percent(totals.verified_bytes, totals.core_bytes),
+                totals.enhanced_bytes,
+                percent(totals.enhanced_bytes, totals.total_bytes),
                 totals.excluded_bytes,
-                percent(totals.excluded_bytes, totals.total_bytes)
+                percent(totals.excluded_bytes, totals.total_bytes),
+                totals.total_bytes
             );
         }
     }

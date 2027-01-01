@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 default-run = "chrono-trigger"
 license = "MIT"
-description = "Pure safe Rust translation of the Chrono Trigger native decompilation for Linux/Wayland"
+description = "Pure safe Rust SNES-original Chrono Trigger port for Linux/Wayland"
 
 [lib]
 path = "src/lib.rs"
@@ -48,6 +48,9 @@ vulkan = ["platform", "wgpu/vulkan"]
 # Pure OpenGL/EGL (Mesa Zink) fallback: no Vulkan backend is compiled.
 # Build with `--no-default-features --features gl` on hosts without Vulkan.
 gl = ["platform", "wgpu/gles"]
+# Optional touch-screen support (Linux touchscreen / ThinkPad etc.).
+# Off by default: desktop builds stay keyboard + gamepad only.
+touch = []
 
 [dependencies]
 wayland-client = { version = "0.31.15", default-features = false, optional = true }

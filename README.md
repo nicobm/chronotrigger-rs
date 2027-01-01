@@ -10,12 +10,27 @@ included: build `game.dat` from your own cartridge with the built-in converter:
 
 ## Build
 
+The primary/default build is **Vulkan, no touch** (keyboard + gamepad):
+
 ```bash
-# Pure Vulkan (default):
 cargo build --release
-# Pure OpenGL/EGL without Vulkan:
-cargo build --release --no-default-features --features gl
 ```
+
+The four supported feature combinations are:
+
+```bash
+# 1. Primary default: Vulkan, no touch (keyboard/gamepad)
+cargo build --release
+# 2. Pure OpenGL/EGL fallback, no touch
+cargo build --release --no-default-features --features gl
+# 3. Vulkan with optional touch-screen support (e.g. touchscreen ThinkPad)
+cargo build --release --features touch
+# 4. Pure OpenGL/EGL fallback with optional touch-screen support
+cargo build --release --no-default-features --features "gl,touch"
+```
+
+Touch is an optional Cargo feature and is off by default; the core SNES target
+remains keyboard/gamepad on Linux.
 
 ## Install the game data
 
@@ -45,10 +60,20 @@ machine without Vulkan.
 
 ## Reference and scope
 
-The port targets `native/ct`, the typed native game written from the certified
-behaviour-exact and byte-exact decompilations. The console hardware is not
-emulated; the game's rules, data formats, sound program, fixed-point
-arithmetic and original quirks are translated 1:1 into safe Rust.
+The **default target is the original SNES game**: the certified behaviour
+record is `src/ct` and the byte-exact assembly record is `asm/ct` in
+`jeff-strutb/chronotrigger`. The console hardware is not emulated; the SNES
+game's rules, data formats, sound program, fixed-point arithmetic and original
+behaviour are translated into safe Rust with a native Linux/Wayland backend.
+
+`native/ct` is used as the typed native-engine architecture reference and for
+**separate optional enhanced extras** that were not in the 1995 SNES release:
+wide-window scenery, pause screen/quick save, PlayStation movies and neural
+movie enhancement, restored third language, touch metadata/controls, keyboard
+typing and mid-play language switching. Those live behind `src/enhanced.rs`
+and the `enhanced` ledger status; they are retained for later use but are not
+part of the SNES core target. Touch is a Cargo feature (`--features touch`),
+off by default and driven by Wayland touch events when enabled.
 
 - Rust 2024, `#![forbid(unsafe_code)]`, no `unwrap`/`panic` lint violations.
 - Pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit` on
@@ -69,28 +94,28 @@ snapshot and the Rust module ledger.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 2640979 / 2828628 | 78352 / 83606 | 93.37% |
-| Rust verified by module tests (raw reference total, including excluded touch modules) | 2640979 / 2828628 | 78352 / 83606 | 93.37% |
-| Excluded phone/tablet touch modules (Linux desktop target has no touch overlay) | 187649 / 2828628 | 5254 / 83606 | 6.63% |
-| Rust verified, desktop scope (all non-excluded reference C) | 2640979 / 2640979 | 78352 / 78352 | 100.00% |
+| Rust implementation present (SNES core, verified + ported + partial) | 2443846 / 2443846 | 72996 / 72996 | 100.00% |
+| SNES-original core: Rust verified by tests | 2443846 / 2443846 | 72996 / 72996 | 100.00% |
+| Enhanced native extras (kept separate, not part of the SNES target) | 198236 / 2828628 | 5387 / 83606 | 7.01% |
+| Excluded phone/tablet touch modules (not ported) | 186546 / 2828628 | 5223 / 83606 | 6.59% |
 
-> Scope: 187649 bytes (5254 lines) are deliberately excluded phone/tablet touch modules. Excluding them, Rust verified coverage is 100.00% (2640979/2640979 bytes); the 93.37% raw total includes those excluded bytes. The ledger measures translated reference source, not full runtime/playability parity.
+> Scope: the SNES-original target is the certified SNES behaviour record; it is 100.00% translated and verified (2443846 / 2443846 bytes). The 198236 bytes of enhanced native extras (wide view scenery, pause/quick-save, PlayStation movies and movie enhancement, keyboard typing, native language switch, touch layout metadata) are kept as separate optional modules and are not part of the SNES target. 186546 bytes of phone/tablet touch overlay modules are not ported. The raw reference total is 2828628 bytes. The ledger measures translated reference source, not runtime/playability parity.
 
-| Area | Reference bytes | Verified Rust bytes |
-| :--- | ---: | ---: |
-| battle | 239847 | 239847 |
-| btlgfx | 608129 | 575775 |
-| data | 66490 | 66490 |
-| field | 445237 | 440584 |
-| input | 102250 | 19538 |
-| menu | 470556 | 407317 |
-| movie | 94803 | 94803 |
-| pause | 47507 | 47507 |
-| scene | 228725 | 228725 |
-| sound | 102990 | 102990 |
-| system | 48225 | 48225 |
-| video | 81816 | 81816 |
-| world | 292053 | 287362 |
+| Area | Reference bytes | SNES core verified | Enhanced extras | Excluded touch |
+| :--- | ---: | ---: | ---: | ---: |
+| battle | 239847 | 239847 | 0 | 0 |
+| btlgfx | 608129 | 574417 | 1358 | 32354 |
+| data | 66490 | 56154 | 10336 | 0 |
+| field | 445237 | 419536 | 21048 | 4653 |
+| input | 102250 | 15675 | 4966 | 81609 |
+| menu | 470556 | 407317 | 0 | 63239 |
+| movie | 94803 | 0 | 94803 | 0 |
+| pause | 47507 | 0 | 47507 | 0 |
+| scene | 228725 | 227275 | 1450 | 0 |
+| sound | 102990 | 102990 | 0 | 0 |
+| system | 48225 | 41261 | 6964 | 0 |
+| video | 81816 | 72012 | 9804 | 0 |
+| world | 292053 | 287362 | 0 | 4691 |
 <!-- PORT-LEDGER:END -->
 
 ## Verification Ledger

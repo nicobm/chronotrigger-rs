@@ -19,6 +19,7 @@ pub mod items;
 pub mod menus;
 pub mod scenes;
 pub mod text;
+#[cfg(feature = "touch")]
 pub mod touch_texts;
 pub mod world;
 

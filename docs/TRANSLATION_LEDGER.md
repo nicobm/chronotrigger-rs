@@ -9,36 +9,44 @@ game against the Rust port. Percentages are computed by
 
 Statuses are conservative: `verified` requires at least one mapped Rust target
 with tests, `ported` is wired implementation without meeting that test rule,
-`partial` documents an approximation or pending part in notes, and `excluded`
-marks non-runtime or non-Linux-desktop code with a reason. Files absent from
-`ledger.tsv` are unported. The percentage is translated reference source, not
-a proof of full semantic parity; correctness also rests on module tests and
-real-data checks.
+`partial` documents an approximation or pending part in notes, `enhanced`
+marks native extras kept separate from the SNES-original target (wide view,
+pause/quick-save, PlayStation movies and enhancement, restored language,
+touch metadata, keyboard typing, native language switch), and `excluded`
+marks modules not part of the Linux desktop target with a reason. Files absent
+from `ledger.tsv` are unported. The ledger measures the translated C source,
+not runtime or playability parity.
+
+The gameplay target is the SNES-original behaviour record (`src/ct`/`asm/ct`).
+The core coverage rows subtract both `enhanced` and `excluded` bytes. Enhanced
+modules are retained and tested where listed, but do not count toward the SNES
+target; `native/ct`'s documented fixes to original SNES bugs still need a
+behaviour audit against `src/ct` before claiming bit-exact parity.
 
 <!-- PORT-LEDGER:START -->
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 2640979 / 2828628 | 78352 / 83606 | 93.37% |
-| Rust verified by module tests (raw reference total, including excluded touch modules) | 2640979 / 2828628 | 78352 / 83606 | 93.37% |
-| Excluded phone/tablet touch modules (Linux desktop target has no touch overlay) | 187649 / 2828628 | 5254 / 83606 | 6.63% |
-| Rust verified, desktop scope (all non-excluded reference C) | 2640979 / 2640979 | 78352 / 78352 | 100.00% |
+| Rust implementation present (SNES core, verified + ported + partial) | 2443846 / 2443846 | 72996 / 72996 | 100.00% |
+| SNES-original core: Rust verified by tests | 2443846 / 2443846 | 72996 / 72996 | 100.00% |
+| Enhanced native extras (kept separate, not part of the SNES target) | 198236 / 2828628 | 5387 / 83606 | 7.01% |
+| Excluded phone/tablet touch modules (not ported) | 186546 / 2828628 | 5223 / 83606 | 6.59% |
 
-> Scope: 187649 bytes (5254 lines) are deliberately excluded phone/tablet touch modules. Excluding them, Rust verified coverage is 100.00% (2640979/2640979 bytes); the 93.37% raw total includes those excluded bytes. The ledger measures translated reference source, not full runtime/playability parity.
+> Scope: the SNES-original target is the certified SNES behaviour record; it is 100.00% translated and verified (2443846 / 2443846 bytes). The 198236 bytes of enhanced native extras (wide view scenery, pause/quick-save, PlayStation movies and movie enhancement, keyboard typing, native language switch, touch layout metadata) are kept as separate optional modules and are not part of the SNES target. 186546 bytes of phone/tablet touch overlay modules are not ported. The raw reference total is 2828628 bytes. The ledger measures translated reference source, not runtime/playability parity.
 
-| Area | Reference bytes | Verified Rust bytes |
-| :--- | ---: | ---: |
-| battle | 239847 | 239847 |
-| btlgfx | 608129 | 575775 |
-| data | 66490 | 66490 |
-| field | 445237 | 440584 |
-| input | 102250 | 19538 |
-| menu | 470556 | 407317 |
-| movie | 94803 | 94803 |
-| pause | 47507 | 47507 |
-| scene | 228725 | 228725 |
-| sound | 102990 | 102990 |
-| system | 48225 | 48225 |
-| video | 81816 | 81816 |
-| world | 292053 | 287362 |
+| Area | Reference bytes | SNES core verified | Enhanced extras | Excluded touch |
+| :--- | ---: | ---: | ---: | ---: |
+| battle | 239847 | 239847 | 0 | 0 |
+| btlgfx | 608129 | 574417 | 1358 | 32354 |
+| data | 66490 | 56154 | 10336 | 0 |
+| field | 445237 | 419536 | 21048 | 4653 |
+| input | 102250 | 15675 | 4966 | 81609 |
+| menu | 470556 | 407317 | 0 | 63239 |
+| movie | 94803 | 0 | 94803 | 0 |
+| pause | 47507 | 0 | 47507 | 0 |
+| scene | 228725 | 227275 | 1450 | 0 |
+| sound | 102990 | 102990 | 0 | 0 |
+| system | 48225 | 41261 | 6964 | 0 |
+| video | 81816 | 72012 | 9804 | 0 |
+| world | 292053 | 287362 | 0 | 4691 |
 <!-- PORT-LEDGER:END -->

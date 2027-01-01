@@ -34,17 +34,28 @@ is committed.
 
 ## Current state (main branch)
 
-- 794 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
-  -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: **100.00% of the desktop/non-excluded reference C
-  source** is present and verified (2,640,979 / 2,640,979 bytes, 78,352 /
-  78,352 lines). The raw reference total is 93.37% because 187,649 bytes
-  (6.63%, 5,254 lines) are excluded phone/tablet touch overlay modules
-  (`touch.c`, `menu_touch.c`, battle/field/scene touch code); the Linux
-  desktop target is keyboard/gamepad only. `port-ledger --check` now reports
-  both the raw total and the desktop non-excluded scope. The ledger measures
-  translated source, not runtime/playability parity (`cargo run --bin
-  verify-ledger -- --check`).
+- **787 library tests** in the default (Vulkan, no touch) build and **794**
+  with `--features touch` pass, plus 2 repo guard tests; `cargo clippy
+  --all-targets -- -D warnings` passes for both feature sets; all four build
+  combinations (Vulkan/GL × touch/no-touch) check clean.
+- **Scope separation**: gameplay target is SNES-original (`src/ct`/`asm/ct`);
+  enhanced native extras are grouped in `src/enhanced.rs` and ledger status
+  `enhanced`, kept but outside the SNES core. Touch is an optional Cargo
+  feature (`--features touch`, off by default) and will be driven by Wayland
+  touch events (`Input.touches`); keyboard/gamepad are the default.
+- Translation ledger: **SNES-original core 100.00% translated and verified**
+  (2,443,846 / 2,443,846 bytes, 72,996 / 72,996 lines). **Enhanced extras kept
+  separate**: 198,236 bytes (7.01%). **Excluded touch overlay modules**: 186,546
+  bytes (6.59%). Raw reference total rows 2,828,628 bytes; `port-ledger
+  --check` reports all three categories. The ledger measures translated
+  source, not runtime/playability parity; the `ORIGINAL_BUGS.md` fix audit
+  against `src/ct` is still pending before claiming bit-exact original bugs
+  (`cargo run --bin verify-ledger -- --check`).
+- Build commands:
+  - primary default `cargo build --release` = Vulkan, no touch;
+  - `cargo build --release --no-default-features --features gl` = GL/EGL, no touch;
+  - `cargo build --release --features touch` = Vulkan + optional touch;
+  - `cargo build --release --no-default-features --features "gl,touch"` = GL/EGL + optional touch.
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB

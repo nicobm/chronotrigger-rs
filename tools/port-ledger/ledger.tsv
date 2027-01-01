@@ -14,12 +14,12 @@ native/ct/src/data/field_numbers_tables.c	src/data/tables/field.rs	verified	Fiel
 native/ct/src/data/field_places_tables.c	src/data/tables/field.rs	verified	Field place records, exits, chests and layouts ported with size tests
 native/ct/src/data/field_screen_tables.c	src/data/tables/field.rs	verified	Field screen/palette/moving-colour tables ported with size tests
 native/ct/src/data/field_scripts_tables.c	src/data/tables/field.rs	verified	Field script/event tables ported with size tests
-native/ct/src/data/field_sides_tables.c	src/data/tables/field.rs	verified	Field side scenery tables ported with size tests
+native/ct/src/data/field_sides_tables.c	src/data/tables/field.rs	enhanced	Native enhancement kept separate: wide-view side scenery tables (inert at 4:3 SNES picture)
 native/ct/src/data/items_tables.c	src/data/tables/items.rs	verified	Item facts, equipment and use tables ported with record-size tests
 native/ct/src/data/menu_lists_tables.c	src/data/tables/menus.rs	verified	Menu list tables ported with record-size tests
 native/ct/src/data/menu_pictures_tables.c	src/data/tables/menus.rs	verified	Menu picture tables ported with record-size tests
 native/ct/src/data/menu_screens_tables.c	src/data/tables/menus.rs	verified	Menu screen tables ported with record-size tests
-native/ct/src/data/pause_tables.c	src/data/tables/menus.rs	verified	Pause screen art, glyphs, faces, chapters and eras ported with record-size tests
+native/ct/src/data/pause_tables.c	src/data/tables/menus.rs	enhanced	Native enhancement kept separate: pause-screen tables (not in the SNES original)
 native/ct/src/data/scene_core_tables.c	src/data/tables/scenes.rs	verified	Scene scripts, sine/letter tables, digits and routines ported with size tests
 native/ct/src/data/scene_craft_tables.c	src/data/tables/scenes.rs	verified	Craft scene tables ported with size tests
 native/ct/src/data/scene_flight_tables.c	src/data/tables/scenes.rs	verified	Flight scene tables ported with size tests
@@ -31,7 +31,7 @@ native/ct/src/data/scene_turning_tables.c	src/data/tables/scenes.rs	verified	Tur
 native/ct/src/data/scene_whirl_tables.c	src/data/tables/scenes.rs	verified	Whirl scene tables ported with size tests
 native/ct/src/data/shell_tables.c	src/data/tables/text.rs	verified	First names, lock letters, era map pictures and touch picture blocks ported with fixture tests
 native/ct/src/data/text_tables.c	src/data/tables/text.rs	verified	Text glyphs, widths, names and block tables ported with fixture tests
-native/ct/src/data/touch_texts.c	src/data/tables/touch_texts.rs	verified	Touch text constants, English/Japanese/restored word tables, text rewriting (touch_texts_make) and touch_text selection ported with tests
+native/ct/src/data/touch_texts.c	src/data/tables/touch_texts.rs	enhanced	Native enhancement kept separate: touch/restored text constants and rewriting; desktop runtime ignores touch overlay
 native/ct/src/data/world_dial_tables.c	src/data/tables/world.rs	verified	World dial tables ported with record-size tests
 native/ct/src/data/world_figures_tables.c	src/data/tables/world.rs	verified	World figure tables ported with record-size tests
 native/ct/src/data/world_map_tables.c	src/data/tables/world.rs	verified	World map tables ported with record-size tests
@@ -40,25 +40,25 @@ native/ct/src/data/own_files.c	src/data/own_files.rs	verified	Own file open/sequ
 native/ct/src/data/sound_tables.c	src/data/sound_tables.rs	verified	All sound table record layouts and typed loaders parsed safely with size/loader tests
 native/ct/src/input/controls.c	src/input/controls.rs	verified	Keyboard, controller hotplug, bindings, action/pause mapping and touch-interface calls ported with tests; the desktop TouchState intentionally contributes no overlay (touch.c excluded)
 native/ct/src/input/pads.c	src/input/pads.rs	verified	Action-to-pad mapping, direction cancellation, typing/select remap and desktop-empty touch contribution ported with tests; touch.c stack excluded by platform
-native/ct/src/input/typing.c	src/input/typing.rs	verified	Keyboard name-entry queue, sign/shift mapping and name filtering ported with tests
+native/ct/src/input/typing.c	src/input/typing.rs	enhanced	Native enhancement kept separate: keyboard typing for name entry (SNES original uses controller name entry)
 native/ct/src/input/touch.c	-	excluded	Phone/tablet on-screen touch controls are not part of the Linux desktop target; raw touches remain in the platform input snapshot for future enablement
-native/ct/src/pause/pause.c	src/pause/mod.rs	verified	Pause open/close, held-direction repeat, navigation, page answers, quick-save/title/quit flows, key capture and sound hold ported with a host trait and tests
-native/ct/src/pause/pause_art.c	src/pause/art.rs	verified	256x224 screen, 15-bit colour shading, windows, UTF-8/kana letters, large glyph codes, story names, hand/faces and pause icon ported with tests
-native/ct/src/pause/pause_panel.c	src/pause/panel.rs	verified	Item offers, list layout, wrap/nearest navigation, screen-space pointer hit test, key shorten rules, drawing and stepped overlay image ported with tests
-native/ct/src/pause/pause_saved.c	src/pause/saved.rs	verified	Quick-save page windows, chapter/era/time/money/saves, party faces and question lines ported with tests
-native/ct/src/movie/movie.c	src/movie/mod.rs;src/movie/play.rs	verified	Movie enum/frame counts/MovieShown state/off/frame due, language ending choice, MovieTouchGame and MoviePlay darken/show/fade/lighten flow ported with tests
+native/ct/src/pause/pause.c	src/pause/mod.rs	enhanced	Native enhancement kept separate: Pause open/close, held-direction repeat, navigation, page answers, quick-save/title/quit flows, key capture and sound hold ported with a host trait and tests
+native/ct/src/pause/pause_art.c	src/pause/art.rs	enhanced	Native enhancement kept separate: 256x224 screen, 15-bit colour shading, windows, UTF-8/kana letters, large glyph codes, story names, hand/faces and pause icon ported with tests
+native/ct/src/pause/pause_panel.c	src/pause/panel.rs	enhanced	Native enhancement kept separate: Item offers, list layout, wrap/nearest navigation, screen-space pointer hit test, key shorten rules, drawing and stepped overlay image ported with tests
+native/ct/src/pause/pause_saved.c	src/pause/saved.rs	enhanced	Native enhancement kept separate: Quick-save page windows, chapter/era/time/money/saves, party faces and question lines ported with tests
+native/ct/src/movie/movie.c	src/movie/mod.rs;src/movie/play.rs	enhanced	Native enhancement kept separate: Movie enum/frame counts/MovieShown state/off/frame due, language ending choice, MovieTouchGame and MoviePlay darken/show/fade/lighten flow ported with tests
 native/ct/src/scene/scene_main.c	src/scene/scene_main.rs	verified	Scene clear, setup dispatch, frame work, pads, music and full scene flow ported with a SceneRunHost boundary and tests
 native/ct/src/scene/scene_routines.c	src/scene/routines.rs	verified	Every routine binding and SceneRunRoutine/SceneDoNothing dispatch ported and tested; scripts and tasks forward Run through the typed SceneHost boundary with explicit scene context
-native/ct/src/system/quick_save.c	src/system/quick_save.rs	verified	Quick save file layout, checksum, version/build checks, load fallback, restart return and sound/language hooks ported with tests through a QuickSaveHost snapshot boundary
-native/ct/src/movie/movie_quality.c	src/movie/quality.rs	verified	Cinematic quality timing, preference file, fallback and cycle ported with tests through a MovieQualityHost boundary
-native/ct/src/movie/movie_net.c	src/movie/net.rs;src/movie/wide.rs	verified	CPU small net (seven layers, table mixing, weight turning, asynchronous two-band jobs and rejoin) and the CT_MOVIE_GPU temporal wide path (seen window, neighbour motion overlays, tears/whole, carry, likeness, settle and two-band assembly) ported with tests; the GPU graph run is a MovieWideHost boundary and external model weights are not committed, with the CPU small net as the default
-native/ct/src/movie/movie_draw.c	src/movie/draw.rs	verified	Complete CPU movie_graphics path: frame selection, pace, net handoff with wide-net source support, shader-matched sheet EASU enlargement, bilinear film grain, edge look, letterboxing, fade and pixel-centre sampling ported with tests; the GPU graph itself lives behind the movie_net MovieWideHost boundary
-native/ct/src/movie/movie_frame.c	src/movie/frame.rs	verified	MPEG-style block tables, bit reader, block decode, inverse waves and 320x240 frame unpack ported with zero-frame decode test
-native/ct/src/movie/movie_grain.c	src/movie/grain.rs	verified	Deterministic three-layer film grain cloud tile ported with determinism/distribution tests
-native/ct/src/movie/movie_motion.c	src/movie/motion.rs	verified	Three-level cell motion search, quarter-dot refinement, nowhere cuts and bilinear lay-over ported with identity/overlay tests
-native/ct/src/movie/movie_smooth.c	src/movie/smooth.rs	verified	Wave smoothing, weak-wave removal, row interpolation and brightness/colour join ported with round-trip tests
-native/ct/src/movie/movie_sound.c	src/movie/sound.rs	verified	37800 Hz group unpack, 2-pole predictor, ring playback, due/fade scheduling and flat-curve stereo mix ported with tests (owned state replaces raw atomics)
-native/ct/src/movie/movie_stream.c	src/movie/stream.rs	verified	Forward 2352-byte sector reader, 16 kept packed frames, sound/frame separation, look-ahead and frame lookup ported with tests
+native/ct/src/system/quick_save.c	src/system/quick_save.rs	enhanced	Native enhancement kept separate: quick save anywhere (not in the SNES original); file layout, checksum, load fallback and host boundary tested
+native/ct/src/movie/movie_quality.c	src/movie/quality.rs	enhanced	Native enhancement kept separate: Cinematic quality timing, preference file, fallback and cycle ported with tests through a MovieQualityHost boundary
+native/ct/src/movie/movie_net.c	src/movie/net.rs;src/movie/wide.rs	enhanced	Native enhancement kept separate: CPU small net (seven layers, table mixing, weight turning, asynchronous two-band jobs and rejoin) and the CT_MOVIE_GPU temporal wide path (seen window, neighbour motion overlays, tears/whole, carry, likeness, settle and two-band assembly) ported with tests; the GPU graph run is a MovieWideHost boundary and external model weights are not committed, with the CPU small net as the default
+native/ct/src/movie/movie_draw.c	src/movie/draw.rs	enhanced	Native enhancement kept separate: Complete CPU movie_graphics path: frame selection, pace, net handoff with wide-net source support, shader-matched sheet EASU enlargement, bilinear film grain, edge look, letterboxing, fade and pixel-centre sampling ported with tests; the GPU graph itself lives behind the movie_net MovieWideHost boundary
+native/ct/src/movie/movie_frame.c	src/movie/frame.rs	enhanced	Native enhancement kept separate: MPEG-style block tables, bit reader, block decode, inverse waves and 320x240 frame unpack ported with zero-frame decode test
+native/ct/src/movie/movie_grain.c	src/movie/grain.rs	enhanced	Native enhancement kept separate: Deterministic three-layer film grain cloud tile ported with determinism/distribution tests
+native/ct/src/movie/movie_motion.c	src/movie/motion.rs	enhanced	Native enhancement kept separate: Three-level cell motion search, quarter-dot refinement, nowhere cuts and bilinear lay-over ported with identity/overlay tests
+native/ct/src/movie/movie_smooth.c	src/movie/smooth.rs	enhanced	Native enhancement kept separate: Wave smoothing, weak-wave removal, row interpolation and brightness/colour join ported with round-trip tests
+native/ct/src/movie/movie_sound.c	src/movie/sound.rs	enhanced	Native enhancement kept separate: 37800 Hz group unpack, 2-pole predictor, ring playback, due/fade scheduling and flat-curve stereo mix ported with tests (owned state replaces raw atomics)
+native/ct/src/movie/movie_stream.c	src/movie/stream.rs	enhanced	Native enhancement kept separate: Forward 2352-byte sector reader, 16 kept packed frames, sound/frame separation, look-ahead and frame lookup ported with tests
 native/ct/src/scene/scene_numbers.c	src/scene/numbers.rs	verified	Scene sine/cosine table lookup, divide-by-zero fallback, integer square root and step-to helpers ported with tests
 native/ct/src/scene/scene_tasks.c	src/scene/tasks.rs	verified	Frame/blank task lists, add/remove/replace/end, live blank list and copied frame list ported with tests
 native/ct/src/scene/scene_script.c	src/scene/script.rs	verified	Scene object scripts: set/add/from, loops, calls/returns, tasks, numbers, screen settings, waits, sound and scene end ported with tests
@@ -70,7 +70,7 @@ native/ct/src/scene/scene_ground.c	src/scene/ground.rs	verified	Fine sine/cosine
 native/ct/src/scene/scene_stars.c	src/scene/stars.rs	verified	Star scatter, deterministic extra-star chance, view-sized draw count, depth movement and steering ported with tests
 native/ct/src/scene/flight_names.c	src/scene/flight_names.rs	verified	Flight names placement/stepping and the scene colour fade helpers ported with tests
 native/ct/src/scene/scene_video.c	src/scene/video.rs	verified	Scene tile sets/maps, clear, map put, dot lookup, plane/layer show and field-layer copy ported with tests
-native/ct/src/scene/scene_touch.c	src/scene/touch.rs	verified	Scene touch-game layout/spots for the race and watch scenes ported with tests
+native/ct/src/scene/scene_touch.c	src/scene/touch.rs	enhanced	Native enhancement kept separate: touch spot metadata for race/watch scenes; desktop runtime has no touch overlay
 native/ct/src/scene/future_refused.c	src/scene/future.rs	verified	Lost-future set-up, lights glimmer/placement, colour goals, text and restart countdown ported with tests
 native/ct/src/scene/staff_pages.c	src/scene/staff_pages.rs	verified	Five-page short staff list set-up, colours, names/duties and frame wait ported with tests
 native/ct/src/scene/turning_picture.c	src/scene/turning.rs	verified	Turning picture set-up, stars, script hooks, turned plane drawing and edge sprites ported with tests
@@ -172,7 +172,7 @@ native/ct/src/btlgfx/scroll_tables.c	src/btlgfx/scroll_tables.rs	verified	Place/
 native/ct/src/btlgfx/battle_sprite_list.c	src/btlgfx/battle_sprite_list.rs	verified	Figure turn sorting, palettes, picture/trail/shadow/state-mark/damage-number/effect sprite drawing, front sprites and sprite list building ported with tests
 native/ct/src/btlgfx/battle_open_close.c	src/btlgfx/battle_open_close.rs	verified	Battle state clear, start screen/open sequence, field sits-out flags, leave hand-back/weapon colours/cursor keeping, cursor forgetting and battle run flow ported with tests
 native/ct/src/btlgfx/battle_screen_start.c	src/btlgfx/battle_screen_start.rs	verified	Screen defaults, living-scene start/step search, sprite colour stop, shape close, palette note and message/music hooks ported with tests
-native/ct/src/btlgfx/battle_language.c	src/btlgfx/battle_language.rs	verified	Resting-window check and language change/redraw dispatch ported with tests
+native/ct/src/btlgfx/battle_language.c	src/btlgfx/battle_language.rs	enhanced	Native enhancement kept separate: mid-battle language change for the native multi-language menu; SNES original runs one language per cartridge
 native/ct/src/btlgfx/battle_services.c	src/btlgfx/battle_services.rs	verified	BattleGfxStart and clear-fallen service flows ported with tests
 native/ct/src/btlgfx/battle_interrupts.c	src/btlgfx/battle_interrupts.rs	verified	Battle frame work ordering, frame count, message time and odd-frame tile moves ported with tests
 native/ct/src/btlgfx/action_show.c	src/btlgfx/action_show.rs	verified	Follow points, fighter animation steps, action cleanup, all-state refresh, fallen members, and full BattleGfxAct flow ported with tests
@@ -220,8 +220,8 @@ native/ct/src/field/window_tile_map.c	src/field/window_tile_map.rs	verified	Dial
 native/ct/src/field/tile_graphics_load.c	src/field/tile_graphics_load.rs	verified	Ground/over sheet loads, credits layer3 tiles, window frame/pointer, small sprites and letter clearing ported with tests
 native/ct/src/field/field_video.c	src/field/field_video.rs	verified	FieldVideo tile/map/sprite stores, picture start, screen/layer show, sprite show with object palettes and cut show ported with tests
 native/ct/src/field/field_view.c	src/field/field_view.rs	verified	View bounds, slide/cut fitting, layer slides, in-place and in-picture visibility functions ported with tests
-native/ct/src/field/map_rooms.c	src/field/map_rooms.rs	verified	Room parts lookup, nearest/open parts, apart/beside drawing, fit/hide/cover/stands/reset functions ported with tests
-native/ct/src/field/map_sides.c	src/field/map_sides.rs	verified	Side set lookup/looks, art write, side drawing/gone detection, laid bars follow, fit/forget/cover/open and side marking functions ported with tests
+native/ct/src/field/map_rooms.c	src/field/map_rooms.rs	enhanced	Native enhancement kept separate: wide-view room reveal (inert at 4:3 SNES picture)
+native/ct/src/field/map_sides.c	src/field/map_sides.rs	enhanced	Native enhancement kept separate: wide-view side scenery (inert at 4:3 SNES picture)
 native/ct/src/field/map_tiles_draw.c	src/field/map_tiles_draw.rs	verified	Tile number to cells drawing, own tile lookup, waiting tiles draw/clear, layer/all draw and set-tile functions with tables and resources ported with tests
 native/ct/src/field/event_run.c	src/field/event_run.rs	verified	Place script run, object restart, queue/turn runner, function levels, talk/start-gathering and sending/gathering sync via run host trait ported with tests
 native/ct/src/field/event_commands.c	src/field/event_commands.rs	verified	256-entry main command table and 16-entry special command table typed as enums with lookup and order test
@@ -304,7 +304,7 @@ native/ct/src/input/touch_art.c	-	excluded	Phone/tablet touch control artwork; L
 native/ct/src/input/touch_signs.c	-	excluded	Phone/tablet touch control signs; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/input/touch_draw.c	-	excluded	Phone/tablet touch control overlay drawing; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/input/touch_asked.c	-	excluded	Phone/tablet touch control prompts for script-asked buttons; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
-native/ct/src/input/touch_game.c	-	excluded	Phone/tablet touch game area dispatch; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
+native/ct/src/input/touch_game.c	src/input/touch_game.rs	enhanced	Native enhancement kept separate: touch game layout/spot metadata; desktop runtime has no touch overlay
 native/ct/src/menu/menu_touch.c	-	excluded	Phone/tablet touch menu controls; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/btlgfx/battle_touch.c	-	excluded	Phone/tablet touch battle controls; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/field/event_belongings.c	src/field/event_belongings.rs	verified	Menu open, item/money checks/add/remove/count, restore HP/MP and save-memory mark commands ported with tests
@@ -327,7 +327,7 @@ native/ct/src/field/map_scroll_limits.c	src/field/map_scroll_limits.rs	verified	
 native/ct/src/field/map_scroll_pixels.c	src/field/map_scroll_pixels.rs	verified	Map layer whole-dot scrolling, half-speed scroll and wave line advance ported with tests
 native/ct/src/field/layer_drift.c	src/field/layer_drift.rs	verified	Self-drifting layers 2/3 fractional dot accumulation and battle picture callback ported with tests
 native/ct/src/field/tile_animation.c	src/field/tile_animation.rs	verified	Moving tile animation load, half-slot stepping, sheet tile writes and clock update ported with tests
-native/ct/src/field/event_movies.c	src/field/event_movies.rs	verified	Place movie table, dark-fade wait, leave-for-movie request and forget ported with tests
+native/ct/src/field/event_movies.c	src/field/event_movies.rs	enhanced	Native enhancement kept separate: PlayStation FMV placement hooks; SNES original has no movies
 native/ct/src/field/event_compare.c	src/field/event_compare.rs	verified	Eight unsigned byte/word comparison ways for script conditionals ported with tests
 native/ct/src/field/dialogue_shades.c	src/field/dialogue_shades.rs	verified	Dialogue window line shade strengths and subtraction from open lines ported with tests
 native/ct/src/field/screen_fades.c	src/field/screen_fades.rs	verified	Whole-picture brightness and tint fade steps and completion ported with tests
@@ -410,7 +410,7 @@ native/ct/src/sound/driver/track_switches.c	src/sound/driver/track_switches.rs;s
 native/ct/src/sound/driver/voices.c	src/sound/driver/voices.rs	verified	Voice fades, slides, vibrato/tremolo and pan looping ported with tests
 native/ct/src/system/window_wipe.c	src/system/window_wipe.rs	verified	Ragged wipe and deterministic game random numbers ported with tests
 native/ct/src/video/picture.c	src/video/picture.rs	verified	Owned tile-set/map arena, lines, shifts, window edges/rows, ground, figures and reset ported with tests
-native/ct/src/video/scenery.c	src/video/scenery.rs	verified	Side scenery art composition, seam cutting, piece kinds and nearest-colour tile output ported with tests
+native/ct/src/video/scenery.c	src/video/scenery.rs	enhanced	Native enhancement kept separate: side scenery composition for wide windows (SNES 4:3 picture does not use it)
 native/ct/src/video/view.c	src/video/view.rs	verified	Window shape to wide/tall view margins ported with tests
 native/ct/src/video/picture_draw.c	src/video/draw.rs	verified	Tile layers, sprites, per-line overrides, window masking and colour mathematics drawn to a logical RGBA8 framebuffer with tests
 native/ct/src/video/picture_ground.c	src/video/draw.rs	verified	Ground plane/figures, edge/sheet geometry, outside/repeat rules and turned.shade bilinear coverage/area sampling ported to the CPU framebuffer with tests; platform scales the logical framebuffer

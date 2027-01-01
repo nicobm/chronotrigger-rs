@@ -2,13 +2,29 @@
 
 ## Source of truth
 
-- Primary reference: [jeff-strutb/chronotrigger](https://github.com/jeff-strutb/chronotrigger)
+- Primary reference repository: [jeff-strutb/chronotrigger](https://github.com/jeff-strutb/chronotrigger)
   pinned at `367d40a22a172fa630348397a44741df9675ad70`.
-- The port target is `native/ct`: the typed native game written from the
-  certified decompilation (`src/ct` is the behaviour-exact SNES record and
-  `asm/ct` the byte-exact assembly record; both stay authoritative for
-  behaviour and naming). `native/ct` already removes console hardware limits
-  and fixes documented original bugs, matching the native-game philosophy.
+- **Gameplay target: SNES-original, bit/behaviour-exact core.** The certified
+  SNES record is `src/ct` and the byte-exact assembly record is `asm/ct`; they
+  are authoritative for original behaviour, bugs and naming. `native/ct` is
+  the typed native-engine implementation reference, not a license to keep its
+  enhancements in the core target.
+- **Enhanced native extras are separate and kept, never deleted.** Wide-view
+  scenery/rooms/sides, pause screen, quick save, PlayStation movies and movie
+  enhancement, restored third language, touch metadata/controls, keyboard
+  typing and mid-play language switching live behind the `enhanced` scope and
+  ledger status `enhanced`. They may be useful later but are not part of the
+  SNES core target or the default runtime.
+- The target platform is Linux desktop: Wayland, Vulkan by default with a pure
+  GL/EGL fallback, PulseAudio/PipeWire through `oxisound`, keyboard always
+  active, gamepad only while connected. Touch is an optional Cargo feature
+  (`--features touch`), off by default; the primary build command is
+  `cargo build --release` (Vulkan, no touch).
+- `native/ct` also documents intentional fixes to original SNES bugs
+  (`docs/ct/native/ORIGINAL_BUGS.md`). Those fixes are **not** automatically
+  part of the SNES-original target: core behaviour must be audited against
+  `src/ct`/`asm/ct` and restored to original behaviour where it differs, while
+  keeping the fix as a documented optional enhancement if useful.
 - This repository (`chronotrigger-rs`) is a pure-Rust port. Keep it safe Rust:
   `#![forbid(unsafe_code)]` in every crate/binary and the crate's
   `unwrap`/`panic` clippy denies must stay satisfied.
@@ -26,8 +42,9 @@
   optional via `--no-default-features --features gl`, pure-Rust audio through
   `oxisound`/`oxisound-pulse`, pure-Rust image/font crates.
 - Compare functions, data layouts, state fields and mechanics directly against
-  the reference. Do not invent rules or "improve" game behaviour beyond the
-  reference native game. No game data or ROM-derived bytes are committed.
+  the SNES record (`src/ct`/`asm/ct`) for the core and against `native/ct` only
+  for the separate enhanced extras. Do not invent rules or "improve" original
+  behaviour. No game data or ROM-derived bytes are committed.
 
 ## Translation rules
 
