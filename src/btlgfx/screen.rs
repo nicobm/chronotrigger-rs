@@ -304,6 +304,14 @@ pub struct BattleScreen {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EffectState {
     pub running: bool,
+    pub number: u16,
+    pub layers_to_restore: bool,
+    pub layers_taken: bool,
+    pub keeps_picture: bool,
+    pub map: u8,
+    pub map_quarter: u8,
+    pub map_waits: bool,
+    pub shown_map: [u8; 4],
     pub signal: bool,
     pub sound_waits: bool,
     pub sound: u8,

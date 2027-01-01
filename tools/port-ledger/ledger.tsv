@@ -157,6 +157,13 @@ native/ct/src/btlgfx/battle_blank_transfers.c	src/btlgfx/battle_blank_transfers.
 native/ct/src/btlgfx/battle_start_vram.c	src/btlgfx/battle_start_vram.rs	verified	Battle font/letter loading, common sprite VRAM loading and clear-windows/band setup ported with tests
 native/ct/src/btlgfx/battle_start_sprites.c	src/btlgfx/battle_start_sprites.rs	verified	Own palette setup, enemy-life accessory detection and picture sprite tile configuration ported with tests
 native/ct/src/btlgfx/battle_start_records.c	src/btlgfx/battle_start_records.rs	verified	Battle setup records: menu/figures/ground/members/weapon colours/technique lists/recalled hands/party-enemy placement/names/special enemies ported with tests
+native/ct/src/btlgfx/scroll_tables.c	src/btlgfx/scroll_tables.rs	verified	Place/living-scene/effect line scroll tables, field row scroll, screen shake/colour hand-over and layer defaults ported with tests
+native/ct/src/btlgfx/battle_sprite_list.c	src/btlgfx/battle_sprite_list.rs	verified	Figure turn sorting, palettes, picture/trail/shadow/state-mark/damage-number/effect sprite drawing, front sprites and sprite list building ported with tests
+native/ct/src/btlgfx/battle_open_close.c	src/btlgfx/battle_open_close.rs	verified	Battle state clear, start screen/open sequence, field sits-out flags, leave hand-back/weapon colours/cursor keeping, cursor forgetting and battle run flow ported with tests
+native/ct/src/btlgfx/battle_screen_start.c	src/btlgfx/battle_screen_start.rs	verified	Screen defaults, living-scene start/step search, sprite colour stop, shape close, palette note and message/music hooks ported with tests
+native/ct/src/btlgfx/battle_language.c	src/btlgfx/battle_language.rs	verified	Resting-window check and language change/redraw dispatch ported with tests
+native/ct/src/btlgfx/battle_services.c	src/btlgfx/battle_services.rs	verified	BattleGfxStart and clear-fallen service flows ported with tests
+native/ct/src/btlgfx/battle_interrupts.c	src/btlgfx/battle_interrupts.rs	verified	Battle frame work ordering, frame count, message time and odd-frame tile moves ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
