@@ -31,7 +31,10 @@ pub mod pictures_made;
 pub mod screen_loading;
 pub mod second_hand;
 pub mod shop_count;
+pub mod shop_lists;
+pub mod shop_members;
 pub mod shop_sums;
+pub mod shop_steps;
 pub mod sound_effects;
 pub mod tech_known;
 pub mod tech_lists;
@@ -288,6 +291,8 @@ pub struct MenuState {
     pub equipment_place_before: u8,
     pub menu_screen: u8,
     pub menu_step: u8,
+    pub shop: shop_lists::MenuShopState,
+    pub shop_sums: shop_sums::ShopSumState,
 }
 
 impl MenuState {
@@ -332,6 +337,8 @@ impl MenuState {
             equipment_place_before: 0,
             menu_screen: 0,
             menu_step: 0,
+            shop: shop_lists::MenuShopState::default(),
+            shop_sums: shop_sums::ShopSumState::default(),
         }
     }
 
