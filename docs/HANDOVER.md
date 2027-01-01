@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 782 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 784 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 93.37% verified;
   every non-excluded reference C file has a row and all are verified. Phone
@@ -201,6 +201,11 @@ is committed.
     the last battle scene, full screen/figure/effect-map state, screen script
     and effect-start flows, battle frame work, script parts and screen frame
     (all verified).
+  - runtime: `src/runtime/mod.rs` now owns the subsystem composition state
+    (`RuntimeTables` with typed field/map/menu/scene views, `GameRuntime` with
+    field/menu/scene/battle/pause/movie/quick-save states and video resources)
+    and implements the movie `MovieHost`/`MovieQualityHost` boundaries; the
+    remaining host traits are wired next.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

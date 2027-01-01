@@ -20,6 +20,7 @@ pub mod menu;
 pub mod movie;
 pub mod pause;
 pub mod platform;
+pub mod runtime;
 pub mod scene;
 pub mod sound;
 pub mod startup;
