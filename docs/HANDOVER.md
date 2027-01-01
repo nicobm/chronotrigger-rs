@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 776 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 774 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 94.20% reference C bytes present, 91.34% verified;
+- Translation ledger: 93.88% reference C bytes present, 91.01% verified;
   every reference C file now has a row. Remaining partials are the raw-memory
   game-state byte bridge, recursive scene script dispatch, movie GPU
   nets/shader sampling, touch-excluded input rows and logical-resolution video
@@ -58,10 +58,9 @@ is committed.
     init/restart/frame/update/run-ahead/draw/mix loop order with a
     `SystemMainHost` boundary
   - input: controls, bindings, pads, menu pad layout/reading, typing,
-    `touch_game` dispatch, `touch_asked` play prompts, field/world touch game
-    layout providers, and the menu-hand touch sign bitmaps; the phone touch
-    overlay core/art/draw/menu/battle remain excluded for the Linux desktop
-    target
+    `touch_game` dispatch, `touch_asked` play prompts, and field/world touch
+    game layout providers; the phone touch overlay core/art/draw/menu/battle
+    remain excluded for the Linux desktop target
   - data: CTDATA container reader/writer, sound tables, all typed non-sound
     game tables (`src/data/tables/*`) with `GameTables` + `AppState::tables`;
     `touch_texts.rs` rewrites dialogue/menu notices with the touch-control

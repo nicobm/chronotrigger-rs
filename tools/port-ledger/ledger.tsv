@@ -301,7 +301,7 @@ native/ct/src/battle/fighter_state_marks.c	src/battle/fighter_state_marks.rs	ver
 native/ct/src/battle/hit_chance.c	src/battle/hit_chance.rs	verified	Enemy kind shrug-off, accuracy/evasion state modifiers and hit roll ported with tests
 native/ct/src/system/state.c	src/state.rs	partial	Raw-memory snapshot groups and pointer room replaced by owned cloneable AppState snapshots; quick-save byte bridge still to port
 native/ct/src/input/touch_art.c	-	excluded	Phone/tablet touch control artwork; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
-native/ct/src/input/touch_signs.c	src/input/touch_signs.rs	verified	All sixteen 16x16 menu-hand sign bitmaps, palette/fixed colours and mirror/upside-down turns ported on ArtScreen with tests
+native/ct/src/input/touch_signs.c	-	excluded	Phone/tablet touch control signs; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/input/touch_draw.c	-	excluded	Phone/tablet touch control overlay drawing; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/input/touch_asked.c	src/input/touch_asked.rs	verified	Script-asked button play spots, confirm/save deeds and update countdowns ported as typed TouchAsked state with tests
 native/ct/src/input/touch_game.c	src/input/touch_game.rs	verified	Touch-game area dispatch (movie, frame-work areas, may-pass handoff) ported through a TouchGameHost boundary with tests
