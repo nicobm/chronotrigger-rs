@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 569 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 573 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 66.47% reference C bytes present, 64.25% verified
+- Translation ledger: 67.40% reference C bytes present, 65.18% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -149,6 +149,7 @@ is committed.
     task/fade/scroll-bar hooks, ported with tests. Every non-touch menu file
     is ported; remaining menu work is app-loop/task wiring and the desktop
     touch overlay (touch overlay stays excluded by design).
+  - field: colour layer foundation under `src/field/` — colour part darken/lighten sums, moving palette slots (clear/load/step/turn), dark/light fades and waves, place/window palette loading, object palette numbering/release and field colour change/turn/set/put helpers, ported with tests. Remaining field modules: map/objects/events/scripts/video/audio and frame loop.
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
     proximity and curved homing, battle window rows, shapes, triangles,

@@ -180,6 +180,10 @@ native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records 
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
+native/ct/src/field/sprite_palettes.c	src/field/sprite_palettes.rs	verified	Place/window palette loads, object palette numbering/loading/release, reached-number fade rules and colour change/turn/set/put helpers ported with tests
+native/ct/src/field/colour_fades.c	src/field/colour_fades.rs	verified	Dark/light level fades and endless dark/light waves over colour runs ported with tests
+native/ct/src/field/palette_animation.c	src/field/palette_animation.rs	verified	Moving colour slots clear/load/start, picture/list stepping, turns and per-frame update ported with tests
+native/ct/src/field/colour_parts.c	src/field/colour_parts.rs	verified	Colour part masks, darken and lighten sums ported with tests
 native/ct/src/menu/menu_open.c	src/menu/menu_open.rs	verified	Menu member listing/low-HP/accessory/party update, full menu setup/open, first-game memory and leave flows ported with tests
 native/ct/src/menu/choose_file.c	src/menu/choose_file.rs	verified	File choice draw/start/step, New Game+ toggle and finished-game question, delete ask/flow/step and game begin ported with tests
 native/ct/src/menu/save_screen.c	src/menu/save_screen.rs	verified	Save screen mark/show/draw/close/open, overwrite question/notice, save flow, slot/question/notice/alone steps ported with tests

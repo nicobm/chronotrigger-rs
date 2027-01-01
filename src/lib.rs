@@ -13,6 +13,7 @@ pub const REFERENCE_COMMIT: &str = "367d40a22a172fa630348397a44741df9675ad70";
 pub mod btlgfx;
 pub mod convert;
 pub mod data;
+pub mod field;
 pub mod input;
 pub mod menu;
 pub mod movie;
