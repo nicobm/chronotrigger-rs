@@ -6,12 +6,20 @@
 pub mod colour_fades;
 pub mod colour_parts;
 pub mod dialogue_shades;
+pub mod event_branches;
 pub mod event_compare;
 pub mod event_movies;
+pub mod event_object_switches;
+pub mod event_sound;
+pub mod event_waits;
 pub mod layer_drift;
 pub mod map_block_copy;
 pub mod map_scroll_limits;
 pub mod map_scroll_pixels;
+pub mod object_ahead;
+pub mod object_heading;
+pub mod object_move;
+pub mod object_rows;
 pub mod palette_animation;
 pub mod screen_fades;
 pub mod sprite_palettes;
@@ -23,6 +31,9 @@ use crate::data::tables::field::{
     PlaceColourMove, PlaceRecord, ScrollLimits, PLACE_COLOUR_MOVES, PLACE_PALETTES,
     PLACE_PALETTE_COLOURS,
 };
+use crate::field::event_movies::FieldLeaves;
+use crate::input::pads::Buttons;
+use crate::system::game::BATTLE_ENEMIES;
 use crate::video::lines::ColourRegion;
 use crate::world::text::TextWriter;
 
@@ -42,6 +53,19 @@ pub const LAYER_1: usize = 0;
 pub const LAYER_2: usize = 1;
 pub const LAYER_3: usize = 2;
 pub const SPRITES: usize = 128;
+pub const LOOK_SPRITES_MOST: usize = 24;
+pub const OBJECT_ROW_FIRST: i32 = -512;
+pub const OBJECT_ROW_END: i32 = 1024;
+pub const TRAIL_STEPS: usize = 128;
+pub const SCRIPT_BYTES: usize = 0x177F + 6;
+pub const EVENT_VARIABLES: usize = 256;
+pub const EVENT_FUNCTIONS: usize = 16;
+pub const EVENT_COMMANDS_A_TURN: u8 = 5;
+pub const OWN_SCRIPT_GATHER: u16 = 0x16FF;
+pub const OWN_SCRIPT_WALK: u16 = 0x171F;
+pub const OWN_SCRIPT_WALK_APART: u16 = 0x173F;
+pub const OWN_SCRIPT_PUSH: u16 = 0x177F;
+pub const OWN_SCRIPT_PUSH_TILE: u16 = OWN_SCRIPT_PUSH + 1;
 pub const MAP_SIDE: usize = 64;
 pub const TILE_DOTS: i32 = 16;
 pub const TILE_PLACES: i32 = 0x100;
@@ -367,6 +391,210 @@ pub trait MapHost {
     fn map_sides_follow(&mut self, copy: &MapCopy);
 }
 
+/// `TrailStep`: a step the leader has made, for the followers behind it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrailStep {
+    pub step_x: i8,
+    pub step_y: i8,
+    pub pad_x: i8,
+    pub pad_y: i8,
+    pub upper_priority: u8,
+    pub lower_priority: u8,
+    pub on_ladder: bool,
+    pub is_pushed: bool,
+}
+
+/// `FieldParty`: the party on the map.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldParty {
+    pub members: [u8; 3],
+    pub characters: [u8; 7],
+    pub known: [u8; 3],
+    pub talk: u8,
+    pub large_object: u8,
+    pub placed: u8,
+    pub sending: u8,
+    pub gathering: u8,
+    pub gather_command: bool,
+    pub push_under_way: bool,
+    pub player_control: bool,
+    pub still_frames: u16,
+    pub long_still: bool,
+    pub trail: [TrailStep; TRAIL_STEPS],
+    pub trail_places: [u8; 3],
+}
+
+impl Default for FieldParty {
+    fn default() -> Self {
+        Self {
+            members: [NO_OBJECT; 3],
+            characters: [NO_OBJECT; 7],
+            known: [NO_OBJECT; 3],
+            talk: NO_OBJECT,
+            large_object: NO_OBJECT,
+            placed: 0,
+            sending: 0,
+            gathering: 0,
+            gather_command: false,
+            push_under_way: false,
+            player_control: false,
+            still_frames: 0,
+            long_still: false,
+            trail: [TrailStep::default(); TRAIL_STEPS],
+            trail_places: [0; 3],
+        }
+    }
+}
+
+/// `ObjectSprite`: one of an object's sprites hanging on its spot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ObjectSprite {
+    pub dx: i8,
+    pub dy: i8,
+    pub upper: bool,
+}
+
+/// `ObjectRoom`: which tile room of an object the picture shows and the list uses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ObjectRoom {
+    pub made: u8,
+    pub listed: u8,
+}
+
+/// `FieldRequests`: what the main loop is asked for and what it has done.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FieldRequests {
+    pub battle: bool,
+    pub chest: bool,
+    pub door: bool,
+    pub map_copy: bool,
+    pub menu: bool,
+    pub leave: bool,
+    pub battle_done: bool,
+    pub menu_done: bool,
+    pub menu_asked: u8,
+    pub layers_to_redraw: u8,
+}
+
+/// `ScreenCorner`: a corner of the four-corner shape effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScreenCorner {
+    pub x: i32,
+    pub y: i32,
+    pub step_x: i32,
+    pub step_y: i32,
+}
+
+/// `FieldEffect`: the screen effect a script started.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FieldEffect {
+    pub number: u8,
+    pub circle_x: u8,
+    pub circle_y: u8,
+    pub last_radius: u8,
+    pub radius: u8,
+    pub gate_way: u8,
+    pub gate_form: u8,
+    pub frames_left: u16,
+    pub corners: [ScreenCorner; 4],
+}
+
+/// `Credits`: large letters on layer 3.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Credits {
+    pub text: u8,
+    pub text_at: u16,
+    pub column: u8,
+    pub row: u8,
+    pub wipe_upper: bool,
+    pub wipe_lower: bool,
+    pub write_line: bool,
+}
+
+/// `EventNext`: where an event command goes on, and whether the turn goes on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EventNext {
+    pub at: u16,
+    pub more: bool,
+}
+
+#[must_use]
+pub const fn event_go_on(at: u16) -> EventNext {
+    EventNext { at, more: true }
+}
+
+#[must_use]
+pub const fn event_stop(at: u16) -> EventNext {
+    EventNext { at, more: false }
+}
+
+/// `EventByte`: a byte of the place's script data.
+#[must_use]
+pub fn event_byte(state: &FieldState, at: u16) -> u8 {
+    state
+        .script_data
+        .get(usize::from(at))
+        .copied()
+        .unwrap_or(0)
+}
+
+/// `EventWord`: a little-endian word of the script data.
+#[must_use]
+pub fn event_word(state: &FieldState, at: u16) -> u16 {
+    u16::from(event_byte(state, at))
+        | (u16::from(event_byte(state, at.wrapping_add(1))) << 8)
+}
+
+/// `EventObjectAt`: the object number in an operand.
+#[must_use]
+pub fn event_object_at(state: &FieldState, at: u16) -> usize {
+    usize::from((event_byte(state, at) >> 1) & (FIELD_OBJECTS as u8 - 1))
+}
+
+/// `EventMemberAt`: one of the party's three objects, if there is one.
+#[must_use]
+pub fn event_member_at(state: &FieldState, at: u16) -> Option<usize> {
+    let member = usize::from((event_byte(state, at) >> 1) % 3);
+    let object = state.field_party.members.get(member).copied()?;
+    if object == NO_OBJECT {
+        None
+    } else {
+        Some(usize::from(object))
+    }
+}
+
+/// `EventVariableAt`: reads the variable whose number stands at `at`.
+#[must_use]
+pub fn event_variable(state: &FieldState, at: u16) -> u16 {
+    state
+        .event_variables
+        .get(usize::from(event_byte(state, at)))
+        .copied()
+        .unwrap_or(0)
+}
+
+/// `EventVariableAt`: borrows the variable whose number stands at `at`.
+pub fn event_variable_mut(state: &mut FieldState, at: u16) -> Option<&mut u16> {
+    let index = usize::from(event_byte(state, at));
+    state.event_variables.get_mut(index)
+}
+
+/// `event_low_byte`: changes a variable's low byte, leaving the high one.
+pub fn event_low_byte(variable: &mut u16, value: u8) {
+    *variable = (*variable & 0xFF00) | u16::from(value);
+}
+
+/// `event_if`: jumps from `jump` if a condition does not hold.
+#[must_use]
+pub fn event_if(state: &FieldState, holds: bool, jump: u16) -> EventNext {
+    let step = if holds {
+        1
+    } else {
+        u16::from(event_byte(state, jump))
+    };
+    event_go_on(jump.wrapping_add(step))
+}
+
 /// `ColourMixing`: which layers are mixed with the sub screen or tint.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ColourMixing {
@@ -519,26 +747,74 @@ pub struct ObjectPalette {
     pub shown: [u16; 16],
 }
 
-/// The field colour state shared by the colour modules.
+/// The field's shared state: objects, party, scripts, colours, dialogue and frame effects.
 #[derive(Clone, Debug, PartialEq)]
-pub struct FieldColoursState {
+pub struct FieldState {
     pub field_objects: [FieldObject; FIELD_OBJECTS],
     pub object_count: u8,
+    pub current_object: u8,
+    pub field_random_index: u8,
     pub object_palettes: [ObjectPalette; FIELD_OBJECTS],
     pub side_numbers: [u8; FIELD_OBJECTS],
     pub palette_numbers_stay: bool,
     pub moving_colours: [MovingColours; MOVING_COLOURS],
+    pub field_party: FieldParty,
+    pub row_first: [u8; (OBJECT_ROW_END - OBJECT_ROW_FIRST) as usize],
+    pub object_sprites: [[ObjectSprite; LOOK_SPRITES_MOST]; FIELD_OBJECTS],
+    pub object_rooms: [ObjectRoom; FIELD_OBJECTS],
+    pub script_data: [u8; SCRIPT_BYTES],
+    pub event_variables: [u16; EVENT_VARIABLES],
+    pub field_leaves: FieldLeaves,
+    pub field_doors: FieldDoors,
+    pub battle_objects: [u8; BATTLE_ENEMIES],
+    pub field_requests: FieldRequests,
+    pub menu_forbidden: bool,
+    pub pause_forbidden: bool,
+    pub no_fade_in: bool,
+    pub battle_song: u8,
+    pub pad_pressed: Buttons,
+    pub script_action_pressed: Buttons,
+    pub script_pad_pressed: Buttons,
+    pub brightness_fade: ScreenFade,
+    pub tint_fade: ScreenFade,
+    pub dialogue: Dialogue,
+    pub field_effect: FieldEffect,
+    pub credits: Credits,
 }
 
-impl Default for FieldColoursState {
+impl Default for FieldState {
     fn default() -> Self {
         Self {
             field_objects: std::array::from_fn(|_| FieldObject::default()),
             object_count: 0,
+            current_object: 0,
+            field_random_index: 0,
             object_palettes: [ObjectPalette::default(); FIELD_OBJECTS],
             side_numbers: [NO_PALETTE_NUMBER; FIELD_OBJECTS],
             palette_numbers_stay: false,
             moving_colours: [MovingColours::default(); MOVING_COLOURS],
+            field_party: FieldParty::default(),
+            row_first: [NO_OBJECT; (OBJECT_ROW_END - OBJECT_ROW_FIRST) as usize],
+            object_sprites: [[ObjectSprite::default(); LOOK_SPRITES_MOST]; FIELD_OBJECTS],
+            object_rooms: [ObjectRoom::default(); FIELD_OBJECTS],
+            script_data: [0; SCRIPT_BYTES],
+            event_variables: [0; EVENT_VARIABLES],
+            field_leaves: FieldLeaves::default(),
+            field_doors: FieldDoors::default(),
+            battle_objects: [NO_OBJECT; BATTLE_ENEMIES],
+            field_requests: FieldRequests::default(),
+            menu_forbidden: false,
+            pause_forbidden: false,
+            no_fade_in: false,
+            battle_song: 0,
+            pad_pressed: 0,
+            script_action_pressed: 0,
+            script_pad_pressed: 0,
+            brightness_fade: ScreenFade::default(),
+            tint_fade: ScreenFade::default(),
+            dialogue: Dialogue::default(),
+            field_effect: FieldEffect::default(),
+            credits: Credits::default(),
         }
     }
 }

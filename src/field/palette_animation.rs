@@ -11,12 +11,12 @@ use crate::field::sprite_palettes::{
     COLOURS_TURN_RIGHT,
 };
 use crate::field::{
-    FieldColoursState, FieldColoursTables, MovingColours, NO_OBJECT,
+    FieldState, FieldColoursTables, MovingColours, NO_OBJECT,
 };
 use crate::data::tables::field::PLACE_COLOUR_MOVES;
 
 /// `FieldClearMovingColours`: stops all moving colours.
-pub fn field_clear_moving_colours(state: &mut FieldColoursState) {
+pub fn field_clear_moving_colours(state: &mut FieldState) {
     for slot in &mut state.moving_colours {
         slot.kind = COLOURS_REST;
     }
@@ -25,7 +25,7 @@ pub fn field_clear_moving_colours(state: &mut FieldColoursState) {
 /// `FieldLoadPaletteAnimations`: gets the moving colours of the place that
 /// was just entered ready.
 pub fn field_load_palette_animations(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     place: &PlaceRecord,
     tables: &FieldColoursTables<'_>,
 ) {
@@ -110,7 +110,7 @@ fn next_step(move_: &mut MovingColours) {
 
 /// `FieldMoveColours`: moves all colours that move, once a frame.
 pub fn field_move_colours(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     tables: &FieldColoursTables<'_>,
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn palette_slots_load_and_step_through_pictures_and_turns() {
-        let mut state = FieldColoursState::default();
+        let mut state = FieldState::default();
         let mut screen = [0u16; 256];
         let mut shown = [0u16; 256];
         let moves = vec![[

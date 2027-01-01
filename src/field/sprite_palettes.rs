@@ -4,7 +4,7 @@ use crate::data::tables::field::{
     ColourMove, PlaceRecord, PLACE_PALETTES, PLACE_PALETTE_COLOURS,
 };
 use crate::field::{
-    FieldColoursState, FieldColoursTables, FieldObject, ObjectPalette, FIELD_OBJECTS,
+    FieldState, FieldColoursTables, FieldObject, ObjectPalette, FIELD_OBJECTS,
     NO_PALETTE_NUMBER, NO_POSE, OBJECT_ENEMY, OBJECT_ENEMY_STAYS, OBJECT_LEADER, OBJECT_SECOND,
     OBJECT_THIRD, SPRITE_COLOURS,
 };
@@ -49,7 +49,7 @@ pub fn map_load_colours(
 /// `MapLoadWindowColours`: fetches the dialogue window's colours in the
 /// chosen design, and has all colours shown as they are meant.
 pub fn map_load_window_colours(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     window_design: u8,
@@ -80,7 +80,7 @@ fn first_colour(palette: u8) -> usize {
 }
 
 fn load_own(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     object_index: usize,
     object: &FieldObject,
     screen_colours: &mut [u16; 256],
@@ -132,7 +132,7 @@ fn load_numbered(
     }
 }
 
-fn has_number(state: &FieldColoursState, n: usize, number: u8, sides: bool) -> bool {
+fn has_number(state: &FieldState, n: usize, number: u8, sides: bool) -> bool {
     let Some(object) = state.field_objects.get(n) else {
         return false;
     };
@@ -145,7 +145,7 @@ fn has_number(state: &FieldColoursState, n: usize, number: u8, sides: bool) -> b
 /// `ObjectLoadColours`: gives an object its figure's colours from the data,
 /// and the palette of its number too.
 pub fn object_load_colours(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     tables: &FieldColoursTables<'_>,
@@ -187,7 +187,7 @@ pub fn object_load_colours(
 
 /// `ObjectPalettesFree`: takes all palette numbers away, unless a script has
 /// given them.
-pub fn object_palettes_free(state: &mut FieldColoursState) {
+pub fn object_palettes_free(state: &mut FieldState) {
     state.side_numbers.fill(NO_PALETTE_NUMBER);
     if state.palette_numbers_stay {
         return;
@@ -198,7 +198,7 @@ pub fn object_palettes_free(state: &mut FieldColoursState) {
 }
 
 fn holder(
-    state: &FieldColoursState,
+    state: &FieldState,
     object_index: usize,
     palette: u8,
     sides: bool,
@@ -219,7 +219,7 @@ fn numbers_for(object: &FieldObject) -> (u8, u8) {
 }
 
 fn find_number(
-    state: &FieldColoursState,
+    state: &FieldState,
     object_index: usize,
     of: (u8, u8),
     sides: bool,
@@ -246,7 +246,7 @@ fn find_number(
 }
 
 fn take_number(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     object_index: usize,
     number: u8,
     screen_colours: &mut [u16; 256],
@@ -283,7 +283,7 @@ fn take_number(
 /// `ObjectTakePalette`: gives an object that comes onto the screen its
 /// colours and a palette number.
 pub fn object_take_palette(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     tables: &FieldColoursTables<'_>,
@@ -308,7 +308,7 @@ pub fn object_take_palette(
 
 /// `ObjectFindEnemyPalette`: one of 1 to 3, for a battle.
 pub fn object_find_enemy_palette(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     tables: &FieldColoursTables<'_>,
@@ -330,7 +330,7 @@ pub fn object_find_enemy_palette(
 
 /// `ObjectReleasePalette`: takes the palette number of an object that is no
 /// longer on the screen.
-pub fn object_release_palette(state: &mut FieldColoursState, object_index: usize) {
+pub fn object_release_palette(state: &mut FieldState, object_index: usize) {
     let Some(object) = state.field_objects.get(object_index) else {
         return;
     };
@@ -365,7 +365,7 @@ fn is_fade(move_: &crate::field::MovingColours) -> bool {
     )
 }
 
-fn number_reached(state: &mut FieldColoursState, object_index: usize, fade: bool) -> u8 {
+fn number_reached(state: &mut FieldState, object_index: usize, fade: bool) -> u8 {
     let Some(object) = state.field_objects.get(object_index).cloned() else {
         return NO_PALETTE_NUMBER;
     };
@@ -404,7 +404,7 @@ fn number_reached(state: &mut FieldColoursState, object_index: usize, fade: bool
 }
 
 fn part_reached(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     object_index: usize,
     fade: bool,
     first: usize,
@@ -414,7 +414,7 @@ fn part_reached(
     part_of(number, first, count)
 }
 
-fn only_its_own(state: &FieldColoursState, object: u8) -> bool {
+fn only_its_own(state: &FieldState, object: u8) -> bool {
     usize::from(object) < FIELD_OBJECTS
         && state
             .field_objects
@@ -433,7 +433,7 @@ fn count_within(first: usize, count: usize, end: usize) -> usize {
 /// `field_colours_change`: does a step of a colour move wherever its colours
 /// are.
 pub fn field_colours_change<F>(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     move_: &crate::field::MovingColours,
@@ -485,7 +485,7 @@ pub fn field_colours_change<F>(
 
 /// `field_colours_turn`: turns a run of colours one place on, or back.
 pub fn field_colours_turn<F>(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     move_: &crate::field::MovingColours,
@@ -538,7 +538,7 @@ pub fn field_colours_turn<F>(
 /// `field_colours_set`: puts colours wherever those numbers are: only the
 /// meant ones, or only the shown ones.
 pub fn field_colours_set(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     first: u8,
@@ -586,7 +586,7 @@ pub fn field_colours_set(
 
 /// `FieldColoursPut`: colours from a script or the data.
 pub fn field_colours_put(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     first: u8,
@@ -641,7 +641,7 @@ pub fn field_colour_meant(screen_colours: &[u16; 256], number: u8) -> u16 {
 
 /// `FieldColourSet`: one colour as it is meant, or as it is shown.
 pub fn field_colour_set(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     number: u8,
@@ -663,13 +663,13 @@ pub fn field_colour_set(
 mod tests {
     use super::*;
     use crate::data::tables::field::PlaceColourMove;
-    use crate::field::{FieldColoursState, FieldColoursTables, FieldObject};
+    use crate::field::{FieldState, FieldColoursTables, FieldObject};
     use crate::field::colour_parts::colour_lighten;
     use crate::field::{MovingColours, NO_OBJECT};
 
     #[test]
     fn palette_numbers_colours_and_loads_work() {
-        let mut state = FieldColoursState::default();
+        let mut state = FieldState::default();
         let mut screen = [0u16; 256];
         let mut shown = [0u16; 256];
         let figures = vec![[0x1111u16; 12]; 4];

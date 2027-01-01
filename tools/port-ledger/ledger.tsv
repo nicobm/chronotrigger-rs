@@ -184,6 +184,14 @@ native/ct/src/field/sprite_palettes.c	src/field/sprite_palettes.rs	verified	Plac
 native/ct/src/field/colour_fades.c	src/field/colour_fades.rs	verified	Dark/light level fades and endless dark/light waves over colour runs ported with tests
 native/ct/src/field/palette_animation.c	src/field/palette_animation.rs	verified	Moving colour slots clear/load/start, picture/list stepping, turns and per-frame update ported with tests
 native/ct/src/field/colour_parts.c	src/field/colour_parts.rs	verified	Colour part masks, darken and lighten sums ported with tests
+native/ct/src/field/object_rows.c	src/field/object_rows.rs	verified	Object drawing-order row enter/leave/clamp and list clearing ported with tests
+native/ct/src/field/object_ahead.c	src/field/object_ahead.rs	verified	Scroll edge checks, facing-ahead test and solid blocker search ported with tests
+native/ct/src/field/object_heading.c	src/field/object_heading.rs	verified	Object direction table lookup, sine speed steps, random index and ground-aware stepping ported with tests
+native/ct/src/field/object_move.c	src/field/object_move.rs	verified	Object walking step, tile-edge stop, jump/fall and screen place calculation ported with tests
+native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	verified	Event function/script switches, removal, move switches and arrival mode commands ported with tests
+native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
+native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
+native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
 native/ct/src/field/map_block_copy.c	src/field/map_block_copy.rs	verified	Map block tile/ground part copying and visible/unseen draw requests ported with tests
 native/ct/src/field/walk_pad.c	src/field/walk_pad.rs	verified	Pad directions to walk step, dash double pace, align and leader checks ported with tests
 native/ct/src/field/map_scroll_limits.c	src/field/map_scroll_limits.rs	verified	Map view step clamping at scroll limits, middle-of-screen waiting and edge stops ported with tests

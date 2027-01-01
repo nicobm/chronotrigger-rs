@@ -5,7 +5,7 @@ use crate::field::colour_parts::{
     colour_darken, colour_lighten, colour_parts_dark, colour_parts_light,
 };
 use crate::field::sprite_palettes::{field_colours_change, COLOURS_REST};
-use crate::field::{FieldColoursState, MovingColours};
+use crate::field::{FieldState, MovingColours};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Passed {
@@ -82,7 +82,7 @@ fn show_lightened(
 }
 
 fn fade(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     move_: &mut MovingColours,
@@ -127,7 +127,7 @@ fn fade(
 
 /// `FieldDarkToLevel`: fades a run toward black until a level is reached.
 pub fn field_dark_to_level(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     move_: &mut MovingColours,
@@ -144,7 +144,7 @@ pub fn field_dark_to_level(
 
 /// `FieldLightToLevel`: fades a run toward white until a level is reached.
 pub fn field_light_to_level(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     move_: &mut MovingColours,
@@ -171,7 +171,7 @@ fn wave_strength(move_: &mut MovingColours) -> u8 {
 
 /// `FieldDarkWave`: darkens and lightens again without end.
 pub fn field_dark_wave(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     move_: &mut MovingColours,
@@ -200,7 +200,7 @@ pub fn field_dark_wave(
 
 /// `FieldLightWave`: lightens and darkens again without end.
 pub fn field_light_wave(
-    state: &mut FieldColoursState,
+    state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
     move_: &mut MovingColours,
@@ -221,11 +221,11 @@ pub fn field_light_wave(
 mod tests {
     use super::*;
     use crate::field::sprite_palettes::COLOURS_DARKEN;
-    use crate::field::FieldColoursState;
+    use crate::field::FieldState;
 
     #[test]
     fn dark_and_light_fades_and_waves_move_colours() {
-        let mut state = FieldColoursState::default();
+        let mut state = FieldState::default();
         let mut screen = [0u16; 256];
         let mut shown = [0u16; 256];
         screen[10] = 0x7FFF;
