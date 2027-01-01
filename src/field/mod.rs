@@ -56,6 +56,7 @@ pub mod map_scroll_pixels;
 pub mod map_sides;
 pub mod map_tile_changes;
 pub mod map_tiles_draw;
+pub mod menu_trip;
 pub mod object_ahead;
 pub mod object_heading;
 pub mod object_move;
