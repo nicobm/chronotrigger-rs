@@ -3,6 +3,7 @@
 
 pub mod action_actors;
 pub mod art;
+pub mod battle_messages;
 pub mod battle_palettes;
 pub mod battle_state;
 pub mod command_window;
@@ -22,6 +23,8 @@ pub mod figures;
 pub mod item_list;
 pub mod menu_draw;
 pub mod menu_hands;
+pub mod menu_input;
+pub mod menu_turns;
 pub mod menus;
 pub mod numbers;
 pub mod path_circles;

@@ -53,8 +53,8 @@ pub const TECHNIQUE_NONE: u8 = 0xFF;
 pub const COST_NONE: u8 = 0xFF;
 pub const TECHNIQUE_ENTRIES: usize = 20;
 pub const BATTLE_ITEMS: usize = 256;
-pub const MESSAGE_UPPER: u8 = 0x00;
-pub const MESSAGE_LOWER: u8 = 0x30;
+pub const MESSAGE_UPPER: u16 = FIELD_OVER_LETTERS;
+pub const MESSAGE_LOWER: u16 = FIELD_OVER_LETTERS + 0x30;
 
 pub const LINE_TECHNIQUE: u8 = 0;
 pub const LINE_NOT_LEARNED: u8 = 1;

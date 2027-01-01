@@ -26,6 +26,39 @@ pub const WHO_NONE: u8 = 0xFF;
 pub const GUARD_ROWS: usize = 3;
 pub const GEAR_ROWS: usize = 2;
 
+pub const SETUP_NO_VICTORY_POSE: u8 = 0x01;
+pub const SETUP_WINDOWS_LOW: u8 = 0x02;
+pub const SETUP_PARTY_SQUARES_FREE: u8 = 0x04;
+pub const SETUP_SPRITES_FRONT: u8 = 0x10;
+pub const SETUP_SHOW: u8 = 0x20;
+pub const SETUP_NO_ESCAPE: u8 = 0x80;
+
+pub const SCENE_LIVING: u8 = 0x01;
+pub const SCENE_KEEPS_COLOUR_MOVES: u8 = 0x02;
+pub const SCENE_SPECIAL_END: u8 = 0x10;
+pub const SCENE_SONG_ENDS: u8 = 0x80;
+
+pub const STAGE_SETTING_UP: u8 = 0;
+pub const STAGE_WHOLE: u8 = 1;
+pub const STAGE_LEAVING: u8 = 2;
+
+pub const LAYOUT_OPENING: u8 = 0;
+pub const LAYOUT_PLAIN: u8 = 2;
+pub const LAYOUT_BAND: u8 = 4;
+pub const LAYOUT_TALL_WAVES: u8 = 6;
+pub const LAYOUT_LEAVING: u8 = 8;
+pub const LAYOUT_LINES: u8 = 10;
+pub const LAYOUT_CLOSING: u8 = 12;
+pub const LAYOUT_NO_WINDOWS: u8 = 14;
+
+pub const WINDOWS_STAND: u8 = 0;
+pub const WINDOWS_OPEN: u8 = 1;
+pub const WINDOWS_CLOSE: u8 = 2;
+pub const WINDOWS_START: u8 = 3;
+pub const WINDOWS_MOVE_STEPS: u8 = 23;
+pub const WINDOWS_ROWS_FIRST: u8 = 2;
+pub const WINDOW_LINES: u8 = 48;
+
 pub const MENU_NONE: u8 = 0;
 pub const MENU_WAITS: u8 = 0x01;
 pub const MENU_OPEN: u8 = 0x81;

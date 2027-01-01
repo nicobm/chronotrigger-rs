@@ -124,7 +124,7 @@ native/ct/src/btlgfx/script_animations.c	src/btlgfx/script_animations.rs	verifie
 native/ct/src/btlgfx/script_palettes.c	src/btlgfx/script_palettes.rs	verified	Action colour/loop commands, fighter effect colours, colour round and flicker commands ported with tests
 native/ct/src/btlgfx/action_actors.c	src/btlgfx/action_actors.rs	verified	Action clear, taken-square marking and actor/helper/target setup ported with tests
 native/ct/src/btlgfx/script_sounds.c	src/btlgfx/script_sounds.rs	verified	Script sound/weapon/point sound and shake-screen commands ported with tests
-native/ct/src/btlgfx/effect_waits.c	src/btlgfx/effect_waits.rs	partial	Battle sound request and asked-sound helpers ported with tests; menu-step wait flows pending battle menus
+native/ct/src/btlgfx/effect_waits.c	src/btlgfx/effect_waits.rs	verified	Battle sound request/asked-sound helpers plus menu-step frame and nested wait-frames flows ported with tests
 native/ct/src/btlgfx/screen_shake_start.c	src/btlgfx/screen_shake_start.rs	verified	Screen shake directions/layers, colour flash orders and stop/order dispatch ported with tests
 native/ct/src/btlgfx/screen_script_jumps.c	src/btlgfx/screen_script_jumps.rs	verified	Screen script jumps, loops, calls, returns and wait-back opcodes ported with tests
 native/ct/src/btlgfx/fighter_questions.c	src/btlgfx/fighter_questions.rs	verified	Fighter distance/nearest/farthest questions, region checks and closed-way obstacle tests ported with tests
@@ -150,6 +150,9 @@ native/ct/src/btlgfx/tech_list.c	src/btlgfx/tech_list.rs	verified	Technique list
 native/ct/src/btlgfx/fighter_states.c	src/btlgfx/fighter_states.rs	verified	Facing, pose lookup, state marks/glows/colours and per-fighter state checks ported with tests
 native/ct/src/btlgfx/fighter_animation.c	src/btlgfx/fighter_animation.rs	verified	Member/enemy animation groups, pose timing, enemy move/facing picture selection and building ported with tests
 native/ct/src/btlgfx/enemy_wander.c	src/btlgfx/enemy_wander.rs	verified	Enemy stand/approach/charge/abreast/distance/orbit/pace/straight/middle wander routines and timing ported with tests
+native/ct/src/btlgfx/menu_turns.c	src/btlgfx/menu_turns.rs	verified	Menu queue/open/remove members, hand sound, menu step, menu/effect flow and two-frame battle flow ported with tests
+native/ct/src/btlgfx/menu_input.c	src/btlgfx/menu_input.rs	verified	Command/technique/item/target button handling, list navigation, helper taking and giving orders ported with tests
+native/ct/src/btlgfx/battle_messages.c	src/btlgfx/battle_messages.rs	verified	Band canvas clear/text preparation, message/speech flows, timed help messages, enemy/technique explanations and time step ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
