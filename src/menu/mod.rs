@@ -28,6 +28,9 @@ pub mod second_hand;
 pub mod sound_effects;
 pub mod tech_known;
 pub mod tech_lists;
+pub mod tech_members;
+pub mod tech_screen;
+pub mod tech_target;
 pub mod text_codes;
 pub mod text_numbers;
 pub mod tile_blocks;
@@ -69,6 +72,11 @@ pub const MENU_FRONT_TILES: usize = FRONT_EXCHANGE as usize + EXCHANGE_TILES;
 pub const LOADED_SPRITE_TILES: u16 = crate::data::tables::menus::LOADED_SPRITE_TILES as u16;
 pub const MENU_FIGURES: usize = 9;
 pub const FIGURE_TILES: usize = 256;
+pub const FIGURE_PALETTE: u8 = 8;
+pub const FIGURE_ALONE: usize = 8;
+pub const FIGURES_CHARACTERS: u8 = 0;
+pub const FIGURES_PERSONS: u8 = 1;
+pub const NO_ROW: u8 = 0xFF;
 pub const MENU_SPRITE_TILES: usize = LOADED_SPRITE_TILES as usize + MENU_FIGURES * FIGURE_TILES;
 
 pub const SPRITE_TILE_HAND: u16 = 0x20;
@@ -255,6 +263,9 @@ pub struct MenuState {
     pub tech: tech_lists::MenuTechState,
     pub heal: healing::MenuHealState,
     pub figures: [MenuFigure; MENU_FIGURES],
+    pub repeat_afresh: bool,
+    pub pad_now: u16,
+    pub button_repeat_wait: u8,
 }
 
 impl MenuState {
@@ -291,6 +302,9 @@ impl MenuState {
             tech: tech_lists::MenuTechState::default(),
             heal: healing::MenuHealState::default(),
             figures: [MenuFigure::default(); MENU_FIGURES],
+            repeat_afresh: false,
+            pad_now: 0,
+            button_repeat_wait: 0,
         }
     }
 

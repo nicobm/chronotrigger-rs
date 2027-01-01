@@ -38,6 +38,15 @@ pub trait TechHost {
         rows: u8,
         speed: u8,
     );
+    fn menu_cursor_sound(&mut self, state: &mut MenuState);
+    fn menu_name_and_colour(&mut self, text: &mut MenuTextState);
+    fn menu_characters_hide(&mut self, state: &mut MenuState);
+    fn menu_figure_load(&mut self, state: &mut MenuState, slot: u8);
+    fn menu_figures_task_start(&mut self, state: &mut MenuState);
+    fn menu_figure_colours(&mut self, state: &mut MenuState);
+    fn menu_mark_worn_accessories(&mut self, game: &mut Game);
+    fn menu_start_scroll_bar(&mut self, state: &mut MenuState);
+    fn menu_page_list(&mut self, state: &mut MenuState) -> bool;
 }
 
 /// `MenuTechPart`: a single technique is their own; of a pair's or a three's
@@ -465,6 +474,15 @@ mod tests {
         ) {
             self.help.push((text, column, row, rows, speed));
         }
+        fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
+        fn menu_name_and_colour(&mut self, _text: &mut MenuTextState) {}
+        fn menu_characters_hide(&mut self, _state: &mut MenuState) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
+        fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState) {}
+        fn menu_mark_worn_accessories(&mut self, _game: &mut Game) {}
+        fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
+        fn menu_page_list(&mut self, _state: &mut MenuState) -> bool { false }
     }
 
     #[test]

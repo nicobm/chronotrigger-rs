@@ -29,6 +29,8 @@ pub const TECH_LINES_GLIDE: u8 = 0x6B;
 pub const TECH_LINES_PARTS: u8 = 0x75;
 pub const TECH_TARGET_PLACES: usize = 8;
 pub const TECH_MEMBER_PLACES: usize = 11;
+pub const TECH_TARGET_COLUMN: usize = 17;
+pub const TECH_TARGET_COLUMNS: usize = 12;
 pub const TECH_BAR_POSITIONS: usize = 4;
 pub const HELP_TECHNIQUE_KINDS: u8 = 0x76;
 

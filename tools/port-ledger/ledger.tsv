@@ -180,6 +180,9 @@ native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records 
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
+native/ct/src/menu/tech_members.c	src/menu/tech_members.rs	verified	Technique member panels/figures, panel glides, partner finding/panels, cost display and list arrows ported with tests
+native/ct/src/menu/tech_screen.c	src/menu/tech_screen.rs	verified	Technique kind marks, panel/screen drawing and opening/closing, list scrolling/glide and list step flow ported with tests
+native/ct/src/menu/tech_target.c	src/menu/tech_target.rs	verified	Target hand movement/checks, target figure placement, user figure display and target-opening flow ported with tests
 native/ct/src/menu/field_jobs.c	src/menu/field_jobs.rs	verified	Party membership/march jobs, hit/magic point filling, saved-game mark/lookup and field equipment/bag counting ported with tests
 native/ct/src/menu/healing.c	src/menu/healing.rs	verified	Healing amounts and give-back, HP/MP restoration, rising/jumping number flows and number task drawing ported with tests
 native/ct/src/menu/tech_known.c	src/menu/tech_known.rs	verified	Technique part/cost, list building/writing rows, mark/explanation text and kind naming ported with tests
