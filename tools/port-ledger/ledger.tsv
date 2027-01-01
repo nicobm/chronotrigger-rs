@@ -198,7 +198,7 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
-native/ct/src/field/field_touch.c	src/field/touch.rs	verified	FieldTouchGame dialogue/walk/watch layouts, prompts, talk/look/open/save/enter deeds, special script plays and code console ported with tests through a FieldTouchView snapshot
+native/ct/src/field/field_touch.c	-	excluded	Produces TouchGame for phone/tablet touch controls; the Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/field/tunnel_picture.c	src/field/tunnel_picture.rs	verified	Tunnel ground tiles/map, ground size edges, star ray tiles/sprites, ground/star/tint colours and picture make/show ported with tests
 native/ct/src/field/screen_shapes.c	src/field/screen_shapes.rs	verified	Shape grow/shrink circles, gate wipe, four-corner polygon, tint end, layer 3 circles and layer-show phases, shape windows/cuts and dialogue sparing ported with tests
 native/ct/src/field/tunnel_scene.c	src/field/tunnel_scene.rs	verified	Tunnel flight courses, round opening/closing window radius, flicker clock, frame display and flow completion/reset ported with tests
@@ -303,8 +303,8 @@ native/ct/src/system/state.c	src/state.rs	partial	Raw-memory snapshot groups and
 native/ct/src/input/touch_art.c	-	excluded	Phone/tablet touch control artwork; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/input/touch_signs.c	-	excluded	Phone/tablet touch control signs; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/input/touch_draw.c	-	excluded	Phone/tablet touch control overlay drawing; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
-native/ct/src/input/touch_asked.c	src/input/touch_asked.rs	verified	Script-asked button play spots, confirm/save deeds and update countdowns ported as typed TouchAsked state with tests
-native/ct/src/input/touch_game.c	src/input/touch_game.rs	verified	Touch-game area dispatch (movie, frame-work areas, may-pass handoff) ported through a TouchGameHost boundary with tests
+native/ct/src/input/touch_asked.c	-	excluded	Phone/tablet touch control prompts for script-asked buttons; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
+native/ct/src/input/touch_game.c	-	excluded	Phone/tablet touch game area dispatch; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/menu/menu_touch.c	-	excluded	Phone/tablet touch menu controls; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/btlgfx/battle_touch.c	-	excluded	Phone/tablet touch battle controls; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/field/event_belongings.c	src/field/event_belongings.rs	verified	Menu open, item/money checks/add/remove/count, restore HP/MP and save-memory mark commands ported with tests
@@ -475,4 +475,4 @@ native/ct/src/world/tile_upload.c	src/world/map.rs	verified	Tile upload commands
 native/ct/src/world/tilted_ground.c	src/world/effects.rs	verified	Tilted ground start, draw step and turn ported with tests
 native/ct/src/world/travel_change.c	src/world/people.rs	verified	Craft reach, boarding and getting off ported with tests
 native/ct/src/world/walker_steps.c	src/world/people.rs	verified	Trail, walker looks, pictures, ground and tile steps ported with tests
-native/ct/src/world/world_touch.c	src/world/touch.rs	verified	WorldTouchGame watch/look/dial/walk layouts, era sign targets, foot/epoch/dactyl deeds and prompts ported with tests through WorldCtx
+native/ct/src/world/world_touch.c	-	excluded	Phone/tablet touch prompt overlay is not part of the Linux desktop target; raw touches stay in the platform input snapshot

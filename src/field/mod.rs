@@ -78,7 +78,6 @@ pub mod sprite_palettes;
 pub mod talk_and_chests;
 pub mod tile_animation;
 pub mod tile_graphics_load;
-pub mod touch;
 pub mod tunnel_picture;
 pub mod tunnel_scene;
 pub mod walk_ground;

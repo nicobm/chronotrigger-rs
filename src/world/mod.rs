@@ -14,7 +14,6 @@ pub mod people;
 pub mod script;
 pub mod tables;
 pub mod text;
-pub mod touch;
 pub mod types;
 
 #[cfg(test)]
