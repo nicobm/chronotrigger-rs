@@ -112,6 +112,14 @@ pub struct MenuTextState {
     pub active_members_only: bool,
     pub bag_cursor: u8,
     pub bag_scroll: u8,
+    pub help_text_shown: u8,
+    pub help_text_anew: bool,
+    pub help_speed: u8,
+    pub place_and_member_before: u8,
+    pub saved_new_game_plus: bool,
+    pub saved_rounds: u8,
+    pub saved_last_place: u8,
+    pub last_saved_place: u8,
 }
 
 impl Default for MenuTextState {
@@ -167,6 +175,14 @@ impl Default for MenuTextState {
             active_members_only: false,
             bag_cursor: 0,
             bag_scroll: 0,
+            help_text_shown: 0,
+            help_text_anew: false,
+            help_speed: 1,
+            place_and_member_before: 0xFF,
+            saved_new_game_plus: false,
+            saved_rounds: 0,
+            saved_last_place: 0xFF,
+            last_saved_place: 0xFF,
         }
     }
 }

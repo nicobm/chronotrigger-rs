@@ -180,6 +180,10 @@ native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records 
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
+native/ct/src/menu/field_jobs.c	src/menu/field_jobs.rs	verified	Party membership/march jobs, hit/magic point filling, saved-game mark/lookup and field equipment/bag counting ported with tests
+native/ct/src/menu/healing.c	src/menu/healing.rs	verified	Healing amounts and give-back, HP/MP restoration, rising/jumping number flows and number task drawing ported with tests
+native/ct/src/menu/tech_known.c	src/menu/tech_known.rs	verified	Technique part/cost, list building/writing rows, mark/explanation text and kind naming ported with tests
+native/ct/src/menu/tech_lists.c	src/menu/tech_lists.rs	verified	Technique known/next/usable/needs lists, party-based copying and triple usability checks ported with tests
 native/ct/src/menu/bag_items.c	src/menu/bag_items.rs	verified	Bag add/take/find, item classes, worn-item placement, wearer counting, equipment list sorting and member copy/chosen member ported with tests
 native/ct/src/menu/list_slide.c	src/menu/list_slide.rs	verified	List slide start/show/end, rows kept and flow pacing ported with tests
 native/ct/src/menu/member_values.c	src/menu/member_values.rs	verified	Hidden bag, worn-item ability sums, hit-point accessory caps, attack/defence/abilities calculation, double evasion, member record update and wearer checks ported with tests

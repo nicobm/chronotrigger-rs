@@ -14,7 +14,7 @@ pub const MOST_OF_ONE: u8 = 99;
 pub const LIST_END_OF_MEMBERS: u8 = 0xFF;
 
 /// The classes of things (`ItemClass`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum ItemClass {
     #[default]

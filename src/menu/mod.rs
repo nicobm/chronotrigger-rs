@@ -14,6 +14,8 @@ use crate::video::picture::{
 };
 
 pub mod bag_items;
+pub mod field_jobs;
+pub mod healing;
 pub mod list_slide;
 pub mod member_values;
 pub mod memory_setup;
@@ -24,6 +26,8 @@ pub mod pictures_made;
 pub mod screen_loading;
 pub mod second_hand;
 pub mod sound_effects;
+pub mod tech_known;
+pub mod tech_lists;
 pub mod text_codes;
 pub mod text_numbers;
 pub mod tile_blocks;
@@ -194,6 +198,27 @@ pub struct MenuLines {
     pub runs: RunList,
 }
 
+/// One of the menus' little figures (`MenuFigure`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MenuFigure {
+    pub there: bool,
+    pub list: u8,
+    pub number: u8,
+    pub x: i16,
+    pub y: i16,
+    pub movement: u8,
+    pub once: bool,
+    pub step_after: u8,
+    pub facing: u8,
+    pub still: bool,
+    pub hidden: bool,
+    pub palette: u8,
+    pub movement_shown: u8,
+    pub step: u8,
+    pub frames_left: u8,
+    pub pose_shown: u8,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ShiftedColumn {
     pub layers: u8,
@@ -227,6 +252,9 @@ pub struct MenuState {
     pub cursor: pad_cursor::CursorState,
     pub second_hand: second_hand::SecondHandState,
     pub sound: sound_effects::MenuSoundState,
+    pub tech: tech_lists::MenuTechState,
+    pub heal: healing::MenuHealState,
+    pub figures: [MenuFigure; MENU_FIGURES],
 }
 
 impl MenuState {
@@ -260,6 +288,9 @@ impl MenuState {
             cursor: pad_cursor::CursorState::default(),
             second_hand: second_hand::SecondHandState::default(),
             sound: sound_effects::MenuSoundState::default(),
+            tech: tech_lists::MenuTechState::default(),
+            heal: healing::MenuHealState::default(),
+            figures: [MenuFigure::default(); MENU_FIGURES],
         }
     }
 
