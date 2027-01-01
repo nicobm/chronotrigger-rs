@@ -5,6 +5,7 @@ use crate::field::field_view::{field_layer_slide_x, field_layer_slide_y, field_v
 use crate::field::map_rooms::MapRoomsState;
 use crate::field::map_sides::MapSidesState;
 use crate::field::map_tiles_draw::{MapDrawTables, MapTilesWaiting};
+use crate::field::screen_shapes::ScreenShapesState;
 use crate::field::{
     field_tint_colour, FieldMap, FieldScreen, ObjectPalette, FIELD_LAYERS, FIELD_OBJECTS, LAYER_1,
     LAYER_3,
@@ -42,6 +43,7 @@ pub struct FieldVideo {
     pub waiting: MapTilesWaiting,
     pub sides: MapSidesState,
     pub rooms: MapRoomsState,
+    pub screen_shapes: ScreenShapesState,
 }
 
 impl FieldVideo {
@@ -69,6 +71,7 @@ impl FieldVideo {
             waiting: MapTilesWaiting::default(),
             sides: MapSidesState::default(),
             rooms: MapRoomsState::default(),
+            screen_shapes: ScreenShapesState::default(),
         }
     }
 }

@@ -194,6 +194,8 @@ native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
 native/ct/src/field/field_touch.c	-	excluded	Produces TouchGame for phone/tablet touch controls; the Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/field/tunnel_picture.c	src/field/tunnel_picture.rs	verified	Tunnel ground tiles/map, ground size edges, star ray tiles/sprites, ground/star/tint colours and picture make/show ported with tests
+native/ct/src/field/screen_shapes.c	src/field/screen_shapes.rs	verified	Shape grow/shrink circles, gate wipe, four-corner polygon, tint end, layer 3 circles and layer-show phases, shape windows/cuts and dialogue sparing ported with tests
+native/ct/src/field/tunnel_scene.c	src/field/tunnel_scene.rs	verified	Tunnel flight courses, round opening/closing window radius, flicker clock, frame display and flow completion/reset ported with tests
 native/ct/src/field/field_interrupts.c	src/field/field_interrupts.rs	verified	Frame work pad/time/choice/tiles/show order, screen take, quick-save checks/note and language changed via host trait ported with tests
 native/ct/src/field/event_special_scenes.c	src/field/event_special_scenes.rs	verified	Polygon effect, special scene dispatch and gates, light/tint grows/shrinks, layer effects, allow push and leave-for-scene flow via host trait ported with tests
 native/ct/src/field/dialogue_window.c	src/field/dialogue_window.rs	verified	Dialogue choice movement/touch answer, text start/line clearing/writing stops, wait/page/roll-up flow, place/speaker and dialogue start/close/again ported with tests

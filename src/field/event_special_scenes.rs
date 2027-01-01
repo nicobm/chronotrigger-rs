@@ -11,19 +11,19 @@ use crate::system::game::SceneRequest;
 use crate::system::window_shapes::{WipeState, WipeWay, window_wipe_start};
 
 const COMMAND_BYTES: u16 = 2;
-const EFFECT_NONE: u8 = 0;
-const EFFECT_LIGHT_GROWS: u8 = 1;
-const EFFECT_LIGHT_SHRINKS: u8 = 2;
-const EFFECT_GATE: u8 = 3;
-const EFFECT_TINT_GROWS: u8 = 4;
-const EFFECT_TINT_SHRINKS: u8 = 5;
-const EFFECT_POLYGON: u8 = 6;
-const EFFECT_LAYER_3_IN_CIRCLE: u8 = 7;
-const EFFECT_LAYER_3_CUT: u8 = 9;
-const EFFECT_TO_SCENE: u8 = 11;
-const EFFECT_CIRCLE_SHOWS_LAYER: u8 = 12;
-const EFFECT_RESTS: u8 = 13;
-const EFFECT_TINT_ENDS: u8 = 14;
+pub(crate) const EFFECT_NONE: u8 = 0;
+pub(crate) const EFFECT_LIGHT_GROWS: u8 = 1;
+pub(crate) const EFFECT_LIGHT_SHRINKS: u8 = 2;
+pub(crate) const EFFECT_GATE: u8 = 3;
+pub(crate) const EFFECT_TINT_GROWS: u8 = 4;
+pub(crate) const EFFECT_TINT_SHRINKS: u8 = 5;
+pub(crate) const EFFECT_POLYGON: u8 = 6;
+pub(crate) const EFFECT_LAYER_3_IN_CIRCLE: u8 = 7;
+pub(crate) const EFFECT_LAYER_3_CUT: u8 = 9;
+pub(crate) const EFFECT_TO_SCENE: u8 = 11;
+pub(crate) const EFFECT_CIRCLE_SHOWS_LAYER: u8 = 12;
+pub(crate) const EFFECT_RESTS: u8 = 13;
+pub(crate) const EFFECT_TINT_ENDS: u8 = 14;
 
 /// What leaving the field for a scene asks of the frame and scenes.
 pub trait FieldLeaveSceneHost {
