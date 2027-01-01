@@ -3,6 +3,8 @@
 //! This first wave ports the field's colour layer: the moving colour slots,
 //! the colour fades and the objects' own palettes.
 
+pub mod battle_handover;
+pub mod battle_return;
 pub mod colour_fades;
 pub mod colour_parts;
 pub mod choice_pointer;

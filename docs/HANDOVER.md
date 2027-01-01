@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 653 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 661 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 80.62% reference C bytes present, 78.40% verified
+- Translation ledger: 81.06% reference C bytes present, 78.84% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -152,7 +152,7 @@ is committed.
     task/fade/scroll-bar hooks, ported with tests. Every non-touch menu file
     is ported; remaining menu work is app-loop/task wiring and the desktop
     touch overlay (touch overlay stays excluded by design).
-  - field: colour layer, screen effects, tile animation, map scrolling/limits/block copy, walk pad, object movement/heading/ahead/rows/poses and event waits/sound/branches/switches/dialogue/facing/placement/animation/player-control/party-formation/party/variables/functions/conditions/map-change/belongings/values/layers/characters/palettes/start/screen-colour/object-jump/object-walk commands, party pictures, map layer setup/load/tile changes, walk ground/walls/scroll frame, party trail following, talk/chest search, event memory mapping, command tables, script runner, map tile/side/room drawing, field view/video, tile graphics loading, dialogue window maps/pointer/flow, credits lines, screen lines, object showing and sprite lists, special scene effects, frame interrupts, tunnel picture/scene, screen shapes, shared FieldState and field music/sound routing under `src/field/`, ported with tests (field_touch.c excluded for the desktop target). Remaining field modules: battle handover/return, place setup/requests, menu trip and the main field loop.
+  - field: colour layer, screen effects, tile animation, map scrolling/limits/block copy, walk pad, object movement/heading/ahead/rows/poses and event waits/sound/branches/switches/dialogue/facing/placement/animation/player-control/party-formation/party/variables/functions/conditions/map-change/belongings/values/layers/characters/palettes/start/screen-colour/object-jump/object-walk commands, party pictures, map layer setup/load/tile changes, walk ground/walls/scroll frame, party trail following, talk/chest search, event memory mapping, command tables, script runner, map tile/side/room drawing, field view/video, tile graphics loading, dialogue window maps/pointer/flow, credits lines, screen lines, object showing and sprite lists, special scene effects, frame interrupts, tunnel picture/scene, screen shapes, battle handover/return, shared FieldState and field music/sound routing under `src/field/`, ported with tests (field_touch.c excluded for the desktop target). Remaining field modules: place setup/requests, menu trip and the main field loop.
   - battle: item/money bag services under `src/battle/item_and_money_services.rs` (has/add/take item, can-pay/add-money/pay), ported with tests; rest of battle still unported.
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
