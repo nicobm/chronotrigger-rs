@@ -26,6 +26,8 @@ pub mod map_scroll_pixels;
 pub mod object_ahead;
 pub mod object_heading;
 pub mod object_move;
+pub mod object_poses;
+pub mod object_poses_run;
 pub mod object_rows;
 pub mod palette_animation;
 pub mod screen_fades;
@@ -112,6 +114,14 @@ pub const ANIMATION_STAND: u8 = 0;
 pub const ANIMATION_WALK: u8 = 1;
 pub const ANIMATION_RUN: u8 = 6;
 pub const GLINT: u8 = 112;
+pub const FIELD_FIGURE_TILES: u16 = 0x200;
+pub const FIGURE_ROOMS: u16 = 2;
+pub const FIELD_FIGURE_ROOM: u16 = 6 * 16;
+pub const FIELD_FIGURE_PALETTES: u8 = 8;
+pub const LOOK_SMALL: u8 = 0;
+pub const LOOK_HUGE: u8 = 3;
+pub const ANIMATION_RESTARTS: u8 = 0xFF;
+pub const ANIMATION_POSE_END: u8 = 0xFF;
 pub const PARTY_STAYS: u8 = 0;
 pub const PARTY_TWO_GO: u8 = 1;
 pub const PARTY_ONE_GOES: u8 = 2;
@@ -639,6 +649,27 @@ pub fn party_object(state: &FieldState, member: usize) -> Option<usize> {
     }
 }
 
+/// `object_tile`: the first tile of a sprite in an object's tile room.
+#[must_use]
+pub fn object_tile(
+    state: &FieldState,
+    object: usize,
+    sprite: usize,
+) -> u16 {
+    let made = state
+        .object_rooms
+        .get(object)
+        .map_or(0, |room| u16::from(room.made));
+    FIELD_FIGURE_TILES
+        .wrapping_add(
+            (object as u16)
+                .wrapping_mul(FIGURE_ROOMS)
+                .wrapping_add(made)
+                .wrapping_mul(FIELD_FIGURE_ROOM),
+        )
+        .wrapping_add((sprite / 8 * 32 + sprite % 8 * 2) as u16)
+}
+
 /// `ColourMixing`: which layers are mixed with the sub screen or tint.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ColourMixing {
@@ -806,6 +837,7 @@ pub struct FieldState {
     pub row_first: [u8; (OBJECT_ROW_END - OBJECT_ROW_FIRST) as usize],
     pub object_sprites: [[ObjectSprite; LOOK_SPRITES_MOST]; FIELD_OBJECTS],
     pub object_rooms: [ObjectRoom; FIELD_OBJECTS],
+    pub object_looks: [FigureLook; FIELD_OBJECTS],
     pub script_data: [u8; SCRIPT_BYTES],
     pub event_variables: [u16; EVENT_VARIABLES],
     pub field_leaves: FieldLeaves,
@@ -841,6 +873,7 @@ impl Default for FieldState {
             row_first: [NO_OBJECT; (OBJECT_ROW_END - OBJECT_ROW_FIRST) as usize],
             object_sprites: [[ObjectSprite::default(); LOOK_SPRITES_MOST]; FIELD_OBJECTS],
             object_rooms: [ObjectRoom::default(); FIELD_OBJECTS],
+            object_looks: [FigureLook::default(); FIELD_OBJECTS],
             script_data: [0; SCRIPT_BYTES],
             event_variables: [0; EVENT_VARIABLES],
             field_leaves: FieldLeaves::default(),
