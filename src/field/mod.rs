@@ -14,6 +14,8 @@ pub mod event_dialogue;
 pub mod event_object_animation;
 pub mod event_object_facing;
 pub mod event_object_place;
+pub mod event_party;
+pub mod event_party_formation;
 pub mod event_player_control;
 pub mod event_sound;
 pub mod event_waits;
@@ -68,7 +70,7 @@ pub const EVENT_FUNCTIONS: usize = 16;
 pub const EVENT_COMMANDS_A_TURN: u8 = 5;
 pub const OWN_SCRIPT_GATHER: u16 = 0x16FF;
 pub const OWN_SCRIPT_WALK: u16 = 0x171F;
-pub const OWN_SCRIPT_WALK_APART: u16 = 0x173F;
+pub const OWN_SCRIPT_WALK_APART: u16 = 0x20;
 pub const OWN_SCRIPT_PUSH: u16 = 0x177F;
 pub const OWN_SCRIPT_PUSH_TILE: u16 = OWN_SCRIPT_PUSH + 1;
 pub const MAP_SIDE: usize = 64;
@@ -110,6 +112,11 @@ pub const ANIMATION_STAND: u8 = 0;
 pub const ANIMATION_WALK: u8 = 1;
 pub const ANIMATION_RUN: u8 = 6;
 pub const GLINT: u8 = 112;
+pub const PARTY_STAYS: u8 = 0;
+pub const PARTY_TWO_GO: u8 = 1;
+pub const PARTY_ONE_GOES: u8 = 2;
+pub const PARTY_IS_THERE: u8 = 3;
+pub const PARTY_ALL_STARTED: u8 = 4;
 
 pub const OBJECT_LEADER: u8 = 0;
 pub const OBJECT_SECOND: u8 = 1;
@@ -619,6 +626,17 @@ pub fn event_function(state: &FieldState, object: u8, function: u8) -> u16 {
 pub fn object_to_tile(object: &mut FieldObject, column: u8, row: u8, in_x: u8, in_y: u8) {
     object.x = (u16::from(column) << 8) | u16::from(in_x);
     object.y = (u16::from(row) << 8) | u16::from(in_y);
+}
+
+/// `party_object`: the object standing for a party member, if there is one.
+#[must_use]
+pub fn party_object(state: &FieldState, member: usize) -> Option<usize> {
+    let object = state.field_party.members.get(member).copied()?;
+    if object == NO_OBJECT {
+        None
+    } else {
+        Some(usize::from(object))
+    }
 }
 
 /// `ColourMixing`: which layers are mixed with the sub screen or tint.

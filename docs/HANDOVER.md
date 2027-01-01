@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 596 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 598 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 69.68% reference C bytes present, 67.47% verified
+- Translation ledger: 70.02% reference C bytes present, 67.80% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.

@@ -192,6 +192,8 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/event_party.c	src/field/event_party.rs	verified	Party availability checks, join/leave/drop/equip commands, palette/type moves and menu host hooks ported with tests
+native/ct/src/field/event_party_formation.c	src/field/event_party_formation.rs	verified	Event send/gather party scripts, goals, sending/gathering counters and trail restart host hooks ported with tests
 native/ct/src/field/event_player_control.c	src/field/event_player_control.rs	verified	Event player control, pushable object push/touch and party lead/follow hooks ported with tests
 native/ct/src/field/event_object_place.c	src/field/event_object_place.rs	verified	Event solidity/script/walk speed, tile/exact placement, depth priority and show/hide commands ported with tests
 native/ct/src/field/event_object_facing.c	src/field/event_object_facing.rs	verified	Event object facing commands, variable side, other/member turn-towards and tile direction ported with tests
