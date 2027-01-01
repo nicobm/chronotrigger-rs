@@ -5,13 +5,20 @@
 
 pub mod colour_fades;
 pub mod colour_parts;
+pub mod dialogue_shades;
+pub mod event_compare;
+pub mod event_movies;
 pub mod palette_animation;
+pub mod screen_fades;
 pub mod sprite_palettes;
+pub mod tile_animation;
 
 use crate::data::tables::field::{
-    FieldMovingTables, FieldFiguresTables, FieldScreenTables, FigureLook, PlaceColourMove,
+    FieldFiguresTables, FieldMovingTables, FieldScreenTables, FigureLook, PlaceColourMove,
     PlaceRecord, PLACE_COLOUR_MOVES, PLACE_PALETTES, PLACE_PALETTE_COLOURS,
 };
+use crate::video::lines::ColourRegion;
+use crate::world::text::TextWriter;
 
 pub const FIELD_OBJECTS: usize = 64;
 pub const NO_OBJECT: u8 = 0xFF;
@@ -24,6 +31,19 @@ pub const MOVING_COLOURS: usize = 12;
 pub const EVENT_COLOUR_MOVES: usize = 8;
 pub const SPRITE_COLOURS: usize = 128;
 pub const ABILITIES: usize = 7;
+pub const FIELD_LAYERS: usize = 3;
+pub const LAYER_1: usize = 0;
+pub const LAYER_2: usize = 1;
+pub const LAYER_3: usize = 2;
+pub const SPRITES: usize = 128;
+pub const DIALOGUE_OPEN_LINES: i32 = 0x28;
+pub const DIALOGUE_LINES: usize = 4;
+pub const NO_DIALOGUE_LIST: u8 = 0xFF;
+pub const FOR_THE_BUTTON: u16 = 0xFFFF;
+pub const NO_HAND: u8 = 0x80;
+pub const DIALOGUE_BY_GAME: u8 = 0;
+pub const DIALOGUE_TOP: u8 = 1;
+pub const DIALOGUE_BOTTOM: u8 = 2;
 
 pub const OBJECT_LEADER: u8 = 0;
 pub const OBJECT_SECOND: u8 = 1;
@@ -113,6 +133,111 @@ pub struct FieldObject {
     pub text_shown: bool,
     pub wait_turns: u8,
     pub result: u16,
+}
+
+/// `ColourMixing`: which layers are mixed with the sub screen or tint.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ColourMixing {
+    pub layers: u8,
+    pub subtract: bool,
+    pub half: bool,
+}
+
+/// `Tint`: the fixed colour, one strength in some of its three parts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tint {
+    pub parts: u8,
+    pub strength: u8,
+}
+
+/// `field_tint_colour`: the fixed colour as the picture sees it.
+#[must_use]
+pub const fn field_tint_colour(tint: Tint) -> u16 {
+    let strength = (tint.strength & 31) as u16;
+    (if tint.parts & 1 != 0 { strength } else { 0 })
+        | (if tint.parts & 2 != 0 { strength << 5 } else { 0 })
+        | (if tint.parts & 4 != 0 { strength << 10 } else { 0 })
+}
+
+/// `FieldScreen`: how the place is seen, and its colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FieldScreen {
+    pub scroll_x: [i32; FIELD_LAYERS],
+    pub scroll_y: [i32; FIELD_LAYERS],
+    pub main: u8,
+    pub sub: u8,
+    pub mixing: ColourMixing,
+    pub tint: Tint,
+    pub unmixed: ColourRegion,
+    pub brightness: u8,
+    pub shake_x: i16,
+    pub shake_y: i16,
+    pub waves: [bool; FIELD_LAYERS],
+    pub wave_line: u8,
+}
+
+impl Default for FieldScreen {
+    fn default() -> Self {
+        Self {
+            scroll_x: [0; FIELD_LAYERS],
+            scroll_y: [0; FIELD_LAYERS],
+            main: 0,
+            sub: 0,
+            mixing: ColourMixing::default(),
+            tint: Tint::default(),
+            unmixed: ColourRegion::Never,
+            brightness: 0,
+            shake_x: 0,
+            shake_y: 0,
+            waves: [false; FIELD_LAYERS],
+            wave_line: 0,
+        }
+    }
+}
+
+/// `ScreenFade`: one of the two whole-picture fades.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScreenFade {
+    pub goes_on: bool,
+    pub goal: u8,
+    pub frames: u8,
+    pub left: u8,
+}
+
+/// `DialogueShade`: the grey mixed into one line of the dialogue window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DialogueShade {
+    pub strength: u8,
+    pub subtract: bool,
+}
+
+/// `Dialogue`: the dialogue window's state.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Dialogue {
+    pub step: u8,
+    pub list: u8,
+    pub text: u8,
+    pub own_text: bool,
+    pub place_wanted: u8,
+    pub place: u8,
+    pub open_lines: u8,
+    pub line: u8,
+    pub speaker: u8,
+    pub wait: u16,
+    pub choice: u8,
+    pub first_line: u8,
+    pub last_line: u8,
+    pub hand_line: u8,
+    pub answer: u8,
+    pub writer: TextWriter,
+}
+
+
+impl Dialogue {
+    #[must_use]
+    pub const fn is_open(&self) -> bool {
+        self.place != 0
+    }
 }
 
 /// `MovingColours`: a run of colours that moves.
