@@ -26,6 +26,7 @@ pub mod list_slide;
 pub mod main_screen;
 pub mod member_values;
 pub mod memory_setup;
+pub mod name_entry;
 pub mod mode_choice;
 pub mod exchange_screen;
 pub mod order_drawing;
@@ -313,6 +314,8 @@ pub struct MenuState {
     pub main_choice: u8,
     pub member_cursor: u8,
     pub member_scroll: u8,
+    pub name: name_entry::MenuNameState,
+    pub leave_button_held: bool,
 }
 
 impl MenuState {
@@ -366,6 +369,8 @@ impl MenuState {
             main_choice: 0,
             member_cursor: 0,
             member_scroll: 0,
+            name: name_entry::MenuNameState::default(),
+            leave_button_held: false,
         }
     }
 
