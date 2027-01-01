@@ -1,0 +1,14 @@
+//! The display and surrounding-loop calls the battle rules make.
+
+use crate::battle::state::BattleState;
+use crate::system::flow::Flow;
+
+/// What the battle rules ask of the battle display and the outer loop.
+pub trait BattleHost {
+    fn battle_gfx_ask_places(&mut self, state: &mut BattleState);
+    fn battle_gfx_find_group(&mut self, state: &mut BattleState);
+    fn battle_gfx_act(&mut self, state: &mut BattleState) -> Flow;
+    fn battle_gfx_clear_fallen(&mut self, state: &mut BattleState) -> Flow;
+    fn battle_enter_points(&mut self, state: &mut BattleState);
+    fn battle_gfx_may_not_choose(&mut self, state: &mut BattleState, member: u8);
+}

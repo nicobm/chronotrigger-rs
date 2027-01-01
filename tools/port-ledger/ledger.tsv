@@ -240,6 +240,21 @@ native/ct/src/field/event_values.c	src/field/event_values.rs	verified	Result fro
 native/ct/src/field/field_sound.c	src/field/field_sound.rs	verified	Place music start, door/chest sound at leader, battle music switch and post-battle music restore via music host trait ported with tests
 native/ct/src/field/party_pictures.c	src/field/party_pictures.rs	verified	Party walk/run/stand/idle/climb/choice pictures, pace from speeds and facing selection ported with tests
 native/ct/src/battle/item_and_money_services.c	src/battle/item_and_money_services.rs	verified	Bag place lookup, has/add/take item and can-pay/add-money/pay services ported with tests
+native/ct/src/battle/target_lists.c	src/battle/target_lists.rs	verified	Target clear/add/aim, drawn order, target choice dispatch, main/other target ordering and action/enemy-fall flow hand-over ported with tests
+native/ct/src/battle/target_choice_lists.c	src/battle/target_choice_lists.rs	verified	Whole-party, self, last attacker, enemy sides and fixed enemy place target choices ported with tests
+native/ct/src/battle/target_choice_search.c	src/battle/target_choice_search.rs	verified	Chance, nearest/farthest, weakest/strongest member and enemy and other-enemy choices ported with tests
+native/ct/src/battle/target_choice_states.c	src/battle/target_choice_states.rs	verified	Asleep member target choice with drawn-order preference ported with tests
+native/ct/src/battle/target_areas.c	src/battle/target_areas.rs	verified	Strike area partners, middle fighter and search-area setup via display host ported with tests
+native/ct/src/battle/enemy_conditions_target.c	src/battle/enemy_conditions_target.rs	verified	Always, half-life, state, kind, HP and figure threshold script conditions ported with tests
+native/ct/src/battle/enemy_conditions_place.c	src/battle/enemy_conditions_place.rs	verified	Within 32/48 dots and own-place script conditions via display host ported with tests
+native/ct/src/battle/enemy_conditions_battle.c	src/battle/enemy_conditions_battle.rs	verified	Enemy presence, counts, counter, chance, only-kind and struck-down conditions plus dispatch ported with tests
+native/ct/src/battle/items_and_records_back.c	src/battle/items_and_records_back.rs	verified	Party record write-back, chosen-item give-back and battle item bag return ported with tests
+native/ct/src/battle/member_gauges.c	src/battle/member_gauges.rs	verified	Take menu, give all menus, fixed show orders, close menus, speed-state waits and technique gauge restarts ported with tests
+native/ct/src/battle/menus_taken_back.c	src/battle/menus_taken_back.rs	verified	Can-take-part state checks and taking back marked members orders with host menu close ported with tests
+native/ct/src/battle/shared_tech_partners.c	src/battle/shared_tech_partners.rs	verified	Shared-technique group checks and marked partner order drop ported with tests
+native/ct/src/battle/attack_strength.c	src/battle/attack_strength.rs	verified	Strength kinds, state modifiers, wake target and target defence ported with tests
+native/ct/src/battle/attack_effects.c	src/battle/attack_effects.rs	verified	Added effects (critical, scale, kind, fallen, clock, states, elements, halving, felling, clear bits) ported with tests
+native/ct/src/battle/item_theft.c	src/battle/item_theft.rs	verified	Thief chance, better-loot roll, robbed/dropped item once-only theft and battle win item hook ported with tests
 native/ct/src/battle/item_menu_list.c	src/battle/item_menu_list.rs	verified	Usable item check, battle item entry, bag item list and party weapon list ported with tests
 native/ct/src/battle/item_won.c	src/battle/item_won.rs	verified	Battle win item bag/kept distinction, delayed won-item listing into battle items and merging counts ported with tests
 native/ct/src/battle/enemy_conditions_hit.c	src/battle/enemy_conditions_hit.rs	verified	Last-hit technique, number, sort and element script conditions ported with tests

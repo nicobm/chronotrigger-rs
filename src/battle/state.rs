@@ -77,6 +77,7 @@ pub const LONGEST_WAIT: u8 = 0xFF;
 pub const PART_NONE: u16 = 0xFFFF;
 pub const NO_SCRIPT_ACTION: u16 = 0xFFFF;
 pub const MOST_DAMAGE: u32 = 9999;
+pub const MOST_DEFENCE: u32 = 255;
 pub const MOST_HIT_POINTS: u32 = 999;
 pub const MOST_MAGIC_POINTS: u32 = 99;
 pub const MOST_FIGURE: u32 = 99;
