@@ -51,9 +51,11 @@ emulated; the game's rules, data formats, sound program, fixed-point
 arithmetic and original quirks are translated 1:1 into safe Rust.
 
 - Rust 2024, `#![forbid(unsafe_code)]`, no `unwrap`/`panic` lint violations.
-- `winit` Wayland-only, `wgpu` Vulkan (or GL/EGL), `ab_glyph`, `png`,
-  `flate2` pure-Rust backend.
-- `oxisound` + `oxisound-pulse` audio over PulseAudio/PipeWire sockets.
+- Pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit` on
+  `wayland-backend`'s `rs` backend, `calloop` event loop, `wl_shm` framebuffer
+  presentation) and pure-Rust XKB keymap handling (`wayland-keyboard`).
+- `wgpu` Vulkan (or GL/EGL) backend probe, `oxisound` + `oxisound-pulse`
+  audio over PulseAudio/PipeWire sockets.
 - Every repository tool is written in Rust.
 
 ## Translation Ledger

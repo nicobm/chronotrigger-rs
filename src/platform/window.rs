@@ -1,15 +1,21 @@
-//! Wayland window and `wgpu` presenter (pure Vulkan by default, pure
-//! OpenGL/EGL via `--no-default-features --features gl`).
+//! Wayland window and framebuffer presenter.
 //!
-//! The game renders into an RGBA [`Framebuffer`] supplied by the application;
-//! the window presents it through a simple textured-quad pipeline while
-//! preserving the application-chosen aspect ratio. No X11, no SDL, no C.
+//! Uses the pure-Rust `wayland-backend` `rs` backend through
+//! `wayland-client`/`smithay-client-toolkit`; no `libwayland` C client is
+//! loaded or linked. The game renders into an RGBA [`Framebuffer`]; the
+//! window presents it through a shared-memory (`wl_shm`) buffer while
+//! preserving the chosen fullscreen state. The `wgpu` probe remains the
+//! compiled Vulkan/OpenGL backend check. No X11, no SDL, no C.
 
 use std::sync::Mutex;
 
 use crate::platform::input::Input;
 
 static PENDING_FULL_SCREEN: Mutex<Option<bool>> = Mutex::new(None);
+
+const INITIAL_WIDTH: u32 = 960;
+const INITIAL_HEIGHT: u32 = 720;
+const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
 
 /// Human-readable graphics backend selected at compile time.
 #[cfg(all(feature = "vulkan", not(feature = "gl")))]
@@ -144,729 +150,1147 @@ pub fn run_headless(app: &mut impl App, frames: u32, mut feed: impl FnMut(u32) -
     }
 }
 
+/// Scales a logical RGBA framebuffer into a little-endian `wl_shm`
+/// `Argb8888` canvas (`B, G, R, A` bytes) using nearest-neighbour sampling.
+fn scale_rgba_to_argb(src: &Framebuffer, dst: &mut [u8], width: u32, height: u32) {
+    let pixels = width as usize * height as usize;
+    if pixels == 0 || dst.len() < pixels * 4 {
+        return;
+    }
+    if src.width == 0 || src.height == 0 || src.pixels.len() < src.width as usize * src.height as usize * 4 {
+        dst[..pixels * 4].fill(0);
+        return;
+    }
+    for y in 0..height {
+        let sy = ((u64::from(y) * u64::from(src.height)) / u64::from(height.max(1))) as u32;
+        let row_src = sy as usize * src.width as usize;
+        let row_dst = y as usize * width as usize;
+        for x in 0..width {
+            let sx = ((u64::from(x) * u64::from(src.width)) / u64::from(width.max(1))) as u32;
+            let si = (row_src + sx as usize) * 4;
+            let di = (row_dst + x as usize) * 4;
+            if let (Some(s), Some(d)) = (
+                src.pixels.get(si..si + 4),
+                dst.get_mut(di..di + 4),
+            ) {
+                d[0] = s[2];
+                d[1] = s[1];
+                d[2] = s[0];
+                d[3] = 0xFF;
+            }
+        }
+    }
+}
+
 #[cfg(feature = "platform")]
-fn vk_from_key(key: winit::keyboard::KeyCode) -> Option<u8> {
-    use winit::keyboard::KeyCode;
+fn vk_from_physical(key: wkb::PhysicalKey) -> Option<u8> {
+    use wkb::PhysicalKey as K;
     Some(match key {
-        KeyCode::Backspace => 0x08,
-        KeyCode::Tab => 0x09,
-        KeyCode::Enter => 0x0D,
-        KeyCode::ShiftLeft | KeyCode::ShiftRight => 0x10,
-        KeyCode::ControlLeft => 0x11,
-        KeyCode::ControlRight => 0xA3,
-        KeyCode::AltLeft => 0x12,
-        KeyCode::AltRight => 0xA5,
-        KeyCode::CapsLock => 0x14,
-        KeyCode::Escape => 0x1B,
-        KeyCode::Space => 0x20,
-        KeyCode::ArrowLeft => 0x25,
-        KeyCode::ArrowUp => 0x26,
-        KeyCode::ArrowRight => 0x27,
-        KeyCode::ArrowDown => 0x28,
-        KeyCode::Digit0 => b'0',
-        KeyCode::Digit1 => b'1',
-        KeyCode::Digit2 => b'2',
-        KeyCode::Digit3 => b'3',
-        KeyCode::Digit4 => b'4',
-        KeyCode::Digit5 => b'5',
-        KeyCode::Digit6 => b'6',
-        KeyCode::Digit7 => b'7',
-        KeyCode::Digit8 => b'8',
-        KeyCode::Digit9 => b'9',
-        KeyCode::KeyA => b'A',
-        KeyCode::KeyB => b'B',
-        KeyCode::KeyC => b'C',
-        KeyCode::KeyD => b'D',
-        KeyCode::KeyE => b'E',
-        KeyCode::KeyF => b'F',
-        KeyCode::KeyG => b'G',
-        KeyCode::KeyH => b'H',
-        KeyCode::KeyI => b'I',
-        KeyCode::KeyJ => b'J',
-        KeyCode::KeyK => b'K',
-        KeyCode::KeyL => b'L',
-        KeyCode::KeyM => b'M',
-        KeyCode::KeyN => b'N',
-        KeyCode::KeyO => b'O',
-        KeyCode::KeyP => b'P',
-        KeyCode::KeyQ => b'Q',
-        KeyCode::KeyR => b'R',
-        KeyCode::KeyS => b'S',
-        KeyCode::KeyT => b'T',
-        KeyCode::KeyU => b'U',
-        KeyCode::KeyV => b'V',
-        KeyCode::KeyW => b'W',
-        KeyCode::KeyX => b'X',
-        KeyCode::KeyY => b'Y',
-        KeyCode::KeyZ => b'Z',
-        KeyCode::Semicolon => 0xBA,
-        KeyCode::Equal => 0xBB,
-        KeyCode::Comma => 0xBC,
-        KeyCode::Minus => 0xBD,
-        KeyCode::Period => 0xBE,
-        KeyCode::Slash => 0xBF,
-        KeyCode::Backquote => 0xC0,
-        KeyCode::BracketLeft => 0xDB,
-        KeyCode::Backslash => 0xDC,
-        KeyCode::BracketRight => 0xDD,
-        KeyCode::Quote => 0xDE,
-        KeyCode::F1 => 0x70,
-        KeyCode::F2 => 0x71,
-        KeyCode::F3 => 0x72,
-        KeyCode::F4 => 0x73,
-        KeyCode::F5 => 0x74,
-        KeyCode::F6 => 0x75,
-        KeyCode::F7 => 0x76,
-        KeyCode::F8 => 0x77,
-        KeyCode::F9 => 0x78,
-        KeyCode::F10 => 0x79,
-        KeyCode::F11 => 0x7A,
-        KeyCode::F12 => 0x7B,
-        KeyCode::Delete => 0x2E,
-        KeyCode::Insert => 0x2D,
-        KeyCode::Home => 0x24,
-        KeyCode::End => 0x23,
-        KeyCode::PageUp => 0x21,
-        KeyCode::PageDown => 0x22,
+        K::Backspace => 0x08,
+        K::Tab => 0x09,
+        K::Enter => 0x0D,
+        K::ShiftLeft | K::ShiftRight => 0x10,
+        K::ControlLeft => 0x11,
+        K::ControlRight => 0xA3,
+        K::AltLeft => 0x12,
+        K::AltRight => 0xA5,
+        K::CapsLock => 0x14,
+        K::Escape => 0x1B,
+        K::Space => 0x20,
+        K::ArrowLeft => 0x25,
+        K::ArrowUp => 0x26,
+        K::ArrowRight => 0x27,
+        K::ArrowDown => 0x28,
+        K::Digit0 => b'0',
+        K::Digit1 => b'1',
+        K::Digit2 => b'2',
+        K::Digit3 => b'3',
+        K::Digit4 => b'4',
+        K::Digit5 => b'5',
+        K::Digit6 => b'6',
+        K::Digit7 => b'7',
+        K::Digit8 => b'8',
+        K::Digit9 => b'9',
+        K::KeyA => b'A',
+        K::KeyB => b'B',
+        K::KeyC => b'C',
+        K::KeyD => b'D',
+        K::KeyE => b'E',
+        K::KeyF => b'F',
+        K::KeyG => b'G',
+        K::KeyH => b'H',
+        K::KeyI => b'I',
+        K::KeyJ => b'J',
+        K::KeyK => b'K',
+        K::KeyL => b'L',
+        K::KeyM => b'M',
+        K::KeyN => b'N',
+        K::KeyO => b'O',
+        K::KeyP => b'P',
+        K::KeyQ => b'Q',
+        K::KeyR => b'R',
+        K::KeyS => b'S',
+        K::KeyT => b'T',
+        K::KeyU => b'U',
+        K::KeyV => b'V',
+        K::KeyW => b'W',
+        K::KeyX => b'X',
+        K::KeyY => b'Y',
+        K::KeyZ => b'Z',
+        K::Semicolon => 0xBA,
+        K::Equal => 0xBB,
+        K::Comma => 0xBC,
+        K::Minus => 0xBD,
+        K::Period => 0xBE,
+        K::Slash => 0xBF,
+        K::Backquote => 0xC0,
+        K::BracketLeft => 0xDB,
+        K::Backslash => 0xDC,
+        K::BracketRight => 0xDD,
+        K::Quote => 0xDE,
+        K::F1 => 0x70,
+        K::F2 => 0x71,
+        K::F3 => 0x72,
+        K::F4 => 0x73,
+        K::F5 => 0x74,
+        K::F6 => 0x75,
+        K::F7 => 0x76,
+        K::F8 => 0x77,
+        K::F9 => 0x78,
+        K::F10 => 0x79,
+        K::F11 => 0x7A,
+        K::F12 => 0x7B,
+        K::Delete => 0x2E,
+        K::Insert => 0x2D,
+        K::Home => 0x24,
+        K::End => 0x23,
+        K::PageUp => 0x21,
+        K::PageDown => 0x22,
+        _ => return None,
+    })
+}
+
+/// Fallback physical evdev -> Windows virtual-key map used only if the
+/// compositor's XKB keymap has not been parsed yet or failed to parse.
+#[cfg(feature = "platform")]
+fn vk_from_evdev(code: u32) -> Option<u8> {
+    Some(match code {
+        1 => 0x1B,
+        2 => b'1',
+        3 => b'2',
+        4 => b'3',
+        5 => b'4',
+        6 => b'5',
+        7 => b'6',
+        8 => b'7',
+        9 => b'8',
+        10 => b'9',
+        11 => b'0',
+        12 => 0xBD,
+        13 => 0xBB,
+        14 => 0x08,
+        15 => 0x09,
+        16 => b'Q',
+        17 => b'W',
+        18 => b'E',
+        19 => b'R',
+        20 => b'T',
+        21 => b'Y',
+        22 => b'U',
+        23 => b'I',
+        24 => b'O',
+        25 => b'P',
+        26 => 0xDB,
+        27 => 0xDD,
+        28 => 0x0D,
+        29 => 0x11,
+        30 => b'A',
+        31 => b'S',
+        32 => b'D',
+        33 => b'F',
+        34 => b'G',
+        35 => b'H',
+        36 => b'J',
+        37 => b'K',
+        38 => b'L',
+        39 => 0xBA,
+        40 => 0xDE,
+        41 => 0xC0,
+        42 => 0x10,
+        43 => 0xDC,
+        44 => b'Z',
+        45 => b'X',
+        46 => b'C',
+        47 => b'V',
+        48 => b'B',
+        49 => b'N',
+        50 => b'M',
+        51 => 0xBC,
+        52 => 0xBE,
+        53 => 0xBF,
+        54 => 0x10,
+        56 => 0x12,
+        57 => 0x20,
+        58 => 0x14,
+        59 => 0x70,
+        60 => 0x71,
+        61 => 0x72,
+        62 => 0x73,
+        63 => 0x74,
+        64 => 0x75,
+        65 => 0x76,
+        66 => 0x77,
+        67 => 0x78,
+        68 => 0x79,
+        87 => 0x7A,
+        88 => 0x7B,
+        97 => 0xA3,
+        100 => 0xA5,
+        102 => 0x24,
+        103 => 0x26,
+        104 => 0x21,
+        105 => 0x25,
+        106 => 0x27,
+        107 => 0x23,
+        108 => 0x28,
+        109 => 0x22,
+        110 => 0x2D,
+        111 => 0x2E,
         _ => return None,
     })
 }
 
 #[cfg(feature = "platform")]
 mod backend {
+    use std::fs::File;
+    use std::io::Read as _;
+    use std::num::NonZeroU32;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use wgpu::util::DeviceExt;
-    use winit::application::ApplicationHandler;
-    use winit::event::{ElementState, KeyEvent, WindowEvent};
-    use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-    use winit::keyboard::PhysicalKey;
-    use winit::platform::wayland::EventLoopBuilderExtWayland;
-    use winit::window::{Fullscreen, Window, WindowAttributes};
+    use smithay_client_toolkit::reexports::calloop::EventLoop;
+    use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
+    use smithay_client_toolkit::reexports::client::protocol::{
+        wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface, wl_touch,
+    };
+    use smithay_client_toolkit::reexports::client::{
+        globals::registry_queue_init, Connection, Dispatch, Proxy, QueueHandle, WEnum,
+    };
+    use smithay_client_toolkit::reexports::csd_frame::{
+        DecorationsFrame, FrameAction, FrameClick, ResizeEdge,
+    };
+    use smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_toplevel::ResizeEdge as XdgResizeEdge;
+    use smithay_client_toolkit::{
+        compositor::{CompositorHandler, CompositorState},
+        delegate_compositor, delegate_output, delegate_pointer, delegate_registry, delegate_seat,
+        delegate_shm, delegate_subcompositor, delegate_touch, delegate_xdg_shell,
+        delegate_xdg_window,
+        output::{OutputHandler, OutputState},
+        registry::{ProvidesRegistryState, RegistryState},
+        registry_handlers,
+        seat::{
+            pointer::{
+                CursorIcon, PointerData, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec,
+                ThemedPointer,
+            },
+            touch::TouchHandler,
+            Capability, SeatHandler, SeatState,
+        },
+        shell::{
+            xdg::{
+                fallback_frame::FallbackFrame,
+                window::{DecorationMode, Window, WindowConfigure, WindowDecorations, WindowHandler},
+                XdgShell, XdgSurface,
+            },
+            WaylandSurface,
+        },
+        shm::{
+            slot::{Buffer, SlotPool},
+            Shm, ShmHandler,
+        },
+        subcompositor::SubcompositorState,
+    };
+    use wkb::WKB;
 
-    use super::{App, Framebuffer};
-    use crate::platform::input::{push_key, push_pointer, push_touch, sample_input};
+    use super::{
+        FRAME_INTERVAL, INITIAL_HEIGHT, INITIAL_WIDTH, App, Framebuffer, vk_from_evdev,
+        vk_from_physical,
+    };
+    use crate::platform::input::{
+        focus_lost, push_key, push_pointer, push_touch, sample_input,
+    };
     use crate::platform::{self, display_info, set_display_size, set_full_screen_state};
     use crate::GAME_TITLE;
 
-    const SHADER: &str = r#"
-struct VertexInput {
-    @location(0) pos: vec2f,
-    @location(1) uv: vec2f,
-};
-struct VertexOutput {
-    @builtin(position) position: vec4f,
-    @location(0) uv: vec2f,
-};
-@vertex
-fn vs_main(input: VertexInput) -> VertexOutput {
-    var out: VertexOutput;
-    out.position = vec4f(input.pos, 0.0, 1.0);
-    out.uv = input.uv;
-    return out;
-}
-@group(0) @binding(0) var frame_tex: texture_2d<f32>;
-@group(0) @binding(1) var frame_sampler: sampler;
-@fragment
-fn fs_main(input: VertexOutput) -> @location(0) vec4f {
-    return textureSample(frame_tex, frame_sampler, input.uv);
-}
-"#;
-
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct Vertex {
-        pos: [f32; 2],
-        uv: [f32; 2],
-    }
-
-    struct Gpu {
-        window: Arc<Window>,
-        surface: wgpu::Surface<'static>,
-        device: wgpu::Device,
-        queue: wgpu::Queue,
-        config: wgpu::SurfaceConfiguration,
-        pipeline: wgpu::RenderPipeline,
-        bind_layout: wgpu::BindGroupLayout,
-        sampler: wgpu::Sampler,
-        vertex_buffer: wgpu::Buffer,
-        texture: wgpu::Texture,
-        bind_group: wgpu::BindGroup,
-    }
-
-    impl Gpu {
-        fn request_backend(
-            event_loop: &ActiveEventLoop,
-            window: &Arc<Window>,
-            backend: wgpu::Backends,
-        ) -> Result<(wgpu::Instance, wgpu::Surface<'static>, wgpu::Adapter), String> {
-            let mut desc = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(
-                event_loop.owned_display_handle(),
-            ));
-            desc.backends = backend;
-            let instance = wgpu::Instance::new(desc);
-            let surface = instance
-                .create_surface(window.clone())
-                .map_err(|e| format!("{backend:?} surface: {e}"))?;
-            let adapter = pollster::block_on(instance.request_adapter(
-                &wgpu::RequestAdapterOptions {
-                    power_preference: wgpu::PowerPreference::HighPerformance,
-                    compatible_surface: Some(&surface),
-                    force_fallback_adapter: false,
-                    apply_limit_buckets: false,
-                },
-            ))
-            .map_err(|e| format!("{backend:?} adapter: {e}"))?;
-            Ok((instance, surface, adapter))
-        }
-
-        #[allow(clippy::too_many_arguments)]
-        fn new(
-            event_loop: &ActiveEventLoop,
-            window: Arc<Window>,
-            surface: wgpu::Surface<'static>,
-            adapter: wgpu::Adapter,
-            width: u32,
-            height: u32,
-        ) -> Result<Self, String> {
-            let (device, queue) = pollster::block_on(adapter.request_device(
-                &wgpu::DeviceDescriptor {
-                    label: Some("chrono-trigger-gpu"),
-                    required_features: wgpu::Features::empty(),
-                    required_limits: wgpu::Limits::downlevel_webgl2_defaults()
-                        .using_resolution(adapter.limits()),
-                    default_queue: wgpu::QueueDescriptor::default(),
-                    experimental_features: wgpu::ExperimentalFeatures::default(),
-                    memory_hints: wgpu::MemoryHints::default(),
-                    trace: wgpu::Trace::Off,
-                },
-            ))
-            .map_err(|e| format!("GPU device: {e}"))?;
-            let caps = surface.get_capabilities(&adapter);
-            let format = caps
-                .formats
-                .iter()
-                .copied()
-                .find(|f| {
-                    matches!(
-                        f,
-                        wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm
-                    )
-                })
-                .or_else(|| caps.formats.first().copied())
-                .ok_or_else(|| String::from("no surface texture format"))?;
-            let mut config = surface
-                .get_default_config(&adapter, width.max(1), height.max(1))
-                .ok_or_else(|| String::from("no surface configuration"))?;
-            config.format = format;
-            config.present_mode = caps
-                .present_modes
-                .iter()
-                .copied()
-                .find(|m| *m == wgpu::PresentMode::AutoVsync)
-                .or_else(|| caps.present_modes.first().copied())
-                .unwrap_or(wgpu::PresentMode::Fifo);
-            surface.configure(&device, &config);
-
-            let bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("chrono-trigger-frame-bind-layout"),
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            multisampled: false,
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                        count: None,
-                    },
-                ],
-            });
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("chrono-trigger-pipeline-layout"),
-                bind_group_layouts: &[Some(&bind_layout)],
-                immediate_size: 0,
-            });
-            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("chrono-trigger-present-shader"),
-                source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-            });
-            let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("chrono-trigger-present-pipeline"),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<Vertex>() as u64,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &[
-                            wgpu::VertexAttribute {
-                                format: wgpu::VertexFormat::Float32x2,
-                                offset: 0,
-                                shader_location: 0,
-                            },
-                            wgpu::VertexAttribute {
-                                format: wgpu::VertexFormat::Float32x2,
-                                offset: 8,
-                                shader_location: 1,
-                            },
-                        ],
-                    })],
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs_main"),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            });
-            let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("chrono-trigger-frame-sampler"),
-                address_mode_u: wgpu::AddressMode::ClampToEdge,
-                address_mode_v: wgpu::AddressMode::ClampToEdge,
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            });
-            let vertices = [
-                Vertex {
-                    pos: [-1.0, 1.0],
-                    uv: [0.0, 0.0],
-                },
-                Vertex {
-                    pos: [1.0, 1.0],
-                    uv: [1.0, 0.0],
-                },
-                Vertex {
-                    pos: [-1.0, -1.0],
-                    uv: [0.0, 1.0],
-                },
-                Vertex {
-                    pos: [1.0, -1.0],
-                    uv: [1.0, 1.0],
-                },
-            ];
-            let mut vertex_bytes = Vec::with_capacity(vertices.len() * 16);
-            for vertex in &vertices {
-                for value in [vertex.pos[0], vertex.pos[1], vertex.uv[0], vertex.uv[1]] {
-                    vertex_bytes.extend_from_slice(&value.to_le_bytes());
-                }
-            }
-            let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("chrono-trigger-present-vertices"),
-                contents: &vertex_bytes,
-                usage: wgpu::BufferUsages::VERTEX,
-            });
-            let (texture, bind_group) = Self::make_texture(&device, &bind_layout, &sampler, 256, 224);
-            let _ = event_loop;
-            Ok(Self {
-                window,
-                surface,
-                device,
-                queue,
-                config,
-                pipeline,
-                bind_layout,
-                sampler,
-                vertex_buffer,
-                texture,
-                bind_group,
-            })
-        }
-
-        fn make_texture(
-            device: &wgpu::Device,
-            layout: &wgpu::BindGroupLayout,
-            sampler: &wgpu::Sampler,
-            width: u32,
-            height: u32,
-        ) -> (wgpu::Texture, wgpu::BindGroup) {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("chrono-trigger-frame-texture"),
-                size: wgpu::Extent3d {
-                    width: width.max(1),
-                    height: height.max(1),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            });
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("chrono-trigger-frame-bind"),
-                layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(sampler),
-                    },
-                ],
-            });
-            (texture, bind_group)
-        }
-
-        fn present(&mut self, framebuffer: &Framebuffer) {
-            if framebuffer.width == 0 || framebuffer.height == 0 {
-                return;
-            }
-            let tex_size = self.texture.size();
-            if tex_size.width != framebuffer.width || tex_size.height != framebuffer.height {
-                let (texture, bind_group) = Self::make_texture(
-                    &self.device,
-                    &self.bind_layout,
-                    &self.sampler,
-                    framebuffer.width,
-                    framebuffer.height,
-                );
-                self.texture = texture;
-                self.bind_group = bind_group;
-            }
-            self.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &framebuffer.pixels,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(framebuffer.width * 4),
-                    rows_per_image: Some(framebuffer.height),
-                },
-                wgpu::Extent3d {
-                    width: framebuffer.width,
-                    height: framebuffer.height,
-                    depth_or_array_layers: 1,
-                },
-            );
-            let frame = match self.surface.get_current_texture() {
-                wgpu::CurrentSurfaceTexture::Success(frame)
-                | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                    self.surface.configure(&self.device, &self.config);
-                    return;
-                }
-                _ => return,
-            };
-            let view = frame
-                .texture
-                .create_view(&wgpu::TextureViewDescriptor::default());
-            let mut encoder = self
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("chrono-trigger-present-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.pipeline);
-                pass.set_bind_group(0, &self.bind_group, &[]);
-                pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-                pass.draw(0..4, 0..1);
-            }
-            self.queue.submit(std::iter::once(encoder.finish()));
-            self.queue.present(frame);
-        }
-
-        fn resize(&mut self, width: u32, height: u32) {
-            if width == 0 || height == 0 {
-                return;
-            }
-            self.config.width = width;
-            self.config.height = height;
-            self.surface.configure(&self.device, &self.config);
-            set_display_size(width as i32, height as i32);
-        }
-    }
-
-    struct Handler<A: App> {
-        app: A,
-        gpu: Option<Gpu>,
+    struct Handler {
+        conn: Connection,
+        qh: QueueHandle<Self>,
+        app: Box<dyn App>,
         framebuffer: Framebuffer,
         next_frame: Instant,
         alt_down: bool,
-        started: bool,
+        exit: bool,
+        headless: bool,
         headless_frames: Option<u32>,
+        registry_state: RegistryState,
+        compositor_state: CompositorState,
+        subcompositor_state: Arc<SubcompositorState>,
+        shm_state: Shm,
+        _xdg_shell_state: XdgShell,
+        output_state: OutputState,
+        seat_state: SeatState,
+        window: Window,
+        window_frame: Option<FallbackFrame<Self>>,
+        width: NonZeroU32,
+        height: NonZeroU32,
+        pool: SlotPool,
+        buffer: Option<Buffer>,
+        configured: bool,
+        keyboard: Option<wl_keyboard::WlKeyboard>,
+        keyboard_focus: bool,
+        xkb: Option<WKB>,
+        themed_pointer: Option<ThemedPointer<PointerData>>,
+        decorations_cursor: Option<CursorIcon>,
+        touch: Option<wl_touch::WlTouch>,
+        active_touches: Vec<i32>,
     }
 
-    impl<A: App> Handler<A> {
-        fn tick(&mut self, event_loop: &ActiveEventLoop) {
-            if let Some(request) = platform::take_full_screen_request()
-                && let Some(gpu) = self.gpu.as_ref()
-            {
-                gpu.window.set_fullscreen(if request {
-                    Some(Fullscreen::Borderless(None))
+    impl Handler {
+        fn handle_keyboard_event(&mut self, event: wl_keyboard::Event) {
+            match event {
+                wl_keyboard::Event::Keymap { format, fd, size } => {
+                    let is_xkb = matches!(
+                        format,
+                        WEnum::Value(wl_keyboard::KeymapFormat::XkbV1)
+                    );
+                    if is_xkb && size > 0 && size <= 16 * 1024 * 1024 {
+                        let mut file = File::from(fd);
+                        let mut bytes = Vec::with_capacity(size as usize);
+                        let read = file
+                            .by_ref()
+                            .take(u64::from(size))
+                            .read_to_end(&mut bytes);
+                        if read.is_ok() {
+                            while bytes.last() == Some(&0) {
+                                bytes.pop();
+                            }
+                            self.xkb = String::from_utf8(bytes)
+                                .ok()
+                                .and_then(|text| WKB::new_from_string(&text).ok());
+                        } else {
+                            self.xkb = None;
+                        }
+                    } else {
+                        self.xkb = None;
+                    }
+                }
+                wl_keyboard::Event::Enter { surface, .. } => {
+                    self.keyboard_focus = surface == *self.window.wl_surface();
+                }
+                wl_keyboard::Event::Leave { surface, .. } => {
+                    if surface == *self.window.wl_surface() {
+                        self.keyboard_focus = false;
+                        self.alt_down = false;
+                        focus_lost();
+                        if let Some(xkb) = self.xkb.as_mut() {
+                            xkb.leave();
+                        }
+                    }
+                }
+                wl_keyboard::Event::Key { key, state, .. } => {
+                    let pressed = match state {
+                        WEnum::Value(wl_keyboard::KeyState::Pressed) => true,
+                        WEnum::Value(wl_keyboard::KeyState::Released) => false,
+                        _ => return,
+                    };
+                    let physical = self
+                        .xkb
+                        .as_ref()
+                        .map(|xkb| xkb.physical_key(key));
+                    let alt = matches!(
+                        physical,
+                        Some(wkb::PhysicalKey::AltLeft | wkb::PhysicalKey::AltRight)
+                    ) || matches!(key, 56 | 100);
+                    if alt {
+                        self.alt_down = pressed;
+                    }
+                    let enter = matches!(physical, Some(wkb::PhysicalKey::Enter)) || key == 28;
+                    let f11 = matches!(physical, Some(wkb::PhysicalKey::F11)) || key == 87;
+                    if pressed && (f11 || (enter && self.alt_down)) {
+                        let next = !display_info().full_screen;
+                        platform::full_screen(next);
+                    }
+                    let vk = physical
+                        .and_then(vk_from_physical)
+                        .or_else(|| vk_from_evdev(key));
+                    if let Some(vk) = vk {
+                        push_key(vk, pressed);
+                    }
+                }
+                wl_keyboard::Event::Modifiers {
+                    mods_depressed,
+                    mods_latched,
+                    mods_locked,
+                    group,
+                    ..
+                } => {
+                    if let Some(xkb) = self.xkb.as_mut() {
+                        xkb.update_modifiers(
+                            mods_depressed,
+                            mods_latched,
+                            mods_locked,
+                            group,
+                        );
+                    }
+                }
+                wl_keyboard::Event::RepeatInfo { .. } => {}
+                _ => {}
+            }
+        }
+
+        fn apply_configure(
+            &mut self,
+            qh: &QueueHandle<Self>,
+            configure: WindowConfigure,
+        ) {
+            let (width, height) = if configure.decoration_mode == DecorationMode::Client {
+                if self.window_frame.is_none() {
+                    match FallbackFrame::new(
+                        &self.window,
+                        &self.shm_state,
+                        Arc::clone(&self.subcompositor_state),
+                        qh.clone(),
+                    ) {
+                        Ok(frame) => self.window_frame = Some(frame),
+                        Err(_) => self.window_frame = None,
+                    }
+                }
+                if let Some(frame) = self.window_frame.as_mut() {
+                    frame.set_hidden(false);
+                    frame.update_state(configure.state);
+                    frame.update_wm_capabilities(configure.capabilities);
+                    let (width, height) = match configure.new_size {
+                        (Some(width), Some(height)) => frame.subtract_borders(width, height),
+                        _ => (Some(self.width), Some(self.height)),
+                    };
+                    let width = width.unwrap_or(NonZeroU32::MIN);
+                    let height = height.unwrap_or(NonZeroU32::MIN);
+                    frame.resize(width, height);
+                    let (x, y) = frame.location();
+                    let outer = frame.add_borders(width.get(), height.get());
+                    self.window.xdg_surface().set_window_geometry(
+                        x,
+                        y,
+                        outer.0 as i32,
+                        outer.1 as i32,
+                    );
+                    (width, height)
                 } else {
-                    None
-                });
+                    let width = configure.new_size.0.unwrap_or(self.width);
+                    let height = configure.new_size.1.unwrap_or(self.height);
+                    self.window.xdg_surface().set_window_geometry(
+                        0,
+                        0,
+                        width.get() as i32,
+                        height.get() as i32,
+                    );
+                    (width, height)
+                }
+            } else {
+                if let Some(frame) = self.window_frame.as_mut() {
+                    frame.set_hidden(true);
+                }
+                let width = configure.new_size.0.unwrap_or(self.width);
+                let height = configure.new_size.1.unwrap_or(self.height);
+                self.window.xdg_surface().set_window_geometry(
+                    0,
+                    0,
+                    width.get() as i32,
+                    height.get() as i32,
+                );
+                (width, height)
+            };
+            self.width = width;
+            self.height = height;
+            set_display_size(width.get() as i32, height.get() as i32);
+            self.framebuffer.resize(width.get(), height.get());
+            self.buffer = None;
+            self.configured = true;
+            self.next_frame = Instant::now();
+        }
+
+        fn present(&mut self) {
+            let width = self.width.get();
+            let height = self.height.get();
+            if width == 0 || height == 0 {
+                return;
+            }
+            let stride = match i32::try_from(width.saturating_mul(4)) {
+                Ok(stride) => stride,
+                Err(_) => return,
+            };
+            let Ok(width_i32) = i32::try_from(width) else {
+                return;
+            };
+            let Ok(height_i32) = i32::try_from(height) else {
+                return;
+            };
+            if self.buffer.is_none() {
+                match self.pool.create_buffer(
+                    width_i32,
+                    height_i32,
+                    stride,
+                    wl_shm::Format::Argb8888,
+                ) {
+                    Ok((buffer, _canvas)) => self.buffer = Some(buffer),
+                    Err(_) => return,
+                }
+            }
+            let buffer = match self.buffer.as_mut() {
+                Some(buffer) => buffer,
+                None => return,
+            };
+            let canvas = match self.pool.canvas(buffer) {
+                Some(canvas) => canvas,
+                None => {
+                    match self.pool.create_buffer(
+                        width_i32,
+                        height_i32,
+                        stride,
+                        wl_shm::Format::Argb8888,
+                    ) {
+                        Ok((second, canvas)) => {
+                            *buffer = second;
+                            canvas
+                        }
+                        Err(_) => return,
+                    }
+                }
+            };
+            super::scale_rgba_to_argb(&self.framebuffer, canvas, width, height);
+            if let Some(frame) = self.window_frame.as_mut()
+                && frame.is_dirty()
+                && !frame.is_hidden()
+            {
+                frame.draw();
+            }
+            let surface = self.window.wl_surface();
+            surface.damage_buffer(0, 0, width_i32, height_i32);
+            surface.frame(&self.qh, surface.clone());
+            if let Some(buffer) = self.buffer.as_ref()
+                && buffer.attach_to(surface).is_ok()
+            {
+                surface.commit();
+            }
+        }
+
+        fn tick(&mut self) {
+            if let Some(request) = platform::take_full_screen_request() {
+                if !self.headless {
+                    if request {
+                        self.window.set_fullscreen(None);
+                    } else {
+                        self.window.unset_fullscreen();
+                    }
+                }
                 set_full_screen_state(request);
             }
             let input = sample_input();
             self.app.update(input);
-            if let Some(gpu) = self.gpu.as_ref() {
-                let size = gpu.window.inner_size();
-                if self.framebuffer.width == 0 || self.framebuffer.height == 0 {
-                    self.framebuffer.resize(size.width.max(1), size.height.max(1));
-                }
-            }
-            if self.framebuffer.width == 0 || self.framebuffer.height == 0 {
-                self.framebuffer.resize(256, 224);
-            }
             self.app.draw(&mut self.framebuffer);
-            if let Some(gpu) = self.gpu.as_mut() {
-                gpu.present(&self.framebuffer);
+            if !self.headless && self.configured {
+                self.present();
             }
             if let Some(remaining) = self.headless_frames.as_mut() {
                 if *remaining == 0 {
-                    event_loop.exit();
+                    self.exit = true;
                     return;
                 }
                 *remaining -= 1;
             }
-            let _ = event_loop;
-            self.next_frame = Instant::now() + Duration::from_millis(16);
-            event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
+            self.next_frame = Instant::now() + FRAME_INTERVAL;
+        }
+
+        fn frame_action(
+            &mut self,
+            pointer: &wl_pointer::WlPointer,
+            serial: u32,
+            action: FrameAction,
+        ) {
+            let seat = pointer
+                .data::<PointerData>()
+                .map(|data| data.seat().clone());
+            match action {
+                FrameAction::Close => self.exit = true,
+                FrameAction::Minimize => self.window.set_minimized(),
+                FrameAction::Maximize => self.window.set_maximized(),
+                FrameAction::UnMaximize => self.window.unset_maximized(),
+                FrameAction::ShowMenu(x, y) => {
+                    if let Some(seat) = seat.as_ref() {
+                        self.window.show_window_menu(seat, serial, (x, y));
+                    }
+                }
+                FrameAction::Resize(edge) => {
+                    let edge = match edge {
+                        ResizeEdge::None => XdgResizeEdge::None,
+                        ResizeEdge::Top => XdgResizeEdge::Top,
+                        ResizeEdge::Bottom => XdgResizeEdge::Bottom,
+                        ResizeEdge::Left => XdgResizeEdge::Left,
+                        ResizeEdge::TopLeft => XdgResizeEdge::TopLeft,
+                        ResizeEdge::BottomLeft => XdgResizeEdge::BottomLeft,
+                        ResizeEdge::Right => XdgResizeEdge::Right,
+                        ResizeEdge::TopRight => XdgResizeEdge::TopRight,
+                        ResizeEdge::BottomRight => XdgResizeEdge::BottomRight,
+                        _ => return,
+                    };
+                    if let Some(seat) = seat.as_ref() {
+                        self.window.resize(seat, serial, edge);
+                    }
+                }
+                FrameAction::Move => {
+                    if let Some(seat) = seat.as_ref() {
+                        self.window.move_(seat, serial);
+                    }
+                }
+                _ => {}
+            }
         }
     }
 
-    impl<A: App> ApplicationHandler<()> for Handler<A> {
-        fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-            if self.started {
-                return;
-            }
-            self.started = true;
-            let headless = std::env::var_os("CT_HEADLESS").is_some();
-            let mut attrs = WindowAttributes::default()
-                .with_title(GAME_TITLE)
-                .with_inner_size(winit::dpi::LogicalSize::new(960.0_f64, 720.0_f64))
-                .with_visible(!headless);
-            if display_info().full_screen && !headless {
-                attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
-            }
-            let Ok(window) = event_loop.create_window(attrs) else {
-                event_loop.exit();
-                return;
-            };
-            let window = Arc::new(window);
-            let size = window.inner_size();
-            set_display_size(size.width.max(1) as i32, size.height.max(1) as i32);
-            if headless {
-                self.framebuffer.resize(size.width.max(1), size.height.max(1));
-                return;
-            }
-            #[cfg(all(feature = "vulkan", not(feature = "gl")))]
-            let backend = wgpu::Backends::VULKAN;
-            #[cfg(all(feature = "gl", not(feature = "vulkan")))]
-            let backend = wgpu::Backends::GL;
-            #[cfg(not(any(feature = "vulkan", feature = "gl")))]
-            let backend = wgpu::Backends::VULKAN;
-            let built = (|| -> Result<Gpu, String> {
-                let (instance, surface, adapter) =
-                    Gpu::request_backend(event_loop, &window, backend)?;
-                let _ = instance;
-                let mut gpu = Gpu::new(
-                    event_loop,
-                    window.clone(),
-                    surface,
-                    adapter,
-                    size.width.max(1),
-                    size.height.max(1),
-                )?;
-                gpu.window = window;
-                Ok(gpu)
-            })();
-            match built {
-                Ok(gpu) => {
-                    self.framebuffer
-                        .resize(size.width.max(1), size.height.max(1));
-                    self.gpu = Some(gpu);
-                }
-                Err(error) => {
-                    eprintln!("chrono-trigger: {error}");
-                    event_loop.exit();
-                    return;
-                }
-            }
-            self.next_frame = Instant::now();
-            event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
+    impl CompositorHandler for Handler {
+        fn scale_factor_changed(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _surface: &wl_surface::WlSurface,
+            _new_factor: i32,
+        ) {
         }
 
-        fn window_event(
+        fn transform_changed(
             &mut self,
-            event_loop: &ActiveEventLoop,
-            _window_id: winit::window::WindowId,
-            event: WindowEvent,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _surface: &wl_surface::WlSurface,
+            _new_transform: wl_output::Transform,
         ) {
-            match event {
-                WindowEvent::CloseRequested => event_loop.exit(),
-                WindowEvent::Resized(size) => {
-                    set_display_size(size.width as i32, size.height as i32);
-                    if let Some(gpu) = self.gpu.as_mut() {
-                        gpu.resize(size.width, size.height);
+        }
+
+        fn frame(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _surface: &wl_surface::WlSurface,
+            _time: u32,
+        ) {
+        }
+
+        fn surface_enter(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _surface: &wl_surface::WlSurface,
+            _output: &wl_output::WlOutput,
+        ) {
+        }
+
+        fn surface_leave(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _surface: &wl_surface::WlSurface,
+            _output: &wl_output::WlOutput,
+        ) {
+        }
+    }
+
+    impl OutputHandler for Handler {
+        fn output_state(&mut self) -> &mut OutputState {
+            &mut self.output_state
+        }
+
+        fn new_output(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _output: wl_output::WlOutput,
+        ) {
+        }
+
+        fn update_output(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _output: wl_output::WlOutput,
+        ) {
+        }
+
+        fn output_destroyed(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _output: wl_output::WlOutput,
+        ) {
+        }
+    }
+
+    impl WindowHandler for Handler {
+        fn request_close(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _window: &Window,
+        ) {
+            self.exit = true;
+        }
+
+        fn configure(
+            &mut self,
+            _conn: &Connection,
+            qh: &QueueHandle<Self>,
+            _window: &Window,
+            configure: WindowConfigure,
+            _serial: u32,
+        ) {
+            self.apply_configure(qh, configure);
+        }
+    }
+
+    impl SeatHandler for Handler {
+        fn seat_state(&mut self) -> &mut SeatState {
+            &mut self.seat_state
+        }
+
+        fn new_seat(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _seat: wl_seat::WlSeat,
+        ) {
+        }
+
+        fn new_capability(
+            &mut self,
+            _conn: &Connection,
+            qh: &QueueHandle<Self>,
+            seat: wl_seat::WlSeat,
+            capability: Capability,
+        ) {
+            match capability {
+                Capability::Keyboard if self.keyboard.is_none() => {
+                    self.keyboard = Some(seat.get_keyboard(qh, ()));
+                }
+                Capability::Pointer if self.themed_pointer.is_none() => {
+                    let wl_shm = self.shm_state.wl_shm().clone();
+                    let surface = self.compositor_state.create_surface(qh);
+                    if let Ok(pointer) = self.seat_state.get_pointer_with_theme(
+                        qh,
+                        &seat,
+                        &wl_shm,
+                        surface,
+                        ThemeSpec::default(),
+                    ) {
+                        self.themed_pointer = Some(pointer);
                     }
-                    self.framebuffer.resize(size.width.max(1), size.height.max(1));
                 }
-                WindowEvent::KeyboardInput { event, .. } => {
-                    let KeyEvent {
-                        physical_key,
-                        state,
-                        repeat,
-                        ..
-                    } = event;
-                    if let PhysicalKey::Code(code) = physical_key {
-                        let native = super::vk_from_key(code);
-                        if code == winit::keyboard::KeyCode::AltLeft
-                            || code == winit::keyboard::KeyCode::AltRight
-                        {
-                            self.alt_down = state == ElementState::Pressed;
-                        }
-                        let toggle_full_screen = (code == winit::keyboard::KeyCode::F11
-                            || (code == winit::keyboard::KeyCode::Enter && self.alt_down))
-                            && state == ElementState::Pressed
-                            && !repeat;
-                        if toggle_full_screen {
-                            let next = !display_info().full_screen;
-                            platform::full_screen(next);
-                        }
-                        if let Some(vk) = native
-                            && !repeat
-                        {
-                            push_key(vk, state == ElementState::Pressed);
-                        }
-                    }
-                }
-                WindowEvent::Focused(focused) => {
-                    if !focused {
-                        crate::platform::input::focus_lost();
-                    }
-                }
-                WindowEvent::CursorMoved { position, .. } => {
-                    push_pointer(position.x as f32, position.y as f32, true);
-                }
-                WindowEvent::CursorLeft { .. } => {
-                    push_pointer(0.0, 0.0, false);
-                }
-                WindowEvent::Touch(touch) => {
-                    let ended = touch.phase == winit::event::TouchPhase::Ended
-                        || touch.phase == winit::event::TouchPhase::Cancelled;
-                    push_touch(
-                        touch.id as i32,
-                        touch.location.x as f32,
-                        touch.location.y as f32,
-                        ended,
-                    );
-                }
-                WindowEvent::RedrawRequested => {
-                    if let Some(gpu) = self.gpu.as_ref() {
-                        gpu.window.request_redraw();
+                Capability::Touch if self.touch.is_none() => {
+                    if let Ok(touch) = self.seat_state.get_touch(qh, &seat) {
+                        self.touch = Some(touch);
                     }
                 }
                 _ => {}
             }
         }
 
-        fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-            if self.gpu.is_none() {
-                if std::env::var_os("CT_HEADLESS").is_some() {
-                    let end = self.next_frame;
-                    if Instant::now() < end {
-                        event_loop.set_control_flow(ControlFlow::WaitUntil(end));
-                        return;
+        fn remove_capability(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _seat: wl_seat::WlSeat,
+            capability: Capability,
+        ) {
+            match capability {
+                Capability::Keyboard => {
+                    if let Some(keyboard) = self.keyboard.take() {
+                        keyboard.release();
                     }
-                    self.tick(event_loop);
+                    self.keyboard_focus = false;
+                    self.alt_down = false;
+                    focus_lost();
                 }
-                return;
+                Capability::Pointer => {
+                    self.themed_pointer = None;
+                }
+                Capability::Touch => {
+                    if let Some(touch) = self.touch.take() {
+                        touch.release();
+                    }
+                    for id in self.active_touches.drain(..) {
+                        push_touch(id, 0.0, 0.0, true);
+                    }
+                }
+                _ => {}
             }
-            let now = Instant::now();
-            if now >= self.next_frame {
-                self.tick(event_loop);
-            } else {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
+        }
+
+        fn remove_seat(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _seat: wl_seat::WlSeat,
+        ) {
+        }
+    }
+
+    impl Dispatch<wl_keyboard::WlKeyboard, ()> for Handler {
+        fn event(
+            state: &mut Self,
+            _keyboard: &wl_keyboard::WlKeyboard,
+            event: wl_keyboard::Event,
+            _data: &(),
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+        ) {
+            state.handle_keyboard_event(event);
+        }
+    }
+
+    impl PointerHandler for Handler {
+        fn pointer_frame(
+            &mut self,
+            conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            pointer: &wl_pointer::WlPointer,
+            events: &[PointerEvent],
+        ) {
+            for event in events {
+                let (x, y) = event.position;
+                let on_main = event.surface == *self.window.wl_surface();
+                match &event.kind {
+                    PointerEventKind::Enter { .. } => {
+                        if on_main {
+                            push_pointer(x as f32, y as f32, true);
+                        }
+                        self.decorations_cursor = self.window_frame.as_mut().and_then(|frame| {
+                            frame.click_point_moved(
+                                Duration::ZERO,
+                                &event.surface.id(),
+                                x,
+                                y,
+                            )
+                        });
+                    }
+                    PointerEventKind::Leave { .. } => {
+                        if on_main {
+                            push_pointer(0.0, 0.0, false);
+                        } else if let Some(frame) = self.window_frame.as_mut() {
+                            frame.click_point_left();
+                        }
+                    }
+                    PointerEventKind::Motion { time } => {
+                        if on_main {
+                            push_pointer(x as f32, y as f32, true);
+                        }
+                        if let Some(new_cursor) =
+                            self.window_frame.as_mut().and_then(|frame| {
+                                frame.click_point_moved(
+                                    Duration::from_millis(u64::from(*time)),
+                                    &event.surface.id(),
+                                    x,
+                                    y,
+                                )
+                            })
+                        {
+                            self.decorations_cursor = Some(new_cursor);
+                        }
+                    }
+                    PointerEventKind::Press {
+                        button,
+                        serial,
+                        time,
+                    }
+                    | PointerEventKind::Release {
+                        button,
+                        serial,
+                        time,
+                    } => {
+                        if on_main {
+                            continue;
+                        }
+                        let pressed = matches!(event.kind, PointerEventKind::Press { .. });
+                        let click = match *button {
+                            0x110 => FrameClick::Normal,
+                            0x111 => FrameClick::Alternate,
+                            _ => continue,
+                        };
+                        let action = self.window_frame.as_mut().and_then(|frame| {
+                            frame.on_click(
+                                Duration::from_millis(u64::from(*time)),
+                                click,
+                                pressed,
+                            )
+                        });
+                        if let Some(action) = action {
+                            self.frame_action(pointer, *serial, action);
+                        }
+                    }
+                    _ => {}
+                }
             }
-            if let Some(gpu) = self.gpu.as_ref() {
-                gpu.window.request_redraw();
+            if let Some(pointer) = self.themed_pointer.as_ref() {
+                let icon = self.decorations_cursor.unwrap_or(CursorIcon::Default);
+                let _ = pointer.set_cursor(conn, icon);
             }
         }
     }
 
-    pub fn run(app: impl App) -> Result<(), String> {
-        let mut builder = EventLoop::builder();
-        builder.with_wayland().with_any_thread(true);
-        let event_loop = builder
-            .build()
-            .map_err(|e| format!("Wayland event loop: {e}"))?;
+    impl TouchHandler for Handler {
+        fn down(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _touch: &wl_touch::WlTouch,
+            _serial: u32,
+            _time: u32,
+            surface: wl_surface::WlSurface,
+            id: i32,
+            position: (f64, f64),
+        ) {
+            if surface != *self.window.wl_surface() {
+                return;
+            }
+            if !self.active_touches.contains(&id) {
+                self.active_touches.push(id);
+            }
+            push_touch(id, position.0 as f32, position.1 as f32, false);
+        }
+
+        fn up(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _touch: &wl_touch::WlTouch,
+            _serial: u32,
+            _time: u32,
+            id: i32,
+        ) {
+            self.active_touches.retain(|active| *active != id);
+            push_touch(id, 0.0, 0.0, true);
+        }
+
+        fn motion(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _touch: &wl_touch::WlTouch,
+            _time: u32,
+            id: i32,
+            position: (f64, f64),
+        ) {
+            push_touch(id, position.0 as f32, position.1 as f32, false);
+        }
+
+        fn shape(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _touch: &wl_touch::WlTouch,
+            _id: i32,
+            _major: f64,
+            _minor: f64,
+        ) {
+        }
+
+        fn orientation(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _touch: &wl_touch::WlTouch,
+            _id: i32,
+            _orientation: f64,
+        ) {
+        }
+
+        fn cancel(
+            &mut self,
+            _conn: &Connection,
+            _qh: &QueueHandle<Self>,
+            _touch: &wl_touch::WlTouch,
+        ) {
+            for id in self.active_touches.drain(..) {
+                push_touch(id, 0.0, 0.0, true);
+            }
+        }
+    }
+
+    impl ShmHandler for Handler {
+        fn shm_state(&mut self) -> &mut Shm {
+            &mut self.shm_state
+        }
+    }
+
+    impl ProvidesRegistryState for Handler {
+        fn registry(&mut self) -> &mut RegistryState {
+            &mut self.registry_state
+        }
+
+        registry_handlers![OutputState, SeatState];
+    }
+
+    delegate_compositor!(Handler);
+    delegate_subcompositor!(Handler);
+    delegate_output!(Handler);
+    delegate_shm!(Handler);
+    delegate_seat!(Handler);
+    delegate_pointer!(Handler);
+    delegate_touch!(Handler);
+    delegate_xdg_shell!(Handler);
+    delegate_xdg_window!(Handler);
+    delegate_registry!(Handler);
+
+    pub fn run(app: impl App + 'static) -> Result<(), String> {
+        let conn = Connection::connect_to_env().map_err(|e| format!("Wayland connect: {e}"))?;
+        let (globals, event_queue) =
+            registry_queue_init(&conn).map_err(|e| format!("Wayland registry: {e}"))?;
+        let qh = event_queue.handle();
+        let mut event_loop: EventLoop<Handler> =
+            EventLoop::try_new().map_err(|e| format!("event loop: {e}"))?;
+        let loop_handle = event_loop.handle();
+        WaylandSource::new(conn.clone(), event_queue)
+            .insert(loop_handle)
+            .map_err(|e| format!("Wayland source: {e}"))?;
+
+        let registry_state = RegistryState::new(&globals);
+        let seat_state = SeatState::new(&globals, &qh);
+        let output_state = OutputState::new(&globals, &qh);
+        let compositor_state =
+            CompositorState::bind(&globals, &qh).map_err(|e| format!("wl_compositor: {e}"))?;
+        let subcompositor_state = SubcompositorState::bind(
+            compositor_state.wl_compositor().clone(),
+            &globals,
+            &qh,
+        )
+        .map_err(|e| format!("wl_subcompositor: {e}"))?;
+        let shm_state = Shm::bind(&globals, &qh).map_err(|e| format!("wl_shm: {e}"))?;
+        let xdg_shell_state =
+            XdgShell::bind(&globals, &qh).map_err(|e| format!("xdg_shell: {e}"))?;
+
+        let surface = compositor_state.create_surface(&qh);
+        let window = xdg_shell_state.create_window(surface, WindowDecorations::ServerDefault, &qh);
+        window.set_title(GAME_TITLE);
+        window.set_app_id("chrono-trigger");
+        let headless = std::env::var_os("CT_HEADLESS").is_some();
+        if display_info().full_screen && !headless {
+            window.set_fullscreen(None);
+        }
+        if !headless {
+            window.commit();
+        }
+
+        let width = NonZeroU32::new(INITIAL_WIDTH).unwrap_or(NonZeroU32::MIN);
+        let height = NonZeroU32::new(INITIAL_HEIGHT).unwrap_or(NonZeroU32::MIN);
+        let pool = SlotPool::new(
+            INITIAL_WIDTH as usize * INITIAL_HEIGHT as usize * 4,
+            &shm_state,
+        )
+        .map_err(|e| format!("Wayland shm pool: {e}"))?;
         let headless_frames = std::env::var("CT_HEADLESS_FRAMES")
             .ok()
             .and_then(|value| value.parse::<u32>().ok());
         let mut handler = Handler {
-            app,
-            gpu: None,
-            framebuffer: Framebuffer::new(256, 224),
+            conn: conn.clone(),
+            qh,
+            app: Box::new(app),
+            framebuffer: Framebuffer::new(INITIAL_WIDTH, INITIAL_HEIGHT),
             next_frame: Instant::now(),
             alt_down: false,
-            started: false,
+            exit: false,
+            headless,
             headless_frames,
+            registry_state,
+            compositor_state,
+            subcompositor_state: Arc::new(subcompositor_state),
+            shm_state,
+            _xdg_shell_state: xdg_shell_state,
+            output_state,
+            seat_state,
+            window,
+            window_frame: None,
+            width,
+            height,
+            pool,
+            buffer: None,
+            configured: false,
+            keyboard: None,
+            keyboard_focus: false,
+            xkb: None,
+            themed_pointer: None,
+            decorations_cursor: None,
+            touch: None,
+            active_touches: Vec::new(),
         };
-        event_loop
-            .run_app(&mut handler)
-            .map_err(|e| format!("Wayland run: {e}"))
+
+        loop {
+            let now = Instant::now();
+            let timeout = if handler.headless || !handler.configured {
+                Duration::from_millis(16)
+            } else {
+                handler
+                    .next_frame
+                    .saturating_duration_since(now)
+                    .min(Duration::from_millis(16))
+            };
+            event_loop
+                .dispatch(timeout, &mut handler)
+                .map_err(|e| format!("Wayland dispatch: {e}"))?;
+            if handler.exit {
+                break;
+            }
+            if (handler.headless || handler.configured) && Instant::now() >= handler.next_frame {
+                handler.tick();
+            }
+        }
+        let _ = handler.conn.flush();
+        Ok(())
     }
 }
 
 #[cfg(feature = "platform")]
-pub fn run(app: impl App) -> Result<(), String> {
+pub fn run(app: impl App + 'static) -> Result<(), String> {
     backend::run(app)
 }
 
 #[cfg(not(feature = "platform"))]
-pub fn run(_app: impl App) -> Result<(), String> {
+pub fn run(_app: impl App + 'static) -> Result<(), String> {
     Err(String::from(
         "built without the platform feature (use default vulkan or --features gl)",
     ))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
 
+    #[test]
+    fn framebuffer_scaling_converts_rgba_to_argb() {
+        let mut source = Framebuffer::new(2, 1);
+        source.pixels.copy_from_slice(&[10, 20, 30, 255, 40, 50, 60, 255]);
+        let mut destination = vec![0u8; 4 * 4];
+        scale_rgba_to_argb(&source, &mut destination, 2, 2);
+        assert_eq!(&destination[0..4], &[30, 20, 10, 255]);
+        assert_eq!(&destination[4..8], &[60, 50, 40, 255]);
+        assert_eq!(&destination[8..12], &[30, 20, 10, 255]);
+        assert_eq!(&destination[12..16], &[60, 50, 40, 255]);
+    }
+
+    #[cfg(feature = "platform")]
+    #[test]
+    fn physical_and_evdev_keys_map_to_windows_virtual_keys() {
+        assert_eq!(vk_from_physical(wkb::PhysicalKey::KeyA), Some(b'A'));
+        assert_eq!(vk_from_physical(wkb::PhysicalKey::F11), Some(0x7A));
+        assert_eq!(vk_from_physical(wkb::PhysicalKey::ArrowUp), Some(0x26));
+        assert_eq!(vk_from_evdev(30), Some(b'A'));
+        assert_eq!(vk_from_evdev(28), Some(0x0D));
+        assert_eq!(vk_from_evdev(999), None);
+    }
+}

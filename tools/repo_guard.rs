@@ -19,13 +19,17 @@ const FORBIDDEN_EXTENSIONS: &[&str] = &[
 const ALLOWED_EXTENSIONLESS_NAMES: &[&str] = &["LICENSE", "NOTICE", ".gitignore", "Cargo.lock"];
 
 /// Native/system FFI crates that would pull C game/audio/GUI libraries.
-/// `wayland-backend` (through winit's Wayland-only backend) lists the Rust
-/// `cc`/`pkg-config` crates as build-dependencies; its C shim is not built
-/// because the optional `log` feature is off, and `pkg-config` only locates
-/// the system Wayland client required by the Wayland-only target. Those three
-/// generic build helpers are therefore allowed transitively, while every
-/// direct dependency stays pure Rust.
+/// The pure-Rust Wayland client (`wayland-client`/`smithay-client-toolkit`)
+/// uses `wayland-backend`'s `rs` backend with `client_system`, `dlopen` and
+/// `log` disabled, so no `libwayland` C client is built or loaded. The crate
+/// still lists the Rust `cc`/`pkg-config` build helpers transitively, but the
+/// build scripts do not invoke them; those generic helpers are allowed while
+/// C library bindings and winit/xkbcommon dynamic loaders stay forbidden.
 const FORBIDDEN_TRANSITIVE_CRATES: &[&str] = &[
+    "winit",
+    "xkbcommon",
+    "xkbcommon-dl",
+    "xkbcommon-sys",
     "openssl-sys",
     "libpulse-sys",
     "alsa-sys",

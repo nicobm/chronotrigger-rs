@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 644 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 646 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 70.02% reference C bytes present, 67.80% verified
+- Translation ledger: 79.89% reference C bytes present, 77.67% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -73,8 +73,11 @@ is committed.
     gaps: `frame_interrupt.c` (`WorldFrameWork` pad wiring), menu/era-map/dial
     flow in `main_loop.c` wait for the app loop/menu; `world_touch.c` excluded
     for the desktop target.
-  - platform: Wayland-only winit + wgpu presenter (Vulkan or pure GL), headless
-    loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread
+  - platform: pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit`
+    on `wayland-backend`'s `rs` backend, `calloop` event loop), `wayland-keyboard`
+    pure-Rust XKB keymap handling, `wl_shm` framebuffer presentation, headless
+    loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread; `wgpu`
+    remains the Vulkan/GL backend probe
   - pause: complete pause screen under `src/pause/` — `mod.rs` state machine
     (open/close, repeat, quick-save/title/quit flows, key capture, sound hold),
     `art.rs` 256x224 screen/windows/letters/faces, `panel.rs` offers/layout/

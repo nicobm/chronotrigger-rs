@@ -35,8 +35,14 @@ path = "tools/repo_guard.rs"
 
 [features]
 default = ["vulkan"]
-# Shared Linux/Wayland native platform (winit + runtime-selected wgpu backend).
-platform = ["dep:winit", "dep:wgpu", "dep:pollster"]
+# Pure-Rust Wayland client (rs backend) + runtime-selected wgpu video probe.
+platform = [
+    "dep:smithay-client-toolkit",
+    "dep:wayland-client",
+    "dep:wayland-keyboard",
+    "dep:wgpu",
+    "dep:pollster",
+]
 # Pure Vulkan renderer (default): no OpenGL/EGL backend is compiled.
 vulkan = ["platform", "wgpu/vulkan"]
 # Pure OpenGL/EGL (Mesa Zink) fallback: no Vulkan backend is compiled.
@@ -44,11 +50,13 @@ vulkan = ["platform", "wgpu/vulkan"]
 gl = ["platform", "wgpu/gles"]
 
 [dependencies]
-winit = { version = "0.30.13", default-features = false, features = [
-    "wayland",
-    "wayland-dlopen",
-    "wayland-csd-adwaita",
-    "rwh_06",
+wayland-client = { version = "0.31.15", default-features = false, optional = true }
+smithay-client-toolkit = { version = "0.19.2", default-features = false, features = [
+    "calloop",
+], optional = true }
+wayland-keyboard = { version = "0.3.3", default-features = false, features = [
+    "client",
+    "xkb",
 ], optional = true }
 wgpu = { version = "31.0.1", optional = true, default-features = false, features = [
     "std",
@@ -57,7 +65,6 @@ wgpu = { version = "31.0.1", optional = true, default-features = false, features
 pollster = { version = "0.4.0", optional = true }
 oxisound = { version = "0.2.1", default-features = false }
 oxisound-pulse = "0.2.1"
-ab_glyph = "0.2.32"
 
 [lints.rust]
 unsafe_code = "forbid"
