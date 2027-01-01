@@ -153,6 +153,10 @@ native/ct/src/btlgfx/enemy_wander.c	src/btlgfx/enemy_wander.rs	verified	Enemy st
 native/ct/src/btlgfx/menu_turns.c	src/btlgfx/menu_turns.rs	verified	Menu queue/open/remove members, hand sound, menu step, menu/effect flow and two-frame battle flow ported with tests
 native/ct/src/btlgfx/menu_input.c	src/btlgfx/menu_input.rs	verified	Command/technique/item/target button handling, list navigation, helper taking and giving orders ported with tests
 native/ct/src/btlgfx/battle_messages.c	src/btlgfx/battle_messages.rs	verified	Band canvas clear/text preparation, message/speech flows, timed help messages, enemy/technique explanations and time step ported with tests
+native/ct/src/btlgfx/battle_blank_transfers.c	src/btlgfx/battle_blank_transfers.rs	verified	Window text page and frame cell transfers into map host ported with tests
+native/ct/src/btlgfx/battle_start_vram.c	src/btlgfx/battle_start_vram.rs	verified	Battle font/letter loading, common sprite VRAM loading and clear-windows/band setup ported with tests
+native/ct/src/btlgfx/battle_start_sprites.c	src/btlgfx/battle_start_sprites.rs	verified	Own palette setup, enemy-life accessory detection and picture sprite tile configuration ported with tests
+native/ct/src/btlgfx/battle_start_records.c	src/btlgfx/battle_start_records.rs	verified	Battle setup records: menu/figures/ground/members/weapon colours/technique lists/recalled hands/party-enemy placement/names/special enemies ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

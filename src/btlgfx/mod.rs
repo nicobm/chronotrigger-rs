@@ -3,8 +3,12 @@
 
 pub mod action_actors;
 pub mod art;
+pub mod battle_blank_transfers;
 pub mod battle_messages;
 pub mod battle_palettes;
+pub mod battle_start_records;
+pub mod battle_start_sprites;
+pub mod battle_start_vram;
 pub mod battle_state;
 pub mod command_window;
 pub mod effect_arithmetic;

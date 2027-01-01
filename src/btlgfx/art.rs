@@ -27,7 +27,10 @@ pub const PALETTE_MEMBERS: u8 = 5;
 pub const PALETTE_HANDS: u8 = 8;
 pub const PALETTE_LOSS: u8 = 9;
 pub const PALETTE_GAIN: u8 = 10;
-pub const BATTLE_PALETTES: u8 = 16;
+pub const PALETTE_MARKS: u8 = 11;
+pub const PALETTE_MARKS_2: u8 = 12;
+pub const PALETTE_OWN: u8 = 13;
+pub const BATTLE_PALETTES: u8 = PALETTE_OWN + 8;
 pub const BATTLE_MORE_COLOURS: usize = (BATTLE_PALETTES - 8) as usize * 16;
 
 /// `figure_tile`: the first tile of a large sprite of a figure's room.
