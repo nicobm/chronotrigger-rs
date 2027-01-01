@@ -7,6 +7,15 @@ use crate::battle::state::{
 };
 use crate::system::flow::{Flow, FlowChain, flow_done, flow_wait};
 
+/// `target_alone`: a list of one fighter.
+#[must_use]
+pub fn target_alone(fighter: u8) -> TargetList {
+    let mut list = TargetList::new();
+    list.fighters[0] = fighter;
+    list.count = 1;
+    list
+}
+
 impl BattleState {
     /// `BattleTargetClearLists`.
     pub fn battle_target_clear_lists(&mut self) {

@@ -11,4 +11,10 @@ pub trait BattleHost {
     fn battle_gfx_clear_fallen(&mut self, state: &mut BattleState) -> Flow;
     fn battle_enter_points(&mut self, state: &mut BattleState);
     fn battle_gfx_may_not_choose(&mut self, state: &mut BattleState, member: u8);
+    fn battle_gfx_message(&mut self, _state: &mut BattleState, _number: u8) -> Flow {
+        Flow::Done
+    }
+    fn battle_gfx_enemy_speech(&mut self, _state: &mut BattleState, _line: u8) -> Flow {
+        Flow::Done
+    }
 }

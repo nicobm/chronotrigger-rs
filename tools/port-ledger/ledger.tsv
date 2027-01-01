@@ -240,6 +240,16 @@ native/ct/src/field/event_values.c	src/field/event_values.rs	verified	Result fro
 native/ct/src/field/field_sound.c	src/field/field_sound.rs	verified	Place music start, door/chest sound at leader, battle music switch and post-battle music restore via music host trait ported with tests
 native/ct/src/field/party_pictures.c	src/field/party_pictures.rs	verified	Party walk/run/stand/idle/climb/choice pictures, pace from speeds and facing selection ported with tests
 native/ct/src/battle/item_and_money_services.c	src/battle/item_and_money_services.rs	verified	Bag place lookup, has/add/take item and can-pay/add-money/pay services ported with tests
+native/ct/src/battle/healing.c	src/battle/healing.rs	verified	HP/MP give-back and draining with results, shown points and waking ported with tests
+native/ct/src/battle/battle_spoils.c	src/battle/battle_spoils.rs	verified	Fallen-enemy loot collection, experience-to-money and spoils message flow ported with tests
+native/ct/src/battle/damage_lists.c	src/battle/damage_lists.rs	verified	Result entry/show, barrier lessening, damage target, miss entry, result adding and point application ported with tests
+native/ct/src/battle/attack_kinds.c	src/battle/attack_kinds.rs	verified	Heal/cure/state/strike/drain/steal/heal-for-life/strike-again step kinds and item effects ported with tests
+native/ct/src/battle/attack_steps.c	src/battle/attack_steps.rs	verified	Member technique step construction, locks/MP checks, plain target settlement and step running ported with tests
+native/ct/src/battle/equipment_in_battle.c	src/battle/equipment_in_battle.rs	verified	Piece bonuses, member battle figures and gear record copying ported with tests
+native/ct/src/battle/equipment_effects.c	src/battle/equipment_effects.rs	verified	Accessory guards/life/states, figure raising, surer criticals, elements and armour/helmet bits ported with tests
+native/ct/src/battle/script_stat_changes.c	src/battle/script_stat_changes.rs	verified	Script stat changes with clamping and change-own-stats speech flow ported with tests
+native/ct/src/battle/state_timers.c	src/battle/state_timers.rs	verified	Wear-off timers, poison/bleed/MP-gain timers and numbered action picture flow ported with tests
+native/ct/src/battle/action_targets.c	src/battle/action_targets.rs	verified	Reach/area target selection, stand-ins, whole-party/friend/area outcomes and miss picture flow ported with tests
 native/ct/src/battle/target_lists.c	src/battle/target_lists.rs	verified	Target clear/add/aim, drawn order, target choice dispatch, main/other target ordering and action/enemy-fall flow hand-over ported with tests
 native/ct/src/battle/target_choice_lists.c	src/battle/target_choice_lists.rs	verified	Whole-party, self, last attacker, enemy sides and fixed enemy place target choices ported with tests
 native/ct/src/battle/target_choice_search.c	src/battle/target_choice_search.rs	verified	Chance, nearest/farthest, weakest/strongest member and enemy and other-enemy choices ported with tests
