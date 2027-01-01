@@ -35,7 +35,7 @@ const LINES_WITH_NOTICE: u8 =
     LINES_OF_LETTERS | (1 << LINES_NOTICE_PLACE) | (1 << LINES_NOTICE_LAYERS);
 const PAGE_LINES: i16 = 128;
 const PAGE_FRAMES: u8 = 32;
-const SCREEN_LEAVE: u8 = 12;
+const SCREEN_LEAVE: u8 = 15;
 
 /// The name-entry screen's state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

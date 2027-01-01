@@ -17,7 +17,7 @@ use crate::video::picture::Picture;
 pub const MAIN_CHOICES: u8 = 6;
 const CHOICE_EQUIPMENT: u8 = 0;
 const SCREEN_MAIN: u8 = 0;
-const SCREEN_LEAVE: u8 = 12;
+const SCREEN_LEAVE: u8 = 15;
 const PANEL_TASKS: u8 = (1 << SLOT_TEXT)
     | (1 << SLOT_BAR)
     | (1 << SLOT_FIGURES)

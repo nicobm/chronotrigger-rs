@@ -19,6 +19,7 @@ pub const NO_PLACE: u8 = 0xFF;
 pub const ROWS_IN_SIGHT: u8 = 4;
 pub const MEMBER_ROWS: usize = 6;
 pub const SCREEN_MAIN: u8 = 0;
+pub const SCREEN_LEAVE: u8 = 15;
 
 /// The order screen's state.
 #[derive(Clone, Debug, PartialEq, Eq)]
