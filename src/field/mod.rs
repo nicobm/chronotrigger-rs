@@ -35,8 +35,10 @@ pub mod event_waits;
 pub mod field_sound;
 pub mod layer_drift;
 pub mod map_block_copy;
+pub mod map_layer_setup;
 pub mod map_scroll_limits;
 pub mod map_scroll_pixels;
+pub mod map_tile_changes;
 pub mod object_ahead;
 pub mod object_heading;
 pub mod object_move;
@@ -958,4 +960,44 @@ impl<'a> FieldColoursTables<'a> {
 /// Keeps the constants and record type visible to sibling field modules.
 pub const fn place_colours_of(place: &PlaceRecord) -> u8 {
     place.colours
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_field_state_starts_with_the_reference_sizes_and_values() {
+        let state = FieldState::default();
+        assert_eq!(state.field_objects.len(), FIELD_OBJECTS);
+        assert_eq!(state.object_count, 0);
+        assert_eq!(state.current_object, 0);
+        assert_eq!(state.field_random_index, 0);
+        assert_eq!(state.script_data.len(), SCRIPT_BYTES);
+        assert_eq!(state.event_variables.len(), EVENT_VARIABLES);
+        assert_eq!(state.moving_colours.len(), MOVING_COLOURS);
+        assert_eq!(state.battle_objects.len(), BATTLE_ENEMIES);
+        assert_eq!(state.row_first.len(), (OBJECT_ROW_END - OBJECT_ROW_FIRST) as usize);
+        assert!(state.row_first.iter().all(|&head| head == NO_OBJECT));
+        assert_eq!(state.battle_objects, [NO_OBJECT; BATTLE_ENEMIES]);
+        assert_eq!(state.field_leaves, FieldLeaves::default());
+        assert_eq!(state.field_requests, FieldRequests::default());
+        assert!(!state.menu_forbidden);
+        assert!(!state.pause_forbidden);
+        assert!(!state.no_fade_in);
+        assert_eq!(state.battle_song, 0);
+        assert_eq!(state.pad_pressed, 0);
+        assert_eq!(state.script_action_pressed, 0);
+        assert_eq!(state.script_pad_pressed, 0);
+        assert_eq!(state.brightness_fade, ScreenFade::default());
+        assert_eq!(state.tint_fade, ScreenFade::default());
+        assert_eq!(state.dialogue, Dialogue::default());
+        assert_eq!(state.field_effect, FieldEffect::default());
+        assert_eq!(state.credits, Credits::default());
+        assert_eq!(state.exit_taken, Arrival::default());
+        assert_eq!(state.field_screen, FieldScreen::default());
+        assert_eq!(state.map_copy, MapCopy::default());
+        assert_eq!(state.script_place, 0);
+        assert_eq!(state.script_size, 0);
+    }
 }

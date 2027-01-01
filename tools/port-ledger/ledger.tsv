@@ -192,6 +192,9 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/field_state.c	src/field/mod.rs	verified	Shared field state (objects, party, scripts, variables, colours, doors, requests, dialogue, effects, credits) translated as typed FieldState with default-state test
+native/ct/src/field/map_tile_changes.c	src/field/map_tile_changes.rs	verified	Door kinds/remember/open tile changes and chest/pot opening tile changes via MapHost ported with tests
+native/ct/src/field/map_layer_setup.c	src/field/map_layer_setup.rs	verified	Layer state clear, size masks/limits, first-picture layer placement and restart functions ported with tests
 native/ct/src/field/event_object_walk.c	src/field/event_object_walk.rs	verified	Object walk/slide/step/follow/keep-near commands to tiles, objects and members with middle/exact arrival, blocker sidestep and movement host tables ported with tests
 native/ct/src/field/event_object_jumps.c	src/field/event_object_jumps.rs	verified	Jump to tile/by speed, move in direction and slide in direction/by variables commands with take-off/landing/ground stepping ported with tests
 native/ct/src/field/event_screen_colour.c	src/field/event_screen_colour.rs	verified	Screen brightness/tint fade setup, wait brightness/tint and shake commands with colour mixing conversion ported with tests
