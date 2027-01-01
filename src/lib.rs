@@ -14,6 +14,7 @@ pub mod btlgfx;
 pub mod convert;
 pub mod data;
 pub mod input;
+pub mod menu;
 pub mod movie;
 pub mod pause;
 pub mod platform;

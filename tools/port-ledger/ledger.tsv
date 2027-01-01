@@ -180,6 +180,21 @@ native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records 
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
+native/ct/src/menu/bag_items.c	src/menu/bag_items.rs	verified	Bag add/take/find, item classes, worn-item placement, wearer counting, equipment list sorting and member copy/chosen member ported with tests
+native/ct/src/menu/list_slide.c	src/menu/list_slide.rs	verified	List slide start/show/end, rows kept and flow pacing ported with tests
+native/ct/src/menu/member_values.c	src/menu/member_values.rs	verified	Hidden bag, worn-item ability sums, hit-point accessory caps, attack/defence/abilities calculation, double evasion, member record update and wearer checks ported with tests
+native/ct/src/menu/memory_setup.c	src/menu/memory_setup.rs	verified	Event memory clear, new-game memory, bag tidy, story flags, item-table build/update and cursor forgetting ported with tests
+native/ct/src/menu/pad_cursor.c	src/menu/pad_cursor.rs	verified	Menu sprite drawing/hiding, hand cursor movement, button/direction reading, long-list edge checks and list sizing ported with tests
+native/ct/src/menu/picture_fade.c	src/menu/picture_fade.rs	verified	Menu fade-in task, fade-out flow and fade start ported with tests
+native/ct/src/menu/picture_transfers.c	src/menu/picture_transfers.rs	verified	Menu page row transfers, line tables, window shading, mix application, column shifts, commit and reset ported with tests
+native/ct/src/menu/pictures_made.c	src/menu/pictures_made.rs	verified	Exchange background/waves, drifting pattern lines, name-notice line shading and party lines ported with tests
+native/ct/src/menu/screen_loading.c	src/menu/screen_loading.rs	verified	Menu tile group loading and shared colour loading ported with tests
+native/ct/src/menu/second_hand.c	src/menu/second_hand.rs	verified	Second-hand bag/order/shop/all-party tasks, blink timing and scroll-bar arrows ported with tests
+native/ct/src/menu/sound_effects.c	src/menu/sound_effects.rs	verified	Menu effect requests, repeat pause, lower-voice playback, cursor and refusal sounds ported with tests
+native/ct/src/menu/text_codes.c	src/menu/text_codes.rs	verified	Menu letter writing, kana split, text codes, names/numbers/colours/signs and fixed text show ported with tests
+native/ct/src/menu/text_numbers.c	src/menu/text_numbers.rs	verified	Menu number/time writers, item and technique name writers ported with tests
+native/ct/src/menu/tile_blocks.c	src/menu/tile_blocks.rs	verified	Menu page fill/copy/swap, row colour/attributes and face drawing ported with tests
+native/ct/src/menu/window_commands.c	src/menu/window_commands.rs	verified	Window frame/inside drawing, design colours, window command setup and command-list dispatch ported with tests
 native/ct/src/system/language.c	src/system/language.rs	verified	Language wanted/selection/names, next-language cycling and language change/update dispatch ported with tests
 native/ct/src/system/main.c	src/startup.rs;src/platform/window.rs;src/platform/audio.rs	partial	Startup subsystem diagnostics, bounded failure log, probe/status hooks and frame-work handoff ported with tests; full game loop, pause/movie integration and run-ahead wiring wait for field/menu/scene
 native/ct/src/system/print.c	src/system/print.rs	partial	data/quick-save FNV-1a print ported with tests; platform program-code print is not needed by the Rust executable

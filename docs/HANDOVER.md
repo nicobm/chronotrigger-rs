@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 506 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 527 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 52.24% reference C bytes present, 50.02% verified
+- Translation ledger: 55.18% reference C bytes present, 52.96% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -128,6 +128,17 @@ is committed.
     `scene_core`, `scene_title`, `scene_turning`, `scene_future`,
     `scene_race`, `scene_flight`, `scene_craft`, `scene_staff` and
     `scene_whirl` values; `SceneHost::run_routine` passes the scene state.
+  - menu: foundation under `src/menu/` — pages and tile blocks, window
+    command runs and frames, page/line/mix/shading transfers, menu page
+    patterns and exchange background, sliding lists, pad cursor/hand and
+    long-list edges, second hands and scroll-bar arrows, sound effects,
+    menu text codes and number/time/item/technique writers, tile/colour
+    loading, picture fading, bag and worn-item ability/value calculation,
+    memory setup/new-game state, and menu task/fade/scroll-bar hooks, ported
+    with tests. Remaining menu files: screen state machines and drawing
+    (main/equip/items/tech/settings/order/save/shop/name/files/exchange),
+    help text, task loop/menu open wiring, and touch overlay (desktop touch
+    overlay stays excluded by design).
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
     proximity and curved homing, battle window rows, shapes, triangles,
