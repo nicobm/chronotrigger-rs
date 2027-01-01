@@ -164,6 +164,12 @@ native/ct/src/btlgfx/battle_screen_start.c	src/btlgfx/battle_screen_start.rs	ver
 native/ct/src/btlgfx/battle_language.c	src/btlgfx/battle_language.rs	verified	Resting-window check and language change/redraw dispatch ported with tests
 native/ct/src/btlgfx/battle_services.c	src/btlgfx/battle_services.rs	verified	BattleGfxStart and clear-fallen service flows ported with tests
 native/ct/src/btlgfx/battle_interrupts.c	src/btlgfx/battle_interrupts.rs	verified	Battle frame work ordering, frame count, message time and odd-frame tile moves ported with tests
+native/ct/src/btlgfx/action_show.c	src/btlgfx/action_show.rs	verified	Follow points, fighter animation steps, action cleanup, all-state refresh, fallen members, and full BattleGfxAct flow ported with tests
+native/ct/src/btlgfx/action_start.c	src/btlgfx/action_start.rs	verified	Attack/technique/item look selection, script part setup, layer effect selection and BattleGfxStartAction flow ported with tests
+native/ct/src/btlgfx/party_poses.c	src/btlgfx/party_poses.rs	verified	All-fighter pictures, party pose timing/step, facing enemies, ready/lost/victory flows and end-fight cleanup ported with tests
+native/ct/src/btlgfx/enemy_dissolve.c	src/btlgfx/enemy_dissolve.rs	verified	Dissolve fade ordering, dot clearing/tile updates, dissolve steps/timing, old-layer wait, way-out selection and dissolve flow ported with tests
+native/ct/src/btlgfx/battle_screen_end.c	src/btlgfx/battle_screen_end.rs	verified	Window open/close/move/standstill, fade/silence/ending flows, scenery waits and BattleGfxEndBattle flow ported with tests
+native/ct/src/btlgfx/last_battle_scene.c	src/btlgfx/last_battle_scene.rs	verified	Running scene colour step/set changes, eighth-of-life selection, sheet/side-art tile loads, palette copies and layer-2 scene map loading ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 490 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 496 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 48.44% reference C bytes present, 44.89% verified
+- Translation ledger: about 50.08% reference C bytes present, 46.53% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -150,9 +150,10 @@ is committed.
     party panel, technique/item lists, menu drawing, menu hands, fighter
     states/animation, enemy wandering, battle menu turns/input, message band
     effect wait flows, battle start VRAM/sprites/records, window map
-    transfers, scroll tables, sprite list, battle open/close and frame
-    services (440,200 bytes verified; screen, figure and effect map state
-    partial).
+    transfers, scroll tables, sprite list, battle open/close, frame services,
+    action start/show flows, party poses, enemy dissolve, battle screen end
+    and the last battle scene (486,437 bytes verified; screen, figure and
+    effect map state partial).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

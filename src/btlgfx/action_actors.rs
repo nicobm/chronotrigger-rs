@@ -15,10 +15,19 @@ use crate::btlgfx::scripts::{
 };
 use crate::btlgfx::ways::{MOVERS, Point, WaysState, mover_place};
 
+pub const ACTION_NOTHING: u8 = 0;
+pub const ACTION_ATTACK: u8 = 1;
+pub const ACTION_TECHNIQUE: u8 = 2;
+pub const ACTION_ITEM: u8 = 3;
+
 /// The battle's requested action (`BattleAction` in `battle/fighters.h`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BattleAction {
     pub actor: u8,
+    pub kind: u8,
+    pub number: u8,
+    pub second_look: bool,
+    pub critical: bool,
     pub partners: [u8; 2],
     pub main_target: u8,
     pub other_targets: [bool; FIGHTERS],
@@ -28,6 +37,10 @@ impl Default for BattleAction {
     fn default() -> Self {
         Self {
             actor: 0,
+            kind: ACTION_NOTHING,
+            number: 0,
+            second_look: false,
+            critical: false,
             partners: [FIGHTER_NONE; 2],
             main_target: FIGHTER_NONE,
             other_targets: [false; FIGHTERS],
@@ -336,6 +349,7 @@ mod tests {
             partners: [FIGHTER_NONE, 2],
             main_target: FIGHTER_NONE,
             other_targets: [false, true, false, false, true, false, false, false, false, false, false],
+            ..BattleAction::default()
         };
         let mut context = ActionActorsContext {
             script: &mut script,
