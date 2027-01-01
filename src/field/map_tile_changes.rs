@@ -2,7 +2,7 @@
 //! doors and chests.
 
 use crate::field::{
-    FieldMap, FieldState, MapHost, TileSpot, DOORS_REMEMBERED, LAYER_1, MAP_SIDE,
+    FieldMap, FieldState, MapHost, TileSpot, DOORS_REMEMBERED, LAYER_1,
 };
 
 const DOOR_ROWS: usize = 3;
@@ -46,14 +46,6 @@ const DOOR_KINDS: [DoorKind; 5] = [
         open: [[0x1FD, 0x1FB], [0x1F9, 0x1F7], [0x1F5, 0x1F3]],
     },
 ];
-
-fn map_inside(field_map: &FieldMap, column: i32, row: i32) -> TileSpot {
-    let layer = &field_map.layers[LAYER_1];
-    TileSpot {
-        column: ((column & i32::from(layer.column_mask)) as u8) % MAP_SIDE as u8,
-        row: ((row & i32::from(layer.row_mask)) as u8) % MAP_SIDE as u8,
-    }
-}
 
 fn map_set_tile(
     field_map: &mut FieldMap,
@@ -117,10 +109,10 @@ pub fn map_open_door(
         }
         for row in 0..usize::from(kind.rows) {
             let up = i32::from(door.row) - row as i32;
-            let column = map_inside(field_map, i32::from(door.column), up);
+            let column = crate::field::map_inside(field_map, i32::from(door.column), up);
             map_set_tile(field_map, host, LAYER_1, column, kind.open[row][0]);
             if kind.beside != 0 {
-                let beside = map_inside(
+                let beside = crate::field::map_inside(
                     field_map,
                     i32::from(door.column) + i32::from(kind.beside),
                     up,

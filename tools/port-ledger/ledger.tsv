@@ -192,6 +192,9 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/map_scroll_frame.c	src/field/map_scroll_frame.rs	verified	Walk and scroll frame, leader edge clamping, align view to tile, goal scrolling, shake, fractional dot accumulation and layer travel ported with tests
+native/ct/src/field/walk_walls.c	src/field/walk_walls.rs	verified	Step spot tests, corner sliding for sideways/up-down steps and slanting step resolution against map ground, chests and objects ported with tests
+native/ct/src/field/walk_ground.c	src/field/walk_ground.rs	verified	Object step blocking, chests, ground shapes/slopes, spot ground, height closure, exits, doors, push and step-taken ground handling ported with tests
 native/ct/src/field/field_state.c	src/field/mod.rs	verified	Shared field state (objects, party, scripts, variables, colours, doors, requests, dialogue, effects, credits) translated as typed FieldState with default-state test
 native/ct/src/field/map_tile_changes.c	src/field/map_tile_changes.rs	verified	Door kinds/remember/open tile changes and chest/pot opening tile changes via MapHost ported with tests
 native/ct/src/field/map_layer_setup.c	src/field/map_layer_setup.rs	verified	Layer state clear, size masks/limits, first-picture layer placement and restart functions ported with tests

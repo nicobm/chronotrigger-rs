@@ -36,6 +36,7 @@ pub mod field_sound;
 pub mod layer_drift;
 pub mod map_block_copy;
 pub mod map_layer_setup;
+pub mod map_scroll_frame;
 pub mod map_scroll_limits;
 pub mod map_scroll_pixels;
 pub mod map_tile_changes;
@@ -50,7 +51,9 @@ pub mod party_pictures;
 pub mod screen_fades;
 pub mod sprite_palettes;
 pub mod tile_animation;
+pub mod walk_ground;
 pub mod walk_pad;
+pub mod walk_walls;
 
 use crate::data::tables::field::{
     FieldFiguresTables, FieldMovingTables, FieldScreenTables, FigureLook, GroundLevel, MapGround,
@@ -659,6 +662,16 @@ pub fn object_to_tile(object: &mut FieldObject, column: u8, row: u8, in_x: u8, i
     object.y = (u16::from(row) << 8) | u16::from(in_y);
 }
 
+/// `MapInside`: a tile kept inside layer 1.
+#[must_use]
+pub fn map_inside(field_map: &FieldMap, column: i32, row: i32) -> TileSpot {
+    let layer = &field_map.layers[LAYER_1];
+    TileSpot {
+        column: (column & i32::from(layer.column_mask)) as u8,
+        row: (row & i32::from(layer.row_mask)) as u8,
+    }
+}
+
 /// `party_object`: the object standing for a party member, if there is one.
 #[must_use]
 pub fn party_object(state: &FieldState, member: usize) -> Option<usize> {
@@ -882,6 +895,7 @@ pub struct FieldState {
     pub map_copy: MapCopy,
     pub script_place: u16,
     pub script_size: u32,
+    pub field_view_align: u8,
 }
 
 impl Default for FieldState {
@@ -923,6 +937,7 @@ impl Default for FieldState {
             map_copy: MapCopy::default(),
             script_place: 0,
             script_size: 0,
+            field_view_align: 0,
         }
     }
 }
