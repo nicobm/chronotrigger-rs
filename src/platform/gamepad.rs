@@ -212,26 +212,19 @@ pub fn apply_evdev_event(input: &mut ControllerInput, kind: u16, code: u16, valu
 }
 
 /// Parses a Linux sysfs bitmap (`capabilities/key` or `abs`) and checks one
-/// bit. Sysfs prints the highest word first; accepting either orientation
-/// also covers tools that render the words least-significant first.
+/// bit. Sysfs prints the highest 64-bit word first and the lowest word last.
 #[must_use]
 pub fn bitmap_has_bit(text: &str, bit: usize) -> bool {
     let words: Vec<&str> = text.split_whitespace().collect();
     let index = bit / 64;
     let shift = bit % 64;
-    if words.is_empty() {
+    if words.is_empty() || words.len() <= index {
         return false;
     }
-    let check = |token: &str| {
-        u64::from_str_radix(token, 16)
-            .is_ok_and(|word| (word >> shift) & 1 != 0)
+    let Some(token) = words.get(words.len() - 1 - index) else {
+        return false;
     };
-    if let Some(token) = words.len().checked_sub(1 + index).and_then(|at| words.get(at))
-        && check(token)
-    {
-        return true;
-    }
-    words.get(index).is_some_and(|token| check(token))
+    u64::from_str_radix(token, 16).is_ok_and(|word| (word >> shift) & 1 != 0)
 }
 
 fn capability_file(number: usize, name: &str) -> Option<String> {
@@ -529,13 +522,20 @@ mod tests {
     }
 
     #[test]
-    fn sysfs_bitmap_parsing_checks_both_word_orders() {
-        assert!(bitmap_has_bit("1 0", 0));
-        assert!(bitmap_has_bit("0 1", 0)); // low-word-first orientation
+    fn sysfs_bitmap_parsing_uses_high_word_first_order() {
+        // Highest word first, lowest word last.
+        assert!(bitmap_has_bit("0 1", 0));
+        assert!(!bitmap_has_bit("1 0", 0));
+        assert!(bitmap_has_bit("1 0", 64));
+        // A real keyboard capability line: no gamepad button bit 304, but
+        // KEY_A (30) is set in the low word.
+        let keyboard = "402000007 ff803078f800d001 feffffdfffcfffff fffffffffffffffe";
+        assert!(!bitmap_has_bit(keyboard, usize::from(BTN_GAMEPAD)));
+        assert!(bitmap_has_bit(keyboard, 30));
         let bit = usize::from(BTN_GAMEPAD);
         let word = bit / 64;
         let mut words = vec![String::from("0"); word + 1];
-        if let Some(slot) = words.last_mut() {
+        if let Some(slot) = words.first_mut() {
             *slot = format!("{:x}", 1u64 << (bit % 64));
         }
         assert!(bitmap_has_bit(&words.join(" "), bit));
