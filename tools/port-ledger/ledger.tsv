@@ -181,6 +181,10 @@ native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verif
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
 native/ct/src/menu/menu_open.c	src/menu/menu_open.rs	verified	Menu member listing/low-HP/accessory/party update, full menu setup/open, first-game memory and leave flows ported with tests
+native/ct/src/menu/choose_file.c	src/menu/choose_file.rs	verified	File choice draw/start/step, New Game+ toggle and finished-game question, delete ask/flow/step and game begin ported with tests
+native/ct/src/menu/save_screen.c	src/menu/save_screen.rs	verified	Save screen mark/show/draw/close/open, overwrite question/notice, save flow, slot/question/notice/alone steps ported with tests
+native/ct/src/menu/save_slots.c	src/menu/save_slots.rs	verified	Saved-game slot number/chapter/no-data drawing, windows, number/era/party display and slots read/draw ported with tests
+native/ct/src/menu/save_files.c	src/menu/save_files.rs	verified	Saved-game C record codecs, FNV checksum, common flags, file read/write/check/delete/read, read-again and New Game+ transfer ported with tests
 native/ct/src/menu/equip_choice.c	src/menu/equip_choice.rs	verified	Equipment hand places, four-place names/marks/worn drawing, wear list drawing/make/open, try-on/help and comparison ported with tests
 native/ct/src/menu/equip_drawing.c	src/menu/equip_drawing.rs	verified	Equipment panel/member windows, values/face/element drawing, colour halving, open/back-to-members and member scroll bar ported with tests
 native/ct/src/menu/equip_opening.c	src/menu/equip_opening.rs	verified	Equipment list/help glide in/out, close list and member up/down glide flows with strips ported with tests

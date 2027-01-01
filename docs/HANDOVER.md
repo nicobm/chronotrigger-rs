@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 563 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 569 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 65.16% reference C bytes present, 62.94% verified
+- Translation ledger: 66.47% reference C bytes present, 64.25% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -144,10 +144,11 @@ is committed.
     party order drawing/moves/screens and member exchange song/step flows,
     main menu choices/background/panels, menu task slots/pause/main task,
     name entry, menu open/leave/first-game setup and party update, equipment
-    screen steps/drawing/opening/choice, new-game battle mode choice, and menu
-    task/fade/scroll-bar hooks, ported with tests.
-    Remaining menu files: save/file-choice screens, choose_file, app wiring,
-    and touch overlay (desktop touch overlay stays excluded by design).
+    screen steps/drawing/opening/choice, saved-game file storage/slots/save
+    screen/choose_file flows, new-game battle mode choice, and menu
+    task/fade/scroll-bar hooks, ported with tests. Every non-touch menu file
+    is ported; remaining menu work is app-loop/task wiring and the desktop
+    touch overlay (touch overlay stays excluded by design).
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
     proximity and curved homing, battle window rows, shapes, triangles,

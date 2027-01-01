@@ -15,6 +15,7 @@ use crate::video::picture::{
 
 pub mod bag_items;
 pub mod button_setting;
+pub mod choose_file;
 pub mod field_jobs;
 pub mod figure_slots;
 pub mod healing;
@@ -41,6 +42,9 @@ pub mod pad_cursor;
 pub mod picture_fade;
 pub mod picture_transfers;
 pub mod pictures_made;
+pub mod save_files;
+pub mod save_screen;
+pub mod save_slots;
 pub mod screen_loading;
 pub mod second_hand;
 pub mod settings_choices;
@@ -321,6 +325,12 @@ pub struct MenuState {
     pub member_scroll: u8,
     pub member_last_scroll: u8,
     pub equip_choice: equip_choice::MenuEquipChoiceState,
+    pub save_files: save_files::MenuSaveFilesState,
+    pub save_place: u8,
+    pub save_cursor: u8,
+    pub save_places_used: [bool; 3],
+    pub new_game_allowed: bool,
+    pub finished_game_asked: bool,
     pub name: name_entry::MenuNameState,
     pub leave_button_held: bool,
     pub open: menu_open::MenuOpenState,
@@ -379,6 +389,12 @@ impl MenuState {
             member_scroll: 0,
             member_last_scroll: 0,
             equip_choice: equip_choice::MenuEquipChoiceState::default(),
+            save_files: save_files::MenuSaveFilesState::default(),
+            save_place: 0,
+            save_cursor: 0,
+            save_places_used: [false; 3],
+            new_game_allowed: false,
+            finished_game_asked: false,
             name: name_entry::MenuNameState::default(),
             leave_button_held: false,
             open: menu_open::MenuOpenState::default(),
