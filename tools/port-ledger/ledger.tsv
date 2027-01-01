@@ -180,6 +180,8 @@ native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records 
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
+native/ct/src/menu/main_screen.c	src/menu/main_screen.rs	verified	Main choices/background/panel drawing, hand forgetting/joining and begin/choose/back flows ported with tests
+native/ct/src/menu/task_loop.c	src/menu/task_loop.rs	verified	Menu task slots/chains, start/stop/hold/runs, task pause and main task step ported with tests
 native/ct/src/menu/exchange_screen.c	src/menu/exchange_screen.rs	verified	Exchange song start/task/return, exchange open/pattern task and step flow ported with tests
 native/ct/src/menu/order_drawing.c	src/menu/order_drawing.rs	verified	Party order list, panel/figure drawing/placement, fixed marking, question/draw/open/close ported with tests
 native/ct/src/menu/order_moves.c	src/menu/order_moves.rs	verified	Order exchange, figure markers/scrolling, list glide, hand skip/move/settle/move-hand flows ported with tests

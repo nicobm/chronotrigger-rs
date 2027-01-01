@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 554 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 556 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 62.18% reference C bytes present, 59.96% verified
+- Translation ledger: 62.72% reference C bytes present, 60.50% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -142,6 +142,7 @@ is committed.
     equipment and buy/sell/count steps plus sums/count window, menu figure
     slots/animation/drawing, settings choices/screen/button-setting flows,
     party order drawing/moves/screens and member exchange song/step flows,
+    main menu choices/background/panels, menu task slots/pause/main task,
     new-game battle mode choice, and menu task/fade/scroll-bar hooks, ported
     with tests. Remaining menu files: screen state machines and drawing
     (main/equip/items/tech/settings/order/save/shop/name/files/exchange),

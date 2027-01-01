@@ -23,6 +23,7 @@ pub mod item_list;
 pub mod item_screen;
 pub mod item_use;
 pub mod list_slide;
+pub mod main_screen;
 pub mod member_values;
 pub mod memory_setup;
 pub mod mode_choice;
@@ -44,6 +45,7 @@ pub mod shop_members;
 pub mod shop_sums;
 pub mod shop_steps;
 pub mod sound_effects;
+pub mod task_loop;
 pub mod tech_known;
 pub mod tech_lists;
 pub mod tech_members;
@@ -308,6 +310,9 @@ pub struct MenuState {
     pub pad_new: u16,
     pub order: order_screen::MenuOrderState,
     pub exchange: exchange_screen::MenuExchangeState,
+    pub main_choice: u8,
+    pub member_cursor: u8,
+    pub member_scroll: u8,
 }
 
 impl MenuState {
@@ -358,6 +363,9 @@ impl MenuState {
             pad_new: 0,
             order: order_screen::MenuOrderState::default(),
             exchange: exchange_screen::MenuExchangeState::default(),
+            main_choice: 0,
+            member_cursor: 0,
+            member_scroll: 0,
         }
     }
 
