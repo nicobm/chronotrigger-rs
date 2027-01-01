@@ -16,6 +16,7 @@ use crate::video::picture::{
 pub mod bag_items;
 pub mod field_jobs;
 pub mod healing;
+pub mod help_text;
 pub mod list_slide;
 pub mod member_values;
 pub mod memory_setup;
@@ -30,6 +31,7 @@ pub mod tech_known;
 pub mod tech_lists;
 pub mod tech_members;
 pub mod tech_screen;
+pub mod tech_steps;
 pub mod tech_target;
 pub mod text_codes;
 pub mod text_numbers;
@@ -110,6 +112,8 @@ pub const TASK_ORDER_HAND: u8 = 12;
 pub const TASK_SHOP_HAND: u8 = 13;
 pub const TASK_ALL_HANDS: u8 = 14;
 pub const TASK_NUMBERS: u8 = 15;
+pub const HELP_COLUMNS: usize = 32;
+pub const HELP_TILES: usize = 2 * HELP_COLUMNS;
 pub const BAG_ROWS_IN_SIGHT: u8 = 10;
 pub const GOES_RIGHT: u8 = 0;
 pub const GOES_LEFT: u8 = 1;
@@ -266,6 +270,11 @@ pub struct MenuState {
     pub repeat_afresh: bool,
     pub pad_now: u16,
     pub button_repeat_wait: u8,
+    pub help: help_text::HelpState,
+    pub member_before: u8,
+    pub equipment_place_before: u8,
+    pub menu_screen: u8,
+    pub menu_step: u8,
 }
 
 impl MenuState {
@@ -305,6 +314,11 @@ impl MenuState {
             repeat_afresh: false,
             pad_now: 0,
             button_repeat_wait: 0,
+            help: help_text::HelpState::default(),
+            member_before: 0xFF,
+            equipment_place_before: 0,
+            menu_screen: 0,
+            menu_step: 0,
         }
     }
 

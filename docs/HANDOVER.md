@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 535 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 537 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 56.84% reference C bytes present, 54.62% verified
+- Translation ledger: 57.41% reference C bytes present, 55.19% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -136,8 +136,9 @@ is committed.
     loading, picture fading, bag and worn-item ability/value calculation,
     memory setup/new-game state, field party/healing/save jobs, healing and
     jumping numbers, technique known/needs lists, technique list/cost/row
-    helpers, technique member/target panels, figures and target flows, and
-    menu task/fade/scroll-bar hooks, ported with tests. Remaining menu files:
+    helpers, technique member/target panels, figures and target flows, help
+    text writing/settings tasks, technique step flows, and menu
+    task/fade/scroll-bar hooks, ported with tests. Remaining menu files:
     screen state machines and drawing
     (main/equip/items/tech/settings/order/save/shop/name/files/exchange),
     help text, task loop/menu open wiring, and touch overlay (desktop touch
