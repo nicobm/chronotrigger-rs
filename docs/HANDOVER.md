@@ -34,15 +34,15 @@ is committed.
 
 ## Current state (main branch)
 
-- **788 library tests** in the default (Vulkan, no touch) build and **795**
-  with `--features touch` pass, plus 2 repo guard tests; `cargo clippy
-  --all-targets -- -D warnings` passes for both feature sets; all four build
-  combinations (Vulkan/GL × touch/no-touch) check clean.
+- **795 library tests** pass in the single Vulkan build, plus 2 repo guard
+  tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build
+  --release` is the only supported build. OpenGL/EGL support was removed.
 - **Scope separation**: gameplay target is SNES-original (`src/ct`/`asm/ct`);
   enhanced native extras are grouped in `src/enhanced.rs` and ledger status
-  `enhanced`, kept but outside the SNES core. Touch is an optional Cargo
-  feature (`--features touch`, off by default) and will be driven by Wayland
-  touch events (`Input.touches`); keyboard/gamepad are the default.
+  `enhanced`, kept but outside the SNES core. Touch support is compiled into
+  the single Vulkan binary: enhanced mode enables Wayland touch input
+  (`Input.touches`), while `--original` disables touch at runtime and stays
+  keyboard/gamepad only.
 - Translation ledger: **SNES-original core 100.00% translated and verified**
   (2,443,846 / 2,443,846 bytes, 72,996 / 72,996 lines). **Enhanced extras kept
   separate**: 198,236 bytes (7.01%). **Excluded touch overlay modules**: 186,546
@@ -51,11 +51,8 @@ is committed.
   source, not runtime/playability parity; the `ORIGINAL_BUGS.md` fix audit
   against `src/ct` is still pending before claiming bit-exact original bugs
   (`cargo run --bin verify-ledger -- --check`).
-- Build commands:
-  - primary default `cargo build --release` = Vulkan, no touch;
-  - `cargo build --release --no-default-features --features gl` = GL/EGL, no touch;
-  - `cargo build --release --features touch` = Vulkan + optional touch;
-  - `cargo build --release --no-default-features --features "gl,touch"` = GL/EGL + optional touch.
+- Build command: `cargo build --release` (Vulkan only, touch support compiled
+  in; `--original` disables touch at runtime).
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB
@@ -65,11 +62,11 @@ is committed.
   `chronotrigger-rs` (no flag) and `chronotrigger-rs --original` both load
   `OriginalApp` after the report and launch through
   `platform::window::run_with_config`; both start fullscreen. The default
-  enhanced widescreen presentation uses `WindowConfig::default()`. `--original`
-  uses `ORIGINAL_WINDOW` (4:3 SNES-original scope, touch input disabled even
-  in `--features touch` builds); toggling fullscreen off with F11/Alt+Enter
-  restores a 1024x768 window via xdg-toplevel size constraints and framebuffer
-  resize. A saved windowed preference does not make startup open windowed.
+  enhanced widescreen presentation uses `WindowConfig::default()` (touch
+  enabled). `--original` uses `ORIGINAL_WINDOW` (4:3 SNES-original scope,
+  touch input disabled); toggling fullscreen off with F11/Alt+Enter restores a
+  1024x768 window via xdg-toplevel size constraints and framebuffer resize. A
+  saved windowed preference does not make startup open windowed.
 - **Original runtime wiring in progress**: `src/runtime/app.rs`
   (`OriginalApp`) initializes data/settings/language/sound/picture and drives
   the field main flow plus frame work for Field/Menu/Scene/Tunnel/World;
@@ -130,7 +127,7 @@ is committed.
     on `wayland-backend`'s `rs` backend, `calloop` event loop), `wayland-keyboard`
     pure-Rust XKB keymap handling, `wl_shm` framebuffer presentation, headless
     loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread; `wgpu`
-    remains the Vulkan/GL backend probe
+    remains the Vulkan backend probe
   - pause: complete pause screen under `src/pause/` — `mod.rs` state machine
     (open/close, repeat, quick-save/title/quit flows, key capture, sound hold),
     `art.rs` 256x224 screen/windows/letters/faces, `panel.rs` offers/layout/
@@ -303,7 +300,6 @@ have been merged into `main`; their old worktrees can be pruned.
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo build --release
-cargo build --release --no-default-features --features gl
 cargo run --release --bin port-ledger -- --check
 cargo run --release --bin verify-ledger -- --check
 ```
@@ -312,8 +308,8 @@ cargo run --release --bin verify-ledger -- --check
 
 - Pure safe Rust 2024, no C/C++ code or C libraries in the repo, no C bridge,
   no `unsafe`, no `unwrap`/`panic!`/stubs in runtime code.
-- Linux only, Wayland only, Vulkan default with optional pure GL/EGL,
-  oxisound-pulse audio, Rust-only tools/tests/converter.
+- Linux only, Wayland only, Vulkan only (no OpenGL/EGL backend), one
+  `cargo build --release`, oxisound-pulse audio, Rust-only tools/tests/converter.
 - Behaviour exact against the pinned reference native C game, including
   fixed-point details and intentional sound/timing quirks.
 - Never commit copyrighted Chrono Trigger ROM/data/text/art/audio; tests use

@@ -3,14 +3,15 @@
 Pure safe Rust translation of the Chrono Trigger native decompilation,
 cross-checked against [jeff-strutb/chronotrigger](https://github.com/jeff-strutb/chronotrigger)
 (commit `367d40a22a172fa630348397a44741df9675ad70`). Linux only, Wayland only,
-Vulkan only by default with a pure OpenGL/EGL fallback, pure-Rust audio via
-`oxisound-pulse`, and no C/C++ game code or build dependencies. No game data is
-included: build `game.dat` from your own cartridge with the built-in converter:
-`chronotrigger-rs install <rom.sfc>`.
+Vulkan only, pure-Rust audio via `oxisound-pulse`, and no C/C++ game code or
+build dependencies. No game data is included: build `game.dat` from your own
+cartridge with the built-in converter: `chronotrigger-rs install <rom.sfc>`.
 
 ## Build
 
-The primary/default build is **Vulkan, no touch** (keyboard + gamepad):
+There is one supported build: **Vulkan on Wayland**, with touch support
+compiled in for enhanced mode. `--original` uses the same binary but disables
+touch input at runtime.
 
 ```bash
 cargo build --release
@@ -20,34 +21,18 @@ Both launch modes start fullscreen.
 
 ```bash
 # Enhanced widescreen mode: fullscreen presentation using the display's
-# widescreen aspect (wide-view scenery/world margins where supported).
+# widescreen aspect (wide-view scenery/world margins where supported),
+# with touch input enabled.
 ./target/release/chronotrigger-rs
 
-# SNES-original mode: 4:3 fullscreen.
+# SNES-original mode: 4:3 fullscreen, keyboard/gamepad only (touch ignored).
 ./target/release/chronotrigger-rs --original
 ```
 
 Press `F11` or `Alt+Enter` in either mode to toggle fullscreen. In
-`--original`, leaving fullscreen restores a 1024x768 4:3 window. Touch input
-is ignored in `--original` even when the binary was built with `--features
-touch`; keyboard and gamepad remain active. Use `--assets <DIR>` or
-`CT_ASSETS_DIR` if `game.dat` is not in the default location.
-
-The four supported feature combinations are:
-
-```bash
-# 1. Primary default: Vulkan, no touch (keyboard/gamepad)
-cargo build --release
-# 2. Pure OpenGL/EGL fallback, no touch
-cargo build --release --no-default-features --features gl
-# 3. Vulkan with optional touch-screen support (e.g. touchscreen ThinkPad)
-cargo build --release --features touch
-# 4. Pure OpenGL/EGL fallback with optional touch-screen support
-cargo build --release --no-default-features --features "gl,touch"
-```
-
-Touch is an optional Cargo feature and is off by default; the core SNES target
-remains keyboard/gamepad on Linux.
+`--original`, leaving fullscreen restores a 1024x768 4:3 window. Keyboard and
+gamepad remain active. Use `--assets <DIR>` or `CT_ASSETS_DIR` if `game.dat` is
+not in the default location.
 
 ## Install the game data
 
@@ -81,9 +66,8 @@ the Wayland `wl_shm` window. The battle rules/display host composition is the
 remaining core runtime wiring step; a scripted battle stops the field flow
 with a diagnostic until that host is wired rather than skipping the fight.
 
-`build.rs` checks for a Vulkan loader and ICD JSON on the host and warns with
-the pure-GL command when the default Vulkan-only build is requested on a
-machine without Vulkan.
+`build.rs` checks for a Vulkan loader and ICD JSON on the host and warns when
+Vulkan is not detected on the build machine.
 
 ## Reference and scope
 
@@ -99,8 +83,8 @@ wide-window scenery, pause screen/quick save, PlayStation movies and neural
 movie enhancement, restored third language, touch metadata/controls, keyboard
 typing and mid-play language switching. Those live behind `src/enhanced.rs`
 and the `enhanced` ledger status; they are retained for later use but are not
-part of the SNES core target. Touch is a Cargo feature (`--features touch`),
-off by default and driven by Wayland touch events when enabled; `--original`
+part of the SNES core target. Touch support is compiled into the single Vulkan
+build and driven by Wayland touch events in enhanced mode; `--original`
 disables touch input entirely so only keyboard/gamepad drive the original
 game.
 
@@ -108,8 +92,8 @@ game.
 - Pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit` on
   `wayland-backend`'s `rs` backend, `calloop` event loop, `wl_shm` framebuffer
   presentation) and pure-Rust XKB keymap handling (`wayland-keyboard`).
-- `wgpu` Vulkan (or GL/EGL) backend probe, `oxisound` + `oxisound-pulse`
-  audio over PulseAudio/PipeWire sockets.
+- `wgpu` Vulkan backend probe, `oxisound` + `oxisound-pulse` audio over
+  PulseAudio/PipeWire sockets.
 - Every repository tool is written in Rust.
 
 ## Translation Ledger

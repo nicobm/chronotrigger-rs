@@ -8,19 +8,16 @@
 //! not depend on them.
 //!
 //! The modules keep their original paths inside the crate while this module
-//! gives the enhanced group a single explicit namespace. Future Cargo feature
-//! gating can move behind this boundary without deleting the work.
+//! gives the enhanced group a single explicit namespace without deleting the
+//! work or changing the SNES-original core.
 
 pub use crate::btlgfx::battle_language;
-#[cfg(feature = "touch")]
 pub use crate::data::tables::touch_texts;
 pub use crate::field::{event_movies, map_rooms, map_sides};
 pub use crate::input::typing;
-#[cfg(feature = "touch")]
 pub use crate::input::touch_game;
 pub use crate::movie;
 pub use crate::pause;
-#[cfg(feature = "touch")]
 pub use crate::scene::touch as scene_touch;
 pub use crate::system::quick_save;
 pub use crate::video::scenery;

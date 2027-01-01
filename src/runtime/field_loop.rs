@@ -1409,7 +1409,6 @@ impl FieldMainLoopHost for FieldLoopHost<'_> {
         let window_tables = DialogueWindowTables {
             dialogue_texts: &gt.dialogue_texts,
             chest_texts: &gt.chest_texts,
-            #[cfg(feature = "touch")]
             touch_texts: &gt.touch_texts,
             text_data: &text_data,
             language: *self.language,

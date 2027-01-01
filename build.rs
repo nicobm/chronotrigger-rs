@@ -79,9 +79,7 @@ fn has_vulkan_icd() -> bool {
 }
 
 fn check_vulkan_feature() {
-    let vulkan_feature = std::env::var_os("CARGO_FEATURE_VULKAN").is_some();
-    let gl_feature = std::env::var_os("CARGO_FEATURE_GL").is_some();
-    if !vulkan_feature || gl_feature {
+    if std::env::var_os("CARGO_FEATURE_VULKAN").is_none() {
         return;
     }
     let has_loader = has_vulkan_loader();
@@ -95,9 +93,7 @@ fn check_vulkan_feature() {
         };
         println!(
             "cargo:warning=Vulkan runtime not detected on this build host ({missing} missing); \
-             the default build compiles Vulkan only. Use \
-             `cargo build --release --no-default-features --features gl` for the pure \
-             OpenGL/Zink fallback."
+             this port requires Vulkan."
         );
     }
 }

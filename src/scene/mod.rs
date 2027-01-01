@@ -32,7 +32,6 @@ pub mod staff_roll;
 pub mod stars;
 pub mod tasks;
 pub mod title;
-#[cfg(feature = "touch")]
 pub mod touch;
 pub mod turning;
 pub mod video;

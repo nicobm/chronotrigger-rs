@@ -3,7 +3,6 @@
 
 use crate::data::format::BlockSet;
 use crate::data::tables::field::DIALOGUE_LISTS;
-#[cfg(feature = "touch")]
 use crate::data::tables::touch_texts::{TextList, TouchTexts};
 use crate::field::field_video::{
     FIELD_OVER_LETTERS, FieldVideo,
@@ -34,7 +33,6 @@ const UNROLLED_A_FRAME: i32 = 4;
 pub struct DialogueWindowTables<'a, 't> {
     pub dialogue_texts: &'a [BlockSet<'t>],
     pub chest_texts: &'a BlockSet<'t>,
-    #[cfg(feature = "touch")]
     pub touch_texts: &'a TouchTexts,
     pub text_data: &'a TextData<'t>,
     pub language: LanguageState,
@@ -134,12 +132,8 @@ fn start_text(
     video: &FieldVideo,
     tables: &DialogueWindowTables<'_, '_>,
 ) {
-    #[cfg(feature = "touch")]
     let mut number = u16::from(state.dialogue.text);
-    #[cfg(not(feature = "touch"))]
-    let number = u16::from(state.dialogue.text);
     let list = usize::from(state.dialogue.list) % DIALOGUE_LISTS;
-    #[cfg(feature = "touch")]
     let touch = if state.dialogue.own_text {
         None
     } else {
@@ -149,8 +143,6 @@ fn start_text(
             tables.touch_shows,
         )
     };
-    #[cfg(not(feature = "touch"))]
-    let touch: Option<&[u8]> = None;
     aim_at_line(state, video);
     state.dialogue.writer.margin = TEXT_MARGIN_WINDOW;
     state.dialogue.writer.letters_a_step = 1;
@@ -424,14 +416,12 @@ mod tests {
         let chest = BlockSet::from_parts(vec![0, 0], &[]);
         let dialogue_texts: [BlockSet<'_>; DIALOGUE_LISTS] =
             std::array::from_fn(|_| BlockSet::from_parts(vec![0, 2], b"AB"));
-        #[cfg(feature = "touch")]
         let touch_texts = TouchTexts::default();
         let text_data = TextData::empty();
         let language = LanguageState::default();
         let tables = DialogueWindowTables {
             dialogue_texts: &dialogue_texts,
             chest_texts: &chest,
-            #[cfg(feature = "touch")]
             touch_texts: &touch_texts,
             text_data: &text_data,
             language,

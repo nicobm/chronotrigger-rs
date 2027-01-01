@@ -4,8 +4,8 @@
 //! `wayland-client`/`smithay-client-toolkit`; no `libwayland` C client is
 //! loaded or linked. The game renders into an RGBA [`Framebuffer`]; the
 //! window presents it through a shared-memory (`wl_shm`) buffer while
-//! preserving the chosen fullscreen state. The `wgpu` probe remains the
-//! compiled Vulkan/OpenGL backend check. No X11, no SDL, no C.
+//! preserving the chosen fullscreen state. The `wgpu` probe is the compiled
+//! Vulkan backend check. No X11, no SDL, no OpenGL, no C.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -78,35 +78,15 @@ pub fn configure_display(config: WindowConfig) {
 }
 
 /// Human-readable graphics backend selected at compile time.
-#[cfg(all(feature = "vulkan", not(feature = "gl")))]
 pub const VIDEO_BACKEND_NAME: &str = "Vulkan (wgpu)";
 
-/// Human-readable graphics backend selected at compile time.
-#[cfg(all(feature = "gl", not(feature = "vulkan")))]
-pub const VIDEO_BACKEND_NAME: &str = "OpenGL/EGL (wgpu)";
-
-/// Human-readable graphics backend selected at compile time.
-#[cfg(not(any(feature = "vulkan", feature = "gl")))]
-pub const VIDEO_BACKEND_NAME: &str = "none";
-
-/// Probes the compiled graphics backend without creating a window: returns
-/// the wgpu adapter description on success or the concrete error on failure.
+/// Probes the compiled Vulkan backend without creating a window: returns the
+/// wgpu adapter description on success or the concrete error on failure.
 pub fn probe_video() -> Result<String, String> {
     #[cfg(feature = "platform")]
     {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
-        #[cfg(all(feature = "vulkan", not(feature = "gl")))]
-        {
-            desc.backends = wgpu::Backends::VULKAN;
-        }
-        #[cfg(all(feature = "gl", not(feature = "vulkan")))]
-        {
-            desc.backends = wgpu::Backends::GL;
-        }
-        #[cfg(not(any(feature = "vulkan", feature = "gl")))]
-        {
-            desc.backends = wgpu::Backends::empty();
-        }
+        desc.backends = wgpu::Backends::VULKAN;
         let instance = wgpu::Instance::new(desc);
         let adapter = pollster::block_on(instance.request_adapter(
             &wgpu::RequestAdapterOptions {
@@ -126,7 +106,7 @@ pub fn probe_video() -> Result<String, String> {
     #[cfg(not(feature = "platform"))]
     {
         Err(String::from(
-            "built without the platform feature (use default vulkan or --features gl)",
+            "built without the platform feature (use the default Vulkan build)",
         ))
     }
 }
@@ -1361,7 +1341,7 @@ pub fn run_with_config(app: impl App + 'static, config: WindowConfig) -> Result<
     {
         let _ = (app, config);
         Err(String::from(
-            "built without the platform feature (use default vulkan or --features gl)",
+            "built without the platform feature (use the default Vulkan build)",
         ))
     }
 }
@@ -1384,6 +1364,7 @@ mod tests {
         );
         assert_eq!(config.width * 3, config.height * 4);
         assert!(WindowConfig::default().full_screen);
+        assert!(WindowConfig::default().touch);
         assert_eq!(
             (ORIGINAL_WINDOW.width, ORIGINAL_WINDOW.height),
             (1024, 768)

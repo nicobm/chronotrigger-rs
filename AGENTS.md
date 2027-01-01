@@ -15,11 +15,12 @@
   typing and mid-play language switching live behind the `enhanced` scope and
   ledger status `enhanced`. They may be useful later but are not part of the
   SNES core target or the default runtime.
-- The target platform is Linux desktop: Wayland, Vulkan by default with a pure
-  GL/EGL fallback, PulseAudio/PipeWire through `oxisound`, keyboard always
-  active, gamepad only while connected. Touch is an optional Cargo feature
-  (`--features touch`), off by default; the primary build command is
-  `cargo build --release` (Vulkan, no touch).
+- The target platform is Linux desktop: Wayland and Vulkan only (no OpenGL/EGL
+  backend), PulseAudio/PipeWire through `oxisound`, keyboard always active,
+  gamepad only while connected. There is a single build command,
+  `cargo build --release`, producing one Vulkan binary with touch support
+  compiled in: enhanced mode enables touch input, while `--original` disables
+  touch at runtime and runs keyboard/gamepad only.
 - `native/ct` also documents intentional fixes to original SNES bugs
   (`docs/ct/native/ORIGINAL_BUGS.md`). Those fixes are **not** automatically
   part of the SNES-original target: core behaviour must be audited against
@@ -38,9 +39,9 @@
   data or ROMs. The upstream Python converter is reference-only outside this
   repo; any converter shipped here must be Rust.
 - No C/C++ build dependencies and no C/C++ game code. Platform choices mirror
-  `th06-rs`: Linux only, Wayland only, Vulkan by default, pure OpenGL/EGL
-  optional via `--no-default-features --features gl`, pure-Rust audio through
-  `oxisound`/`oxisound-pulse`, pure-Rust image/font crates.
+  `th06-rs`: Linux only, Wayland only, Vulkan only (no OpenGL/EGL backend),
+  pure-Rust audio through `oxisound`/`oxisound-pulse`, pure-Rust image/font
+  crates.
 - Compare functions, data layouts, state fields and mechanics directly against
   the SNES record (`src/ct`/`asm/ct`) for the core and against `native/ct` only
   for the separate enhanced extras. Do not invent rules or "improve" original
@@ -66,8 +67,8 @@
 ## Workflow
 
 - Read this file and neighbouring code before editing.
-- Check that the crate is Linux/Wayland/Vulkan-first and that pure-GL builds
-  still compile (`--no-default-features --features gl`).
+- Check that the crate remains Linux/Wayland/Vulkan-only with one supported
+  build (`cargo build --release`).
 - Verify before committing:
 
 ```bash

@@ -34,8 +34,10 @@ name = "repo_guard"
 path = "tools/repo_guard.rs"
 
 [features]
+# Single supported build: Vulkan on Wayland, with touch support compiled in.
+# Enhanced mode enables touch input; `--original` disables touch at runtime.
 default = ["vulkan"]
-# Pure-Rust Wayland client (rs backend) + runtime-selected wgpu video probe.
+# Pure-Rust Wayland client (rs backend) + Vulkan wgpu video probe.
 platform = [
     "dep:smithay-client-toolkit",
     "dep:wayland-client",
@@ -43,14 +45,8 @@ platform = [
     "dep:wgpu",
     "dep:pollster",
 ]
-# Pure Vulkan renderer (default): no OpenGL/EGL backend is compiled.
+# Pure Vulkan renderer (the only graphics backend).
 vulkan = ["platform", "wgpu/vulkan"]
-# Pure OpenGL/EGL (Mesa Zink) fallback: no Vulkan backend is compiled.
-# Build with `--no-default-features --features gl` on hosts without Vulkan.
-gl = ["platform", "wgpu/gles"]
-# Optional touch-screen support (Linux touchscreen / ThinkPad etc.).
-# Off by default: desktop builds stay keyboard + gamepad only.
-touch = []
 
 [dependencies]
 wayland-client = { version = "0.31.15", default-features = false, optional = true }

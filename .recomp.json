@@ -7,7 +7,7 @@
   "project": "chronotrigger-rs",
   "status": "in_progress",
   "targets": ["Linux"],
-  "approach": "Faithful pure safe Rust translation of the native Chrono Trigger game written from the jeff-strutb/chronotrigger decompilation. Native 64-bit Linux, Wayland only, Vulkan (OpenGL/EGL fallback), pure-Rust oxisound-pulse audio, no SDL/X11/C.",
+  "approach": "Faithful pure safe Rust translation of the native Chrono Trigger game written from the jeff-strutb/chronotrigger decompilation. Native 64-bit Linux, Wayland only, Vulkan only, pure-Rust oxisound-pulse audio, no SDL/X11/OpenGL/C.",
   "original": {
     "region": "USA / Japan",
     "revision": "1995 Super Famicom / Super NES"
