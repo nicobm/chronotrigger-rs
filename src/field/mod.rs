@@ -21,6 +21,7 @@ pub mod event_object_facing;
 pub mod event_object_jumps;
 pub mod event_object_place;
 pub mod event_object_switches;
+pub mod event_object_walk;
 pub mod event_palettes;
 pub mod event_party;
 pub mod event_party_formation;
