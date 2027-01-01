@@ -34,15 +34,14 @@ is committed.
 
 ## Current state (main branch)
 
-- 775 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 780 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 93.37% reference C bytes present, 92.30% verified;
-  every reference C file now has a row. The only remaining partial is the
-  movie GPU wide temporal net (`movie_net.c`); phone touch overlay modules are
-  excluded because the game is played with keyboard/gamepad only
-  (`cargo run --bin port-ledger -- --check` and
-  `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
-  and `pause`/`movie` cores are 100% verified.
+- Translation ledger: 93.37% reference C bytes present, 93.37% verified;
+  every non-excluded reference C file has a row and all are verified. Phone
+  touch overlay modules are excluded because the game is played with
+  keyboard/gamepad only; the `data` area (66,490 bytes) and `pause`/`movie`
+  cores are 100% verified (`cargo run --bin port-ledger -- --check` and
+  `cargo run --bin verify-ledger -- --check`).
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB
@@ -59,10 +58,11 @@ is committed.
   - input: controls, bindings, pads, menu pad layout/reading, typing. The
     keyboard is always active; a gamepad contributes only while connected
     (`ControllerInput.on`, ignored while disconnected, connection holds await
-    release). `platform/gamepad.rs` discovers Linux joydev devices
-    (`/dev/input/js*`), reads their `js_event` streams on pure-Rust threads,
-    maps buttons/sticks/hats and marks the slot disconnected on unplug/hot-unplug.
-    No touch controls are used on the desktop target
+    release). `platform/gamepad.rs` discovers Linux evdev devices
+    (`/dev/input/event*` with sysfs capability flags) and falls back to joydev
+    (`/dev/input/js*`), decoding events on pure-Rust threads with hotplug
+    scanning, button/stick/hat mapping and disconnect handling. No touch
+    controls are used on the desktop target
   - data: CTDATA container reader/writer, sound tables, all typed non-sound
     game tables (`src/data/tables/*`) with `GameTables` + `AppState::tables`;
     `touch_texts.rs` rewrites dialogue/menu notices with the touch-control
@@ -109,10 +109,12 @@ is committed.
     stop-all hooks, MovieTouchGame) with a typed `MovieHost` boundary and
     `input/touch_game.rs` layout/spot/deed types; `quality.rs` cinematic tier
     selection/timing/preference, `net.rs` the CPU small net with its MIT
-    weight tables and asynchronous two-band jobs, and `draw.rs` frame pacing, shader-matched sheet EASU
-    enlargement, edge look, bilinear film grain, destination pixel centres and
-    software presentation. Remaining movie work: the wide temporal GPU net
-    (partial), plus app-loop/audio integration.
+    weight tables and asynchronous two-band jobs, `wide.rs` the CT_MOVIE_GPU
+    temporal window/motion/carry/settle/band orchestration behind a
+    `MovieWideHost` boundary (external GPU model runner/weights not embedded),
+    and `draw.rs` frame pacing, shader-matched sheet EASU enlargement, edge
+    look, bilinear film grain, destination pixel centres and software
+    presentation. Remaining movie work is app-loop/audio integration.
 
   - convert: complete pure-Rust ROM->`game.dat` converter under `src/convert/`
     (all 36 `parts.h` parts, cartridge SHA-1/version handling, pack/records/
@@ -171,7 +173,7 @@ is committed.
     is ported; remaining menu work is app-loop/task wiring and the desktop
     touch overlay (touch overlay stays excluded by design).
   - field: colour layer, screen effects, tile animation, map scrolling/limits/block copy, walk pad, object movement/heading/ahead/rows/poses and event waits/sound/branches/switches/dialogue/facing/placement/animation/player-control/party-formation/party/variables/functions/conditions/map-change/belongings/values/layers/characters/palettes/start/screen-colour/object-jump/object-walk commands, party pictures, map layer setup/load/tile changes, walk ground/walls/scroll frame, party trail following, talk/chest search, event memory mapping, command tables, script runner, map tile/side/room drawing, field view/video, tile graphics loading, dialogue window maps/pointer/flow, credits lines, screen lines, object showing and sprite lists, special scene effects, frame interrupts, tunnel picture/scene, screen shapes, battle handover/return, place requests, menu trip, shared FieldState and field music/sound routing under `src/field/`, ported with tests (phone touch overlay excluded for the desktop target). Place setup, menu trip, place requests and the main field loop are ported too; every non-touch field module is verified, with host traits ready for app-loop wiring. Remaining field work: wire those host traits to the real app loop/assets.
-  - battle: typed rules baseline (`src/battle/state.rs`, shared FightersState from btlgfx), item/money services, item battle lists/won items, deterministic draws, clocks/waits, state clearing/giving, near-death/state marks, hit rolls, target lists/choices/areas, all script conditions, member menus/gauges/shared-tech partners, items-and-records write-back, attack strength/effects and item theft, healing, damage/result lists, attack step kinds/steps, equipment effects/figures, script stat changes, state timers and action target selection ported with tests; enemy records/actions/scripts, battle setup/turns/main, member turns, unasked attacks, tech lists, level gain, party records and technique learning are now ported too; all non-touch battle modules are verified. Scene main/routines, movie draw/net/quality and quick-save still unported. Phone touch menu/battle/input artwork and controls marked excluded for the desktop target; `system/state.c` mapped partially to owned `AppState` snapshots.
+  - battle: typed rules baseline (`src/battle/state.rs`, shared FightersState from btlgfx), item/money services, item battle lists/won items, deterministic draws, clocks/waits, state clearing/giving, near-death/state marks, hit rolls, target lists/choices/areas, all script conditions, member menus/gauges/shared-tech partners, items-and-records write-back, attack strength/effects and item theft, healing, damage/result lists, attack step kinds/steps, equipment effects/figures, script stat changes, state timers and action target selection ported with tests; enemy records/actions/scripts, battle setup/turns/main, member turns, unasked attacks, tech lists, level gain, party records and technique learning are now ported too; all non-touch battle modules are verified. Scene main/routines, movie draw/net/quality/wide, and quick-save are ported and verified. Phone touch menu/battle/input artwork and controls are marked excluded for the desktop target; `system/state.c` uses owned cloneable `AppState` snapshots through host boundaries.
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
     proximity and curved homing, battle window rows, shapes, triangles,

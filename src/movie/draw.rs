@@ -15,6 +15,7 @@ use crate::movie::net::MovieNet;
 use crate::movie::smooth::{movie_join, movie_smooth};
 use crate::movie::sound::MovieSound;
 use crate::movie::stream::MovieStream;
+use crate::movie::wide::StreamWideSource;
 use crate::movie::{
     COLOUR_HEIGHT, FADE_UPDATES, MOVIE_HEIGHT, MOVIE_NET_HEIGHT, MOVIE_NET_WIDTH, MOVIE_WIDTH,
     Movie, MovieParts, MovieQuality, MovieShown, PICTURE_HEIGHT, PICTURE_TOP,
@@ -154,7 +155,7 @@ impl MovieDrawer {
         }
     }
 
-    fn pace_try(&mut self, net: &mut MovieNet, shown: MovieShown) {
+    fn pace_try(&mut self, net: &mut MovieNet, shown: MovieShown, stream: &MovieStream) {
         if !self.pace.is_tried && self.pace.frames_to_trial > 0 {
             self.pace.frames_to_trial -= 1;
             if self.pace.frames_to_trial <= 0 {
@@ -162,7 +163,12 @@ impl MovieDrawer {
                 let parts = self.next.parts.clone();
                 let movie = self.next.movie;
                 let number = self.next.number;
-                net.begin(&parts, movie, number);
+                net.begin_with_source(
+                    &parts,
+                    movie,
+                    number,
+                    Some(&StreamWideSource { stream }),
+                );
                 self.pace.is_tried = true;
                 self.pace.tried_at = shown.at;
             }
@@ -171,7 +177,12 @@ impl MovieDrawer {
             let parts = self.next.parts.clone();
             let movie = self.next.movie;
             let number = self.next.number;
-            net.begin(&parts, movie, number);
+            net.begin_with_source(
+                &parts,
+                movie,
+                number,
+                Some(&StreamWideSource { stream }),
+            );
             self.pace.is_tried = true;
             self.pace.tried_at = shown.at;
         }
@@ -219,7 +230,12 @@ impl MovieDrawer {
             &mut self.next.parts,
         );
         if with_net {
-            net.begin(&self.next.parts, movie, number);
+            net.begin_with_source(
+                &self.next.parts,
+                movie,
+                number,
+                Some(&StreamWideSource { stream }),
+            );
         }
         self.next.number = number;
         self.next.movie = movie;
@@ -295,7 +311,7 @@ impl MovieDrawer {
                 self.sent_number = number;
                 self.sent_large = self.next.is_large;
                 if self.pace.rests && with_net {
-                    self.pace_try(net, shown);
+                    self.pace_try(net, shown, stream);
                 } else if quality == MovieQuality::Cpu && is_ready && self.next.is_large {
                     self.pace_waited(waited);
                 }

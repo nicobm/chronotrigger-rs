@@ -16,6 +16,7 @@ pub mod quality;
 pub mod smooth;
 pub mod sound;
 pub mod stream;
+pub mod wide;
 
 pub use frame::{movie_frame_coarse, movie_frame_unpack};
 pub use grain::movie_grain;

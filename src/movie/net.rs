@@ -14,6 +14,8 @@ use crate::movie::net_weights::{
     NET_ADDED, NET_LAYERS, NET_SCENES, NET_STEPS, NET_SUMS, NET_WEIGHTS, NET_WEIGHTS_DATA,
 };
 use crate::movie::smooth::{movie_between, movie_enlarge_row, movie_join_row};
+use crate::movie::wide::{MovieWideHost, MovieWideSource, WideNet};
+use crate::movie::motion::MovieDot;
 use crate::movie::{
     COLOUR_HEIGHT, COLOUR_WIDTH, MOVIE_NET_HEIGHT, MOVIE_NET_WIDTH, MOVIE_WIDTH, Movie,
     MovieParts, NET_TIMES, PICTURE_HEIGHT,
@@ -72,6 +74,8 @@ pub struct MovieNet {
     texels: Vec<u32>,
     bands: Option<[BandScratch; BANDS]>,
     jobs: Option<[JoinHandle<BandJob>; BANDS]>,
+    wide: Option<WideNet>,
+    wide_host: Option<Box<dyn MovieWideHost>>,
     done: bool,
     failed: bool,
 }
@@ -91,19 +95,42 @@ impl MovieNet {
             texels: vec![0; MOVIE_NET_HEIGHT * MOVIE_NET_WIDTH],
             bands: Some([BandScratch::new(), BandScratch::new()]),
             jobs: None,
+            wide: None,
+            wide_host: None,
             done: true,
             failed: false,
         }
     }
 
     /// `movie_net_select`: the CPU net is selected at width 0; the wide GPU
-    /// models are not available in this build.
+    /// host is attached with [`Self::select_with_host`].
     pub fn select(&mut self, width: u32) -> bool {
         let _ = self.end();
         self.jobs = None;
+        self.wide = None;
+        self.wide_host = None;
         self.done = width == 0;
         self.failed = width != 0;
         self.done
+    }
+
+    /// `movie_net_select` with a wide-model host attached (the `graph` in the
+    /// reference). Returns false unless the host accepts one of the two net
+    /// widths.
+    pub fn select_with_host(&mut self, width: u32, host: Box<dyn MovieWideHost>) -> bool {
+        let _ = self.end();
+        self.jobs = None;
+        self.wide = None;
+        self.wide_host = None;
+        self.failed = false;
+        if width != 96 && width != 160 || host.width() != width {
+            self.done = true;
+            return false;
+        }
+        self.wide = Some(WideNet::new());
+        self.wide_host = Some(host);
+        self.done = true;
+        true
     }
 
     /// Whether the last frame is ready (`movie_net_is_done`).
@@ -116,9 +143,109 @@ impl MovieNet {
         }
     }
 
-    /// `movie_net_begin`: chooses the scene's table and starts both band jobs.
+    /// `movie_window_frame`: the smoothed parts of a frame the wide net has
+    /// seen, if it is in the temporal window.
+    #[must_use]
+    pub fn window_frame(&self, movie: Movie, number: u32) -> Option<&MovieParts> {
+        self.wide.as_ref()?.window_frame(movie, number)
+    }
+
+    /// `movie_net_begin` without an explicit frame source: CPU small-net path
+    /// or a wide net whose seen window is already populated.
     pub fn begin(&mut self, parts: &MovieParts, movie: Movie, number: u32) {
+        self.begin_with_source(parts, movie, number, None);
+    }
+
+    /// `movie_net_begin`: runs the wide temporal net when a host is attached,
+    /// otherwise starts the two CPU small-net bands.
+    pub fn begin_with_source(
+        &mut self,
+        parts: &MovieParts,
+        movie: Movie,
+        number: u32,
+        source: Option<&dyn MovieWideSource>,
+    ) {
         let _ = self.end();
+        if self.wide_host.is_some() {
+            let Some(mut wide) = self.wide.take() else {
+                self.failed = true;
+                self.done = true;
+                return;
+            };
+            let Some(mut host) = self.wide_host.take() else {
+                self.wide = Some(wide);
+                self.failed = true;
+                self.done = true;
+                return;
+            };
+            let Some(mut bands) = self.bands.take() else {
+                self.wide = Some(wide);
+                self.wide_host = Some(host);
+                self.failed = true;
+                self.done = true;
+                return;
+            };
+            let Some(source) = source else {
+                self.wide = Some(wide);
+                self.wide_host = Some(host);
+                self.bands = Some(bands);
+                self.failed = true;
+                self.done = true;
+                return;
+            };
+            let ok = wide.begin(movie, number, source, host.as_mut());
+            if ok {
+                let middle = wide.middle_dots().map(<[MovieDot]>::to_vec).unwrap_or_default();
+                let settled = std::mem::take(&mut wide.settled);
+                let stays = std::mem::take(&mut wide.stays);
+                let last_colour = std::mem::take(&mut wide.last_colour);
+                let out0 = compute_wide_band(
+                    &middle,
+                    &settled,
+                    &stays,
+                    &last_colour,
+                    0,
+                    &mut bands[0],
+                    &mut wide.drawn_bright,
+                    &mut wide.drawn_colour,
+                );
+                let out1 = compute_wide_band(
+                    &middle,
+                    &settled,
+                    &stays,
+                    &last_colour,
+                    1,
+                    &mut bands[1],
+                    &mut wide.drawn_bright,
+                    &mut wide.drawn_colour,
+                );
+                wide.settled = settled;
+                wide.stays = stays;
+                wide.last_colour = last_colour;
+                let rows = NET_TIMES * BAND * MOVIE_NET_WIDTH;
+                if self.texels.len() != rows * BANDS {
+                    self.texels = vec![0; rows * BANDS];
+                }
+                if let (Some(target), Some(source)) = (
+                    self.texels.get_mut(..rows),
+                    out0.get(..rows),
+                ) {
+                    target.copy_from_slice(source);
+                }
+                if let (Some(target), Some(source)) = (
+                    self.texels.get_mut(rows..rows * BANDS),
+                    out1.get(..rows),
+                ) {
+                    target.copy_from_slice(source);
+                }
+            }
+            self.wide = Some(wide);
+            self.wide_host = Some(host);
+            self.bands = Some(bands);
+            self.done = true;
+            self.failed = !ok;
+            return;
+        }
         self.choose_table(movie, number);
         let [band0, band1] = self.bands.take().unwrap_or_else(|| {
             [BandScratch::new(), BandScratch::new()]
@@ -318,6 +445,126 @@ fn compute_band(
         let start = local * MOVIE_NET_WIDTH;
         let end = start + MOVIE_NET_WIDTH;
         make_row(band, row, top, &mut out[start..end]);
+    }
+    out
+}
+
+fn enlarge_dots(middle: &[MovieDot], row: u32, part_of_dot: usize, to: &mut [f32]) {
+    let (between_part, first, second) = movie_between(row, 2, PICTURE_HEIGHT as u32);
+    let mut rows = [[0.0f32; MOVIE_WIDTH]; 2];
+    for (n, at) in [first, second].into_iter().enumerate() {
+        let base = at as usize * MOVIE_WIDTH;
+        for x in 0..MOVIE_WIDTH {
+            rows[n][x] =
+                255.0 * middle.get(base + x).map_or(0.0, |dot| dot.part[part_of_dot]);
+        }
+    }
+    movie_enlarge_row(&rows[0], &rows[1], between_part, MOVIE_WIDTH, 2, to);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_wide_band(
+    middle: &[MovieDot],
+    settled: &[f32],
+    stays: &[f32],
+    last_colour: &[f32],
+    number: usize,
+    band: &mut BandScratch,
+    drawn_bright: &mut [f32],
+    drawn_colour: &mut [f32],
+) -> Vec<u32> {
+    let from = number * BAND;
+    let top = if number == 0 { 0 } else { from - BEYOND };
+    let rows = if number + 1 == BANDS {
+        PICTURE_HEIGHT
+    } else {
+        from + BAND + BEYOND
+    } - top;
+    let made_count = rows * MOVIE_WIDTH * LAST_NUMBERS;
+    let settled_start = top * MOVIE_WIDTH * LAST_NUMBERS;
+    if let Some(source) = settled.get(settled_start..settled_start + made_count) {
+        band.made[..made_count].copy_from_slice(source);
+    }
+    for row in 0..2 * rows {
+        let made_base = (row / 2) * MOVIE_WIDTH * LAST_NUMBERS + 16 + (row % 2) * 4;
+        enlarge_dots(middle, (2 * top + row) as u32, 2, &mut band.blue[row * RED_WIDTH..(row + 1) * RED_WIDTH]);
+        enlarge_dots(middle, (2 * top + row) as u32, 3, &mut band.red[row * RED_WIDTH..(row + 1) * RED_WIDTH]);
+        for x in 0..MOVIE_WIDTH {
+            for half in 0..2 {
+                let made = made_base + x * LAST_NUMBERS + 2 * half;
+                if let Some(value) = band.made.get(made).copied() {
+                    band.blue[row * RED_WIDTH + 2 * x + half] += 255.0 * value;
+                }
+                if let Some(value) = band.made.get(made + 1).copied() {
+                    band.red[row * RED_WIDTH + 2 * x + half] += 255.0 * value;
+                }
+            }
+        }
+        for x in 0..RED_WIDTH {
+            let dot = (top + row / 2) * MOVIE_WIDTH + x / 2;
+            let quarter = row % 2 * 2 + x % 2;
+            let stay = stays.get(dot * 4 + quarter).copied().unwrap_or(0.0);
+            if let Some(last) = last_colour.get(dot * 8..dot * 8 + 8) {
+                band.blue[row * RED_WIDTH + x] += stay
+                    * (255.0 * last[2 * quarter] - band.blue[row * RED_WIDTH + x]);
+                band.red[row * RED_WIDTH + x] += stay
+                    * (255.0 * last[2 * quarter + 1] - band.red[row * RED_WIDTH + x]);
+            }
+        }
+    }
+    let first_row = NET_TIMES * from;
+    let row_count = NET_TIMES * BAND;
+    let mut out = vec![0u32; row_count * MOVIE_NET_WIDTH];
+    for row in first_row..first_row + row_count {
+        let made_base = (row / NET_TIMES - top) * MOVIE_WIDTH * LAST_NUMBERS
+            + (row % NET_TIMES) * NET_TIMES;
+        let mut bright = vec![0.0f32; MOVIE_NET_WIDTH];
+        for x in 0..MOVIE_WIDTH {
+            for n in 0..NET_TIMES {
+                bright[x * NET_TIMES + n] =
+                    255.0 * band.made.get(made_base + x * LAST_NUMBERS + n).copied().unwrap_or(0.0);
+            }
+        }
+        if let Some(slice) = drawn_bright.get_mut(row * MOVIE_NET_WIDTH..(row + 1) * MOVIE_NET_WIDTH) {
+            for x in 0..MOVIE_NET_WIDTH {
+                slice[x] = bright[x] / 255.0;
+            }
+        }
+        if row % 2 == 0 {
+            let band_row = row / 2 - 2 * top;
+            for x in 0..MOVIE_NET_WIDTH / 2 {
+                let at = (row / 2 * (MOVIE_NET_WIDTH / 2) + x) * 2;
+                if let Some(slice) = drawn_colour.get_mut(at..at + 2) {
+                    slice[0] = band.blue.get(band_row * RED_WIDTH + x).copied().unwrap_or(0.0) / 255.0;
+                    slice[1] = band.red.get(band_row * RED_WIDTH + x).copied().unwrap_or(0.0) / 255.0;
+                }
+            }
+        }
+        let (part, first, second) =
+            movie_between(row as u32, 2, (MOVIE_NET_HEIGHT / 2) as u32);
+        let first = (first as usize).saturating_sub(2 * top);
+        let second = (second as usize).saturating_sub(2 * top);
+        let mut red = vec![0.0f32; MOVIE_NET_WIDTH];
+        let mut blue = vec![0.0f32; MOVIE_NET_WIDTH];
+        movie_enlarge_row(
+            band.red.get(first * RED_WIDTH..(first + 1) * RED_WIDTH).unwrap_or(&[]),
+            band.red.get(second * RED_WIDTH..(second + 1) * RED_WIDTH).unwrap_or(&[]),
+            part,
+            RED_WIDTH,
+            2,
+            &mut red,
+        );
+        movie_enlarge_row(
+            band.blue.get(first * RED_WIDTH..(first + 1) * RED_WIDTH).unwrap_or(&[]),
+            band.blue.get(second * RED_WIDTH..(second + 1) * RED_WIDTH).unwrap_or(&[]),
+            part,
+            RED_WIDTH,
+            2,
+            &mut blue,
+        );
+        let local = row - first_row;
+        let start = local * MOVIE_NET_WIDTH;
+        movie_join_row(&bright, &red, &blue, MOVIE_NET_WIDTH, &mut out[start..start + MOVIE_NET_WIDTH]);
     }
     out
 }
@@ -694,6 +941,77 @@ mod tests {
         let again = net.end().expect("second frame");
         assert_eq!(again.len(), MOVIE_NET_HEIGHT * MOVIE_NET_WIDTH);
         assert!(net.is_done());
+    }
+
+    struct ConstantWideSource;
+
+    impl MovieWideSource for ConstantWideSource {
+        fn frame(&self, _movie: Movie, number: u32) -> Option<MovieParts> {
+            let mut parts = MovieParts::new();
+            let value = number as f32;
+            parts.rough.fill(10.0 + value);
+            parts.bright.fill(20.0 + value);
+            parts.blue.fill(30.0 + value);
+            parts.red.fill(40.0 + value);
+            Some(parts)
+        }
+    }
+
+    struct TestWideHost {
+        width: u32,
+        fail: bool,
+    }
+
+    impl MovieWideHost for TestWideHost {
+        fn width(&self) -> u32 {
+            self.width
+        }
+
+        fn run(&mut self, input: &mut [f32]) -> Option<Vec<f32>> {
+            assert_eq!(input.len(), PICTURE_HEIGHT * MOVIE_WIDTH * 48);
+            if self.fail {
+                self.fail = false;
+                return None;
+            }
+            Some(vec![0.125; PICTURE_HEIGHT * MOVIE_WIDTH * LAST_NUMBERS])
+        }
+    }
+
+    #[test]
+    fn wide_net_select_frame_and_failure_recovery_work() {
+        let mut net = MovieNet::new();
+        assert!(!net.select_with_host(
+            96,
+            Box::new(TestWideHost {
+                width: 160,
+                fail: false,
+            })
+        ));
+        // A failed selection leaves the CPU small net usable.
+        assert!(net.select(0));
+        let parts = MovieParts::new();
+        net.begin(&parts, Movie::Opening, 1);
+        assert!(net.end().is_some());
+
+        let mut net = MovieNet::new();
+        assert!(net.select_with_host(
+            96,
+            Box::new(TestWideHost {
+                width: 96,
+                fail: true,
+            })
+        ));
+        let source = ConstantWideSource;
+        net.begin_with_source(&parts, Movie::Opening, 1, Some(&source));
+        assert!(net.end().is_none());
+        net.begin_with_source(&parts, Movie::Opening, 2, Some(&source));
+        let texels = net.end().expect("wide frame after a failed one");
+        assert_eq!(texels.len(), MOVIE_NET_HEIGHT * MOVIE_NET_WIDTH);
+        // Missing frames or a missing source fail without losing the host.
+        net.begin_with_source(&parts, Movie::Opening, 3, None);
+        assert!(net.end().is_none());
+        net.begin_with_source(&parts, Movie::Opening, 4, Some(&source));
+        assert!(net.end().is_some());
     }
 
     #[test]
