@@ -8,6 +8,7 @@ pub mod colour_parts;
 pub mod dialogue_shades;
 pub mod event_belongings;
 pub mod event_branches;
+pub mod event_characters;
 pub mod event_compare;
 pub mod event_conditions;
 pub mod event_dialogue;
@@ -19,10 +20,12 @@ pub mod event_object_animation;
 pub mod event_object_facing;
 pub mod event_object_place;
 pub mod event_object_switches;
+pub mod event_palettes;
 pub mod event_party;
 pub mod event_party_formation;
 pub mod event_player_control;
 pub mod event_sound;
+pub mod event_start;
 pub mod event_values;
 pub mod event_variables;
 pub mod event_waits;
@@ -872,6 +875,8 @@ pub struct FieldState {
     pub exit_taken: Arrival,
     pub field_screen: FieldScreen,
     pub map_copy: MapCopy,
+    pub script_place: u16,
+    pub script_size: u32,
 }
 
 impl Default for FieldState {
@@ -911,6 +916,8 @@ impl Default for FieldState {
             exit_taken: Arrival::default(),
             field_screen: FieldScreen::default(),
             map_copy: MapCopy::default(),
+            script_place: 0,
+            script_size: 0,
         }
     }
 }

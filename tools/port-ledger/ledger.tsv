@@ -192,6 +192,9 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/event_start.c	src/field/event_start.rs	verified	Place script load, own scripts insertion, object first values/start objects, place start flow and host callbacks ported with tests
+native/ct/src/field/event_palettes.c	src/field/event_palettes.rs	verified	Object palette number, object and screen palette effects (turn/fade/set colours) and moving colour slot allocation ported with tests
+native/ct/src/field/event_characters.c	src/field/event_characters.rs	verified	Character/person/enemy load commands, party placement at entrance/behind leader, apart/enemy battle place and poses via host trait ported with tests
 native/ct/src/field/event_layers.c	src/field/event_layers.rs	verified	Map piece copy now/later, layer scroll, scroll-to goal, credits layer begin/wipe/line/layer placement commands ported with tests
 native/ct/src/field/event_values.c	src/field/event_values.rs	verified	Result from variable/flags, result test, leader/place/facing/member queries, sprite-time pass and memory read byte via memory host trait ported with tests
 native/ct/src/field/field_sound.c	src/field/field_sound.rs	verified	Place music start, door/chest sound at leader, battle music switch and post-battle music restore via music host trait ported with tests
