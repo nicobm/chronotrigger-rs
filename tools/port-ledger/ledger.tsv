@@ -192,6 +192,12 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/screen_lines.c	src/field/screen_lines.rs	verified	Dialogue window line rows/frame/letters/shades and layer wave bending/step plus line show ported with tests
+native/ct/src/field/object_shown.c	src/field/object_shown.rs	verified	Object near-screen/visibility checks, palette/colour take/load, row ordering, move/show frame, start show and state clears ported with tests
+native/ct/src/field/sprite_list.c	src/field/sprite_list.rs	verified	Wait-beside and add-object sprite building plus depth/row ordered sprite list build ported with tests
+native/ct/src/field/credits_lines.c	src/field/credits_lines.rs	verified	Layer 3 credits letter cells, line writing, upper/lower wipes and chest-text view roll-up ported with tests
+native/ct/src/field/choice_pointer.c	src/field/choice_pointer.rs	verified	Dialogue choice hand tile placement cleared/restored on rows ported with tests
+native/ct/src/field/window_tile_map.c	src/field/window_tile_map.rs	verified	Dialogue window frame/ground map build and letter map build ported with tests
 native/ct/src/field/tile_graphics_load.c	src/field/tile_graphics_load.rs	verified	Ground/over sheet loads, credits layer3 tiles, window frame/pointer, small sprites and letter clearing ported with tests
 native/ct/src/field/field_video.c	src/field/field_video.rs	verified	FieldVideo tile/map/sprite stores, picture start, screen/layer show, sprite show with object palettes and cut show ported with tests
 native/ct/src/field/field_view.c	src/field/field_view.rs	verified	View bounds, slide/cut fitting, layer slides, in-place and in-picture visibility functions ported with tests
