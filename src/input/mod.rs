@@ -5,6 +5,7 @@ pub mod pads;
 pub mod touch;
 pub mod touch_asked;
 pub mod touch_game;
+pub mod touch_signs;
 pub mod typing;
 
 pub use controls::{ACTIONS, Action, Bindings, Controls};
