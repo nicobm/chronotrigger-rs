@@ -47,6 +47,23 @@ pub struct EventMemoryContext<'a> {
     pub sound: &'a mut dyn FieldMemorySoundHost,
 }
 
+/// Shared view of the game state for read-only event-memory commands.
+/// Unlike [`EventMemoryContext`] it borrows everything immutably, so it can
+/// sit beside a mutable field state in the command dispatcher.
+pub struct EventMemoryView<'a> {
+    pub state: &'a FieldState,
+    pub game: &'a Game,
+    pub field_map: &'a FieldMap,
+    pub scene_result: &'a SceneResult,
+    pub battle_request: &'a BattleRequest,
+    pub walk_step: &'a WalkStep,
+    pub moving_tiles: &'a [MovingTileState; MOVING_TILES],
+    pub screen_colours: &'a [u16; 256],
+    pub shown_colours: &'a [u16; 256],
+    pub song_volume: &'a u8,
+    pub sound: &'a dyn FieldMemorySoundHost,
+}
+
 fn byte_of(value: u32, byte: u16) -> u8 {
     (value >> (u32::from(byte) * 8)) as u8
 }
@@ -349,33 +366,33 @@ fn write_char(
 }
 
 impl EventMemoryContext<'_> {
-    #[must_use]
+    /// Reads one byte of game memory (`EventMemoryContext::get`).
     pub fn get(&self, what: EventMemory, which: u16) -> u8 {
-        match what {
-            EventMemory::SongMark => self.sound.sound_song_mark(),
-            EventMemory::Mixing => field_mixing_byte(self.state.field_screen.mixing),
-            EventMemory::Colours => {
-                if which < 2 * COLOURS_BYTES {
-                    let colour = if which < COLOURS_BYTES {
-                        field_colour_meant(self.screen_colours, (which / 2) as u8)
-                    } else {
-                        self.shown_colours
-                            .get(usize::from((which / 2) as u8))
-                            .copied()
-                            .unwrap_or(0)
-                    };
-                    return byte_of(u32::from(colour), which % 2);
-                }
-                0
-            }
-            EventMemory::MovingColours => self.colour_move_get(which),
-            EventMemory::ObjectType if which.is_multiple_of(2) && which / 2 < FIELD_OBJECTS as u16 => {
-                let object = &self.state.field_objects[usize::from(which / 2)];
-                if object.out_of_play { GONE } else { object.object_type }
-            }
-            _ => self.find_get(what, which).unwrap_or(0),
+        self.view().get(what, which)
+    }
+
+    /// Borrows the read-only view of this context.
+    pub fn view(&self) -> EventMemoryView<'_> {
+        EventMemoryView {
+            state: &*self.state,
+            game: &*self.game,
+            field_map: &*self.field_map,
+            scene_result: &*self.scene_result,
+            battle_request: &*self.battle_request,
+            walk_step: &*self.walk_step,
+            moving_tiles: &*self.moving_tiles,
+            screen_colours: &*self.screen_colours,
+            shown_colours: &*self.shown_colours,
+            song_volume: &*self.song_volume,
+            sound: &*self.sound,
         }
     }
+
+    /// `FieldSongVolume` through the read-only view.
+    pub fn field_song_volume(&self) -> u8 {
+        self.view().field_song_volume()
+    }
+
 
     pub fn set(&mut self, what: EventMemory, which: u16, value: u8) {
         match what {
@@ -402,16 +419,6 @@ impl EventMemoryContext<'_> {
         }
     }
 
-    fn colour_move_get(&self, which: u16) -> u8 {
-        let index = usize::from(which / MOVE_BYTES % MOVING_COLOURS as u16);
-        let Some(move_) = self.state.moving_colours.get(index) else {
-            return 0;
-        };
-        if !which.is_multiple_of(MOVE_BYTES) || move_.kind == 0 {
-            return 0;
-        }
-        (move_.kind << 4) | (move_.steps.wrapping_sub(1) & 15)
-    }
 
     fn colour_move_set(&mut self, which: u16, value: u8) {
         if which.is_multiple_of(MOVE_BYTES) && which / MOVE_BYTES < MOVING_COLOURS as u16 {
@@ -444,75 +451,6 @@ impl EventMemoryContext<'_> {
                 which < COLOURS_BYTES,
             );
         }
-    }
-
-    #[must_use]
-    pub fn field_song_volume(&self) -> u8 {
-        if *self.song_volume == 0 {
-            SOUND_FULL
-        } else {
-            *self.song_volume
-        }
-    }
-
-    fn travel_get(&self, which: u16) -> Option<u8> {
-        let travel = &self.game.travel;
-        match which {
-            0 => return Some(travel.by),
-            1 => return Some(travel.by_before),
-            2 => return Some(travel.guidance),
-            3 => return Some(travel.guidance_before),
-            4 => return Some(travel.place_signs),
-            17 => return Some(travel.craft),
-            22 => return Some(travel.epoch_status),
-            27 => return Some(travel.other_craft_status),
-            32 => return Some(travel.dactyl_status),
-            48 => return Some(travel.song),
-            _ => {}
-        }
-        if let Some((record, _, byte)) = record_of(which, 5, 2, 1, PARTY as u16, 4) {
-            return Some(word_byte(travel.walkers[record].x, byte as u16));
-        }
-        if let Some((record, _, byte)) = record_of(which, 7, 2, 1, PARTY as u16, 4) {
-            return Some(word_byte(travel.walkers[record].y, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 18, 2, 1) {
-            return Some(word_byte(travel.epoch.x, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 20, 2, 1) {
-            return Some(word_byte(travel.epoch.y, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 23, 2, 1) {
-            return Some(word_byte(travel.other_craft.x, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 25, 2, 1) {
-            return Some(word_byte(travel.other_craft.y, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 28, 2, 1) {
-            return Some(word_byte(travel.dactyl.x, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 30, 2, 1) {
-            return Some(word_byte(travel.dactyl.y, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 33, 2, 1) {
-            return Some(word_byte(travel.world_of_epoch, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 36, 2, 1) {
-            return Some(word_byte(travel.air_place.x, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 38, 2, 1) {
-            return Some(word_byte(travel.air_place.y, byte as u16));
-        }
-        if let Some((record, _, byte)) = record_of(which, 40, 2, 1, (PARTY - 1) as u16, 4) {
-            return Some(word_byte(travel.wings[record].x, byte as u16));
-        }
-        if let Some((record, _, byte)) = record_of(which, 42, 2, 1, (PARTY - 1) as u16, 4) {
-            return Some(word_byte(travel.wings[record].y, byte as u16));
-        }
-        if let Some((_, byte)) = number_in(which, 49, 2, 1) {
-            return Some(word_byte(travel.chosen_time, byte as u16));
-        }
-        None
     }
 
     fn travel_set(&mut self, which: u16, value: u8) {
@@ -587,126 +525,6 @@ impl EventMemoryContext<'_> {
         }
     }
 
-    fn find_get(&self, what: EventMemory, which: u16) -> Option<u8> {
-        match what {
-            EventMemory::Left => match which {
-                0 => Some(word_byte(self.game.left.place, 0)),
-                1 => Some(word_byte(self.game.left.place, 1)),
-                2 => Some(self.game.left.x),
-                3 => Some(self.game.left.y),
-                4 => Some(self.game.left.facing),
-                _ => None,
-            },
-            EventMemory::Forbidden => match which {
-                0 => Some(u8::from(self.state.menu_forbidden)),
-                1 => Some(u8::from(self.state.pause_forbidden)),
-                _ => None,
-            },
-            EventMemory::NoFadeIn => (which == 0).then_some(u8::from(self.state.no_fade_in)),
-            EventMemory::BattleSong => (which == 0).then_some(self.state.battle_song),
-            EventMemory::Travel => self.travel_get(which),
-            EventMemory::SceneResult => match which {
-                0 => Some(self.scene_result.race),
-                1 => Some(self.scene_result.marks),
-                2 => Some(word_byte(self.scene_result.points, 0)),
-                3 => Some(word_byte(self.scene_result.points, 1)),
-                _ => None,
-            },
-            EventMemory::SongVolume => (which == 0).then_some(*self.song_volume),
-            EventMemory::Layers => match which {
-                0 => Some(self.field_map.main),
-                1 => Some(self.field_map.sub),
-                _ => None,
-            },
-            EventMemory::MapSub => (which == 0).then_some(self.state.field_screen.sub),
-            EventMemory::Waves => (which == 0).then_some(u8::from(self.state.field_screen.waves[LAYER_3])),
-            EventMemory::ScrollLimits => match which {
-                0 => Some(self.field_map.limits.left),
-                1 => Some(self.field_map.limits.right),
-                2 => Some(self.field_map.limits.top),
-                3 => Some(self.field_map.limits.bottom),
-                _ => None,
-            },
-            EventMemory::GroundPush => match which {
-                0 => Some(self.walk_step.push_x as u8),
-                1 => Some(self.walk_step.push_y as u8),
-                _ => None,
-            },
-            EventMemory::Drift => match which {
-                0 => Some(self.field_map.layers[LAYER_2].drift_x as u8),
-                1 => Some(self.field_map.layers[LAYER_2].drift_y as u8),
-                2 => Some(self.field_map.layers[LAYER_3].drift_x as u8),
-                3 => Some(self.field_map.layers[LAYER_3].drift_y as u8),
-                _ => None,
-            },
-            EventMemory::TileSpeed => {
-                let (record, step, byte) =
-                    record_of(which, 0, 2, MOVING_TILE_STEPS as u16, MOVING_TILES as u16, 32)?;
-                Some(word_byte(self.moving_tiles.get(record)?.speeds.get(step).copied().unwrap_or(0), byte as u16))
-            }
-            EventMemory::ObjectType => {
-                let record = usize::from(which / 2);
-                if which % 2 == 1 && record < FIELD_OBJECTS {
-                    Some(self.state.field_objects[record].kind)
-                } else {
-                    None
-                }
-            }
-            EventMemory::ObjectFacing => {
-                if which / 2 >= FIELD_OBJECTS as u16 {
-                    return None;
-                }
-                let object = &self.state.field_objects[usize::from(which / 2)];
-                Some(if which.is_multiple_of(2) { object.facing } else { object.pose_ticks })
-            }
-            EventMemory::ObjectAnimation => {
-                if which / 2 >= FIELD_OBJECTS as u16 {
-                    return None;
-                }
-                let object = &self.state.field_objects[usize::from(which / 2)];
-                Some(if which.is_multiple_of(2) {
-                    object.animation
-                } else {
-                    object.animation_step
-                })
-            }
-            EventMemory::Characters => {
-                let found = find_char(which)?;
-                let character = self.game.characters.get(found.record)?;
-                Some(read_char(character, found.desc.field, found.index, found.byte))
-            }
-            EventMemory::TechniquesCounted => {
-                let (index, _) = number_in(which, 0, 1, CHARACTERS as u16)?;
-                Some(self.game.techniques_counted.get(index).copied().unwrap_or(0))
-            }
-            EventMemory::Techniques => {
-                let (index, _) = number_in(which, 0, 1, TECH_GROUPS as u16)?;
-                Some(self.game.techniques.get(index).copied().unwrap_or(0))
-            }
-            EventMemory::March => {
-                let (index, _) = number_in(which, 0, 1, MARCHERS as u16)?;
-                Some(self.game.march.get(index).copied().unwrap_or(0))
-            }
-            EventMemory::FixedOrders => (which == 0).then_some(self.battle_request.fixed_orders),
-            EventMemory::SceneMarks => (which == 0).then_some(self.battle_request.scene_marks),
-            EventMemory::Song => (which == 0).then_some(self.game.song),
-            EventMemory::Names => {
-                let (index, _) = number_in(which, 0, 1, (NAMES * NAME_LETTERS) as u16)?;
-                let slot = index / NAME_LETTERS;
-                let letter = index % NAME_LETTERS;
-                Some(self.game.names.get(slot).and_then(|name| name.get(letter)).copied().unwrap_or(0))
-            }
-            EventMemory::Money => {
-                let (_, byte) = number_in(which, 0, 3, 1)?;
-                Some(byte_of(self.game.money, byte as u16))
-            }
-            EventMemory::Story => {
-                let (index, _) = number_in(which, 0, 1, STORY_BYTES as u16)?;
-                Some(self.game.story.get(index).copied().unwrap_or(0))
-            }
-            _ => None,
-        }
-    }
 
     fn find_set(&mut self, what: EventMemory, which: u16, value: u8) {
         match what {
@@ -892,6 +710,243 @@ impl EventMemoryContext<'_> {
     }
 }
 
+
+impl EventMemoryView<'_> {
+    #[must_use]
+    pub fn get(&self, what: EventMemory, which: u16) -> u8 {
+        match what {
+            EventMemory::SongMark => self.sound.sound_song_mark(),
+            EventMemory::Mixing => field_mixing_byte(self.state.field_screen.mixing),
+            EventMemory::Colours => {
+                if which < 2 * COLOURS_BYTES {
+                    let colour = if which < COLOURS_BYTES {
+                        field_colour_meant(self.screen_colours, (which / 2) as u8)
+                    } else {
+                        self.shown_colours
+                            .get(usize::from((which / 2) as u8))
+                            .copied()
+                            .unwrap_or(0)
+                    };
+                    return byte_of(u32::from(colour), which % 2);
+                }
+                0
+            }
+            EventMemory::MovingColours => self.colour_move_get(which),
+            EventMemory::ObjectType if which.is_multiple_of(2) && which / 2 < FIELD_OBJECTS as u16 => {
+                let object = &self.state.field_objects[usize::from(which / 2)];
+                if object.out_of_play { GONE } else { object.object_type }
+            }
+            _ => self.find_get(what, which).unwrap_or(0),
+        }
+    }
+
+    fn colour_move_get(&self, which: u16) -> u8 {
+        let index = usize::from(which / MOVE_BYTES % MOVING_COLOURS as u16);
+        let Some(move_) = self.state.moving_colours.get(index) else {
+            return 0;
+        };
+        if !which.is_multiple_of(MOVE_BYTES) || move_.kind == 0 {
+            return 0;
+        }
+        (move_.kind << 4) | (move_.steps.wrapping_sub(1) & 15)
+    }
+
+    #[must_use]
+    pub fn field_song_volume(&self) -> u8 {
+        if *self.song_volume == 0 {
+            SOUND_FULL
+        } else {
+            *self.song_volume
+        }
+    }
+
+    fn travel_get(&self, which: u16) -> Option<u8> {
+        let travel = &self.game.travel;
+        match which {
+            0 => return Some(travel.by),
+            1 => return Some(travel.by_before),
+            2 => return Some(travel.guidance),
+            3 => return Some(travel.guidance_before),
+            4 => return Some(travel.place_signs),
+            17 => return Some(travel.craft),
+            22 => return Some(travel.epoch_status),
+            27 => return Some(travel.other_craft_status),
+            32 => return Some(travel.dactyl_status),
+            48 => return Some(travel.song),
+            _ => {}
+        }
+        if let Some((record, _, byte)) = record_of(which, 5, 2, 1, PARTY as u16, 4) {
+            return Some(word_byte(travel.walkers[record].x, byte as u16));
+        }
+        if let Some((record, _, byte)) = record_of(which, 7, 2, 1, PARTY as u16, 4) {
+            return Some(word_byte(travel.walkers[record].y, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 18, 2, 1) {
+            return Some(word_byte(travel.epoch.x, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 20, 2, 1) {
+            return Some(word_byte(travel.epoch.y, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 23, 2, 1) {
+            return Some(word_byte(travel.other_craft.x, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 25, 2, 1) {
+            return Some(word_byte(travel.other_craft.y, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 28, 2, 1) {
+            return Some(word_byte(travel.dactyl.x, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 30, 2, 1) {
+            return Some(word_byte(travel.dactyl.y, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 33, 2, 1) {
+            return Some(word_byte(travel.world_of_epoch, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 36, 2, 1) {
+            return Some(word_byte(travel.air_place.x, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 38, 2, 1) {
+            return Some(word_byte(travel.air_place.y, byte as u16));
+        }
+        if let Some((record, _, byte)) = record_of(which, 40, 2, 1, (PARTY - 1) as u16, 4) {
+            return Some(word_byte(travel.wings[record].x, byte as u16));
+        }
+        if let Some((record, _, byte)) = record_of(which, 42, 2, 1, (PARTY - 1) as u16, 4) {
+            return Some(word_byte(travel.wings[record].y, byte as u16));
+        }
+        if let Some((_, byte)) = number_in(which, 49, 2, 1) {
+            return Some(word_byte(travel.chosen_time, byte as u16));
+        }
+        None
+    }
+
+    fn find_get(&self, what: EventMemory, which: u16) -> Option<u8> {
+        match what {
+            EventMemory::Left => match which {
+                0 => Some(word_byte(self.game.left.place, 0)),
+                1 => Some(word_byte(self.game.left.place, 1)),
+                2 => Some(self.game.left.x),
+                3 => Some(self.game.left.y),
+                4 => Some(self.game.left.facing),
+                _ => None,
+            },
+            EventMemory::Forbidden => match which {
+                0 => Some(u8::from(self.state.menu_forbidden)),
+                1 => Some(u8::from(self.state.pause_forbidden)),
+                _ => None,
+            },
+            EventMemory::NoFadeIn => (which == 0).then_some(u8::from(self.state.no_fade_in)),
+            EventMemory::BattleSong => (which == 0).then_some(self.state.battle_song),
+            EventMemory::Travel => self.travel_get(which),
+            EventMemory::SceneResult => match which {
+                0 => Some(self.scene_result.race),
+                1 => Some(self.scene_result.marks),
+                2 => Some(word_byte(self.scene_result.points, 0)),
+                3 => Some(word_byte(self.scene_result.points, 1)),
+                _ => None,
+            },
+            EventMemory::SongVolume => (which == 0).then_some(*self.song_volume),
+            EventMemory::Layers => match which {
+                0 => Some(self.field_map.main),
+                1 => Some(self.field_map.sub),
+                _ => None,
+            },
+            EventMemory::MapSub => (which == 0).then_some(self.state.field_screen.sub),
+            EventMemory::Waves => (which == 0).then_some(u8::from(self.state.field_screen.waves[LAYER_3])),
+            EventMemory::ScrollLimits => match which {
+                0 => Some(self.field_map.limits.left),
+                1 => Some(self.field_map.limits.right),
+                2 => Some(self.field_map.limits.top),
+                3 => Some(self.field_map.limits.bottom),
+                _ => None,
+            },
+            EventMemory::GroundPush => match which {
+                0 => Some(self.walk_step.push_x as u8),
+                1 => Some(self.walk_step.push_y as u8),
+                _ => None,
+            },
+            EventMemory::Drift => match which {
+                0 => Some(self.field_map.layers[LAYER_2].drift_x as u8),
+                1 => Some(self.field_map.layers[LAYER_2].drift_y as u8),
+                2 => Some(self.field_map.layers[LAYER_3].drift_x as u8),
+                3 => Some(self.field_map.layers[LAYER_3].drift_y as u8),
+                _ => None,
+            },
+            EventMemory::TileSpeed => {
+                let (record, step, byte) =
+                    record_of(which, 0, 2, MOVING_TILE_STEPS as u16, MOVING_TILES as u16, 32)?;
+                Some(word_byte(self.moving_tiles.get(record)?.speeds.get(step).copied().unwrap_or(0), byte as u16))
+            }
+            EventMemory::ObjectType => {
+                let record = usize::from(which / 2);
+                if which % 2 == 1 && record < FIELD_OBJECTS {
+                    Some(self.state.field_objects[record].kind)
+                } else {
+                    None
+                }
+            }
+            EventMemory::ObjectFacing => {
+                if which / 2 >= FIELD_OBJECTS as u16 {
+                    return None;
+                }
+                let object = &self.state.field_objects[usize::from(which / 2)];
+                Some(if which.is_multiple_of(2) { object.facing } else { object.pose_ticks })
+            }
+            EventMemory::ObjectAnimation => {
+                if which / 2 >= FIELD_OBJECTS as u16 {
+                    return None;
+                }
+                let object = &self.state.field_objects[usize::from(which / 2)];
+                Some(if which.is_multiple_of(2) {
+                    object.animation
+                } else {
+                    object.animation_step
+                })
+            }
+            EventMemory::Characters => {
+                let found = find_char(which)?;
+                let character = self.game.characters.get(found.record)?;
+                Some(read_char(character, found.desc.field, found.index, found.byte))
+            }
+            EventMemory::TechniquesCounted => {
+                let (index, _) = number_in(which, 0, 1, CHARACTERS as u16)?;
+                Some(self.game.techniques_counted.get(index).copied().unwrap_or(0))
+            }
+            EventMemory::Techniques => {
+                let (index, _) = number_in(which, 0, 1, TECH_GROUPS as u16)?;
+                Some(self.game.techniques.get(index).copied().unwrap_or(0))
+            }
+            EventMemory::March => {
+                let (index, _) = number_in(which, 0, 1, MARCHERS as u16)?;
+                Some(self.game.march.get(index).copied().unwrap_or(0))
+            }
+            EventMemory::FixedOrders => (which == 0).then_some(self.battle_request.fixed_orders),
+            EventMemory::SceneMarks => (which == 0).then_some(self.battle_request.scene_marks),
+            EventMemory::Song => (which == 0).then_some(self.game.song),
+            EventMemory::Names => {
+                let (index, _) = number_in(which, 0, 1, (NAMES * NAME_LETTERS) as u16)?;
+                let slot = index / NAME_LETTERS;
+                let letter = index % NAME_LETTERS;
+                Some(self.game.names.get(slot).and_then(|name| name.get(letter)).copied().unwrap_or(0))
+            }
+            EventMemory::Money => {
+                let (_, byte) = number_in(which, 0, 3, 1)?;
+                Some(byte_of(self.game.money, byte as u16))
+            }
+            EventMemory::Story => {
+                let (index, _) = number_in(which, 0, 1, STORY_BYTES as u16)?;
+                Some(self.game.story.get(index).copied().unwrap_or(0))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl FieldMemoryHost for EventMemoryView<'_> {
+    fn event_memory_get(&self, memory: EventMemory, which: u16) -> u8 {
+        self.get(memory, which)
+    }
+}
 impl FieldMemoryHost for EventMemoryContext<'_> {
     fn event_memory_get(&self, memory: EventMemory, which: u16) -> u8 {
         self.get(memory, which)

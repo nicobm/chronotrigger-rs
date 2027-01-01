@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 780 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 782 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 93.37% verified;
   every non-excluded reference C file has a row and all are verified. Phone
@@ -172,7 +172,7 @@ is committed.
     task/fade/scroll-bar hooks, ported with tests. Every non-touch menu file
     is ported; remaining menu work is app-loop/task wiring and the desktop
     touch overlay (touch overlay stays excluded by design).
-  - field: colour layer, screen effects, tile animation, map scrolling/limits/block copy, walk pad, object movement/heading/ahead/rows/poses and event waits/sound/branches/switches/dialogue/facing/placement/animation/player-control/party-formation/party/variables/functions/conditions/map-change/belongings/values/layers/characters/palettes/start/screen-colour/object-jump/object-walk commands, party pictures, map layer setup/load/tile changes, walk ground/walls/scroll frame, party trail following, talk/chest search, event memory mapping, command tables, script runner, map tile/side/room drawing, field view/video, tile graphics loading, dialogue window maps/pointer/flow, credits lines, screen lines, object showing and sprite lists, special scene effects, frame interrupts, tunnel picture/scene, screen shapes, battle handover/return, place requests, menu trip, shared FieldState and field music/sound routing under `src/field/`, ported with tests (phone touch overlay excluded for the desktop target). Place setup, menu trip, place requests and the main field loop are ported too; every non-touch field module is verified, with host traits ready for app-loop wiring. Remaining field work: wire those host traits to the real app loop/assets.
+  - field: colour layer, screen effects, tile animation, map scrolling/limits/block copy, walk pad, object movement/heading/ahead/rows/poses and event waits/sound/branches/switches/dialogue/facing/placement/animation/player-control/party-formation/party/variables/functions/conditions/map-change/belongings/values/layers/characters/palettes/start/screen-colour/object-jump/object-walk commands, party pictures, map layer setup/load/tile changes, walk ground/walls/scroll frame, party trail following, talk/chest search, event memory mapping, command tables, script runner, map tile/side/room drawing, field view/video, tile graphics loading, dialogue window maps/pointer/flow, credits lines, screen lines, object showing and sprite lists, special scene effects, frame interrupts, tunnel picture/scene, screen shapes, battle handover/return, place requests, menu trip, shared FieldState and field music/sound routing under `src/field/`, ported with tests (phone touch overlay excluded for the desktop target). Place setup, menu trip, place requests, the main field loop and the concrete event-command dispatcher (`src/field/event_dispatch.rs`) over an explicit `FieldCommandContext` are ported too; every non-touch field module is verified, with host traits ready for app-loop wiring. Remaining field work: wire those host traits to the real app loop/assets.
   - battle: typed rules baseline (`src/battle/state.rs`, shared FightersState from btlgfx), item/money services, item battle lists/won items, deterministic draws, clocks/waits, state clearing/giving, near-death/state marks, hit rolls, target lists/choices/areas, all script conditions, member menus/gauges/shared-tech partners, items-and-records write-back, attack strength/effects and item theft, healing, damage/result lists, attack step kinds/steps, equipment effects/figures, script stat changes, state timers and action target selection ported with tests; enemy records/actions/scripts, battle setup/turns/main, member turns, unasked attacks, tech lists, level gain, party records and technique learning are now ported too; all non-touch battle modules are verified. Scene main/routines, movie draw/net/quality/wide, and quick-save are ported and verified. Phone touch menu/battle/input artwork and controls are marked excluded for the desktop target; `system/state.c` uses owned cloneable `AppState` snapshots through host boundaries.
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
@@ -211,12 +211,13 @@ have been merged into `main`; their old worktrees can be pruned.
 
 ## Next steps
 
-1. All reference C files now have a ledger row. Remaining work is wiring the
-   portable host traits into the real app loop (scene/field/battle/menu/movie/
-   pause), the movie GPU wide temporal net, and a concrete game-state quick-save
-   host; phone touch code stays
-   excluded because the desktop target is keyboard/gamepad only (keyboard
-   always active, gamepad only while connected).
+1. All reference C files now have a ledger row and every non-excluded file is
+   verified. Remaining work is wiring the portable host traits into the real
+   app loop (scene/field/battle/menu/movie/pause) and a concrete game-state
+   quick-save host; phone touch code stays excluded because the desktop target
+   is keyboard/gamepad only (keyboard always active, gamepad only while
+   connected). The full event-command dispatcher over `FieldCommandContext`
+   is ready for the runtime to call.
 2. Wire the real app loop (`system/main.c` equivalent): data load, settings,
    tables, sound start + audio thread, GameMain/flow, renderer draw, language
    reload, quick save snapshots, input/run-ahead snapshots (`AppState` clone),
