@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 558 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 563 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 63.61% reference C bytes present, 61.39% verified
+- Translation ledger: 65.16% reference C bytes present, 62.94% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -143,12 +143,11 @@ is committed.
     slots/animation/drawing, settings choices/screen/button-setting flows,
     party order drawing/moves/screens and member exchange song/step flows,
     main menu choices/background/panels, menu task slots/pause/main task,
-    name entry, menu open/leave/first-game setup and party update, new-game
-    battle mode choice, and menu task/fade/scroll-bar hooks, ported with tests.
-    Remaining menu files: screen state machines and drawing
-    (main/equip/items/tech/settings/order/save/shop/name/files/exchange),
-    help text, task loop/menu open wiring, and touch overlay (desktop touch
-    overlay stays excluded by design).
+    name entry, menu open/leave/first-game setup and party update, equipment
+    screen steps/drawing/opening/choice, new-game battle mode choice, and menu
+    task/fade/scroll-bar hooks, ported with tests.
+    Remaining menu files: save/file-choice screens, choose_file, app wiring,
+    and touch overlay (desktop touch overlay stays excluded by design).
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
     proximity and curved homing, battle window rows, shapes, triangles,

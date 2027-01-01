@@ -29,6 +29,10 @@ pub mod memory_setup;
 pub mod menu_open;
 pub mod name_entry;
 pub mod mode_choice;
+pub mod equip_choice;
+pub mod equip_drawing;
+pub mod equip_opening;
+pub mod equip_screen;
 pub mod exchange_screen;
 pub mod order_drawing;
 pub mod order_moves;
@@ -315,6 +319,8 @@ pub struct MenuState {
     pub main_choice: u8,
     pub member_cursor: u8,
     pub member_scroll: u8,
+    pub member_last_scroll: u8,
+    pub equip_choice: equip_choice::MenuEquipChoiceState,
     pub name: name_entry::MenuNameState,
     pub leave_button_held: bool,
     pub open: menu_open::MenuOpenState,
@@ -371,6 +377,8 @@ impl MenuState {
             main_choice: 0,
             member_cursor: 0,
             member_scroll: 0,
+            member_last_scroll: 0,
+            equip_choice: equip_choice::MenuEquipChoiceState::default(),
             name: name_entry::MenuNameState::default(),
             leave_button_held: false,
             open: menu_open::MenuOpenState::default(),

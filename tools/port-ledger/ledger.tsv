@@ -181,6 +181,10 @@ native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verif
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
 native/ct/src/menu/menu_open.c	src/menu/menu_open.rs	verified	Menu member listing/low-HP/accessory/party update, full menu setup/open, first-game memory and leave flows ported with tests
+native/ct/src/menu/equip_choice.c	src/menu/equip_choice.rs	verified	Equipment hand places, four-place names/marks/worn drawing, wear list drawing/make/open, try-on/help and comparison ported with tests
+native/ct/src/menu/equip_drawing.c	src/menu/equip_drawing.rs	verified	Equipment panel/member windows, values/face/element drawing, colour halving, open/back-to-members and member scroll bar ported with tests
+native/ct/src/menu/equip_opening.c	src/menu/equip_opening.rs	verified	Equipment list/help glide in/out, close list and member up/down glide flows with strips ported with tests
+native/ct/src/menu/equip_screen.c	src/menu/equip_screen.rs	verified	Equipment screen page list, member/item scrolling, choose member/place/item steps and weapon-change note ported with tests
 native/ct/src/menu/name_entry.c	src/menu/name_entry.rs	verified	Name-entry hand movement/page glide, letter entry/typed input, trimming/taken checks, drawing/notice and start/step flows ported with tests
 native/ct/src/menu/main_screen.c	src/menu/main_screen.rs	verified	Main choices/background/panel drawing, hand forgetting/joining and begin/choose/back flows ported with tests
 native/ct/src/menu/task_loop.c	src/menu/task_loop.rs	verified	Menu task slots/chains, start/stop/hold/runs, task pause and main task step ported with tests
