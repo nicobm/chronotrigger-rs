@@ -240,6 +240,9 @@ native/ct/src/field/event_values.c	src/field/event_values.rs	verified	Result fro
 native/ct/src/field/field_sound.c	src/field/field_sound.rs	verified	Place music start, door/chest sound at leader, battle music switch and post-battle music restore via music host trait ported with tests
 native/ct/src/field/party_pictures.c	src/field/party_pictures.rs	verified	Party walk/run/stand/idle/climb/choice pictures, pace from speeds and facing selection ported with tests
 native/ct/src/battle/item_and_money_services.c	src/battle/item_and_money_services.rs	verified	Bag place lookup, has/add/take item and can-pay/add-money/pay services ported with tests
+native/ct/src/battle/item_menu_list.c	src/battle/item_menu_list.rs	verified	Usable item check, battle item entry, bag item list and party weapon list ported with tests
+native/ct/src/battle/item_won.c	src/battle/item_won.rs	verified	Battle win item bag/kept distinction, delayed won-item listing into battle items and merging counts ported with tests
+native/ct/src/battle/enemy_conditions_hit.c	src/battle/enemy_conditions_hit.rs	verified	Last-hit technique, number, sort and element script conditions ported with tests
 native/ct/src/battle/battle_clearing.c	src/battle/state.rs	verified	Battle state baseline, result/shown/command-list clears and sentinel resets ported with tests
 native/ct/src/battle/battle_random.c	src/battle/battle_random.rs	verified	Battle random table draws, aside place, begin/end places and timer/enemy order shuffles ported with tests
 native/ct/src/battle/battle_clocks.c	src/battle/battle_clocks.rs	verified	Clock starts, wait/find/serve, stop-clock rule, clear clocks, lengths, fighter numbering and start waits ported with tests
