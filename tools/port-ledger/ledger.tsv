@@ -192,6 +192,7 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/map_layers_load.c	src/field/map_layers_load.rs	verified	Layout settings/mixing, layer sizes, tiles/ground copy, exits, chest-taken story bits and treasure plane chest placement/open picture ported with tests
 native/ct/src/field/map_scroll_frame.c	src/field/map_scroll_frame.rs	verified	Walk and scroll frame, leader edge clamping, align view to tile, goal scrolling, shake, fractional dot accumulation and layer travel ported with tests
 native/ct/src/field/walk_walls.c	src/field/walk_walls.rs	verified	Step spot tests, corner sliding for sideways/up-down steps and slanting step resolution against map ground, chests and objects ported with tests
 native/ct/src/field/walk_ground.c	src/field/walk_ground.rs	verified	Object step blocking, chests, ground shapes/slopes, spot ground, height closure, exits, doors, push and step-taken ground handling ported with tests

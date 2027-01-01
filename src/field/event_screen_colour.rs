@@ -3,21 +3,9 @@
 
 use crate::field::colour_parts::{PART_BLUE, PART_GREEN, PART_RED};
 use crate::field::{
-    event_byte, event_go_on, event_stop, ColourMixing, EventNext, FieldMap, FieldState, ScreenFade,
-    Tint,
+    event_byte, event_go_on, event_stop, field_mixing_of, EventNext, FieldMap, FieldState,
+    ScreenFade, Tint,
 };
-
-const MIXED_LAYERS: u8 = 0x3F;
-const MIXED_HALF: u8 = 0x40;
-const MIXED_SUBTRACTS: u8 = 0x80;
-
-fn mixing_of(setting: u8) -> ColourMixing {
-    ColourMixing {
-        layers: setting & MIXED_LAYERS,
-        subtract: setting & MIXED_SUBTRACTS != 0,
-        half: setting & MIXED_HALF != 0,
-    }
-}
 
 /// `EventScreenBrightness`: command $F0.
 #[must_use]
@@ -76,7 +64,7 @@ pub fn event_tint_screen(
     }
     state.tint_fade.goal = goal;
     state.field_screen.tint.parts = colour >> PARTS_AT;
-    state.field_screen.mixing = mixing_of(if how & DARKENS != 0 {
+    state.field_screen.mixing = field_mixing_of(if how & DARKENS != 0 {
         MIX_SUBTRACT
     } else {
         MIX_ADD
@@ -122,7 +110,7 @@ pub fn event_shake_screen(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::field::{FieldMap, FieldState};
+    use crate::field::{ColourMixing, FieldMap, FieldState};
 
     #[test]
     fn screen_colour_commands_change_brightness_tint_and_shake() {

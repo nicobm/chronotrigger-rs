@@ -36,6 +36,7 @@ pub mod field_sound;
 pub mod layer_drift;
 pub mod map_block_copy;
 pub mod map_layer_setup;
+pub mod map_layers_load;
 pub mod map_scroll_frame;
 pub mod map_scroll_limits;
 pub mod map_scroll_pixels;
@@ -717,6 +718,29 @@ pub struct ColourMixing {
 pub struct Tint {
     pub parts: u8,
     pub strength: u8,
+}
+
+/// `FieldMixingOf`: the colour mathematics from a place's or script's setting.
+#[must_use]
+pub const fn field_mixing_of(setting: u8) -> ColourMixing {
+    const MIXED_LAYERS: u8 = 0x3F;
+    const MIXED_HALF: u8 = 0x40;
+    const MIXED_SUBTRACTS: u8 = 0x80;
+    ColourMixing {
+        layers: setting & MIXED_LAYERS,
+        subtract: setting & MIXED_SUBTRACTS != 0,
+        half: setting & MIXED_HALF != 0,
+    }
+}
+
+/// `FieldMixingByte`: the colour mathematics as a script or a place sees it.
+#[must_use]
+pub const fn field_mixing_byte(mixing: ColourMixing) -> u8 {
+    const MIXED_HALF: u8 = 0x40;
+    const MIXED_SUBTRACTS: u8 = 0x80;
+    mixing.layers
+        | if mixing.subtract { MIXED_SUBTRACTS } else { 0 }
+        | if mixing.half { MIXED_HALF } else { 0 }
 }
 
 /// `field_tint_colour`: the fixed colour as the picture sees it.
