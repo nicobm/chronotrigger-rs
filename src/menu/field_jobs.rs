@@ -27,7 +27,7 @@ const SAVED_GAMES: u8 = 2;
 pub trait FieldJobsHost {
     fn menu_save_check(&mut self, place: u8) -> u8;
     fn saved_common_write(&mut self);
-    fn menu_update_party(&mut self, game: &Game, text: &mut MenuTextState);
+    fn menu_update_party(&mut self, game: &mut Game, text: &mut MenuTextState);
 }
 
 fn menu_find_in_order(game: &Game, character: u8, places: usize) -> usize {
@@ -316,8 +316,9 @@ mod tests {
         fn saved_common_write(&mut self) {
             self.writes += 1;
         }
-        fn menu_update_party(&mut self, _game: &Game, _text: &mut MenuTextState) {
+        fn menu_update_party(&mut self, game: &mut Game, _text: &mut MenuTextState) {
             self.updates += 1;
+            game.accessories_worn[0] = 0x80;
         }
     }
 
@@ -368,6 +369,7 @@ mod tests {
         assert!(text.saved_new_game_plus);
         assert_eq!(host.writes, 1);
         assert!(host.updates > 0);
+        assert_eq!(game.accessories_worn[0], 0x80);
     }
 
     #[test]

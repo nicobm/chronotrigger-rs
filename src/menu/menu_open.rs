@@ -97,7 +97,7 @@ pub trait MenuOpenHost {
         &mut self,
         state: &mut MenuState,
         text: &MenuTextState,
-        game: &Game,
+        game: &mut Game,
     );
 }
 
@@ -333,7 +333,7 @@ fn leave_with(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
     answer: u8,
     host: &mut dyn MenuOpenHost,
@@ -364,7 +364,7 @@ pub fn menu_leave(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
     host: &mut dyn MenuOpenHost,
 ) -> Flow {
@@ -376,7 +376,7 @@ pub fn menu_leave_to_game(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
     host: &mut dyn MenuOpenHost,
 ) -> Flow {
@@ -417,7 +417,7 @@ mod tests {
         fn saved_common_write(&mut self, _state: &mut MenuState, _text: &MenuTextState) {}
         fn menu_new_game_memory(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game) {}
         fn menu_frame_count(&self, _state: &MenuState) -> u8 { 7 }
-        fn menu_update_party(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_update_party(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &mut Game) {}
     }
 
     #[test]

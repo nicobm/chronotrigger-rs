@@ -816,7 +816,7 @@ mod tests {
             1
         }
         fn saved_common_write(&mut self) {}
-        fn menu_update_party(&mut self, _game: &Game, _text: &mut MenuTextState) {}
+        fn menu_update_party(&mut self, _game: &mut Game, _text: &mut MenuTextState) {}
     }
     impl ChooseFileHost for Host {
         fn menu_read_buttons(&mut self, state: &mut MenuState) {
