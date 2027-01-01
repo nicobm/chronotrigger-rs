@@ -80,9 +80,15 @@ impl RuntimeAudio {
     }
 
     /// One music-code tick. This is used in silent mode or by tests; the
-    /// audio thread ticks the driver itself once started.
+    /// audio thread ticks the driver itself once started. Without an output
+    /// device the driver still advances one silent 60 Hz frame so fades,
+    /// scripted waits and music state do not stall.
     pub fn tick(&self) {
-        lock_driver(&self.driver).sound_tick();
+        const FINE_PER_FRAME: usize = crate::platform::audio::SOUND_FINE_HZ as usize / 60;
+        let mut driver = lock_driver(&self.driver);
+        driver.sound_tick();
+        let mut silent = [0.0f32; 2 * FINE_PER_FRAME];
+        driver.sound_mix(&mut silent, FINE_PER_FRAME as u32);
     }
 
     /// Mixes fine frames into `lr` in silent mode or for a headless mix.

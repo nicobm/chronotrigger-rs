@@ -3,6 +3,7 @@
 
 use crate::data::tables::items::TechniqueGroup;
 use crate::data::tables::CHARACTERS;
+use crate::input::typing::TypingState;
 use crate::menu::bag_items::LIST_END_OF_MEMBERS;
 use crate::menu::member_values::menu_show_bag_again;
 use crate::menu::pad_cursor::menu_hide_sprites;
@@ -95,12 +96,14 @@ pub trait MenuOpenHost {
     );
     fn language_may_change(&self, state: &MenuState) -> bool;
     fn menu_tasks_begin(&mut self, state: &mut MenuState);
+    #[allow(clippy::too_many_arguments)]
     fn menu_tasks_turn(
         &mut self,
         state: &mut MenuState,
         text: &mut MenuTextState,
         game: &mut Game,
         language: &mut LanguageState,
+        typing: &mut TypingState,
         picture: &mut Picture,
         resources: &mut VideoResources,
     );
@@ -333,6 +336,7 @@ pub fn menu_open(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
+    typing: &mut TypingState,
     game: &mut Game,
     language: &mut LanguageState,
     picture: &mut Picture,
@@ -361,7 +365,7 @@ pub fn menu_open(
         in_other_language(state, text, game, language, picture, resources, host);
     }
     state.cursor.buttons_asked = false;
-    host.menu_tasks_turn(state, text, game, language, picture, resources);
+    host.menu_tasks_turn(state, text, game, language, typing, picture, resources);
     if state.open.menu_closed {
         *answer = state.open.closed_with;
         host.menu_touch_open(state, false);
@@ -484,12 +488,14 @@ mod tests {
         ) {}
         fn language_may_change(&self, _state: &MenuState) -> bool { false }
         fn menu_tasks_begin(&mut self, _state: &mut MenuState) { self.tasks_begin += 1; }
+        #[allow(clippy::too_many_arguments)]
         fn menu_tasks_turn(
             &mut self,
             _state: &mut MenuState,
             _text: &mut MenuTextState,
             _game: &mut Game,
             _language: &mut LanguageState,
+            _typing: &mut TypingState,
             _picture: &mut Picture,
             _resources: &mut VideoResources,
         ) {
@@ -550,11 +556,13 @@ mod tests {
             touch: Vec::new(),
         };
         let mut answer = 0;
+        let mut typing = TypingState::default();
         let mut chain = FlowChain::new();
         let flow = menu_open(
             &mut chain,
             &mut state,
             &mut text,
+            &mut typing,
             &mut game,
             &mut language,
             &mut picture,

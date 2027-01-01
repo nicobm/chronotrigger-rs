@@ -10,34 +10,44 @@
 
 use crate::data::format::BlockSet;
 use crate::data::tables::game::GameTables;
+use crate::data::tables::menus::{MenuNotice, NOTICE_NAME_SECOND_LINE};
 use crate::data::tables::{NAME_LETTERS, NAMES};
 use crate::input::pads::PadsState;
+use crate::input::typing::TypingState;
 use crate::menu::choose_file::{
     ChooseFileHost, ChooseFileTables, menu_file_delete_step, menu_file_finished_step,
     menu_file_start, menu_file_step,
 };
 use crate::menu::field_jobs::FieldJobsHost;
 use crate::menu::figure_slots::FigureTables;
-use crate::menu::help_text::HelpHost;
-use crate::menu::sound_effects::MenuSoundHost;
+use crate::menu::help_text::{
+    HelpHost, menu_help_start, menu_text_draw, menu_text_tiles_place,
+};
+use crate::menu::mode_choice::{ModeHost, menu_mode_draw, menu_mode_step};
+use crate::menu::name_entry::{
+    NameHost, menu_name_notice_step, menu_name_show, menu_name_start, menu_name_step,
+};
+use crate::menu::sound_effects::{MenuSoundHost, menu_cursor_sound, menu_sound_one};
 use crate::menu::menu_open::{MENU_GAME_BEGINS, MenuOpenHost, menu_open, menu_update_party};
 use crate::menu::memory_setup::{MemorySetupHost, menu_build_item_tables, menu_new_game_memory};
-use crate::menu::picture_fade::{menu_fade_in_task, menu_fade_out};
+use crate::menu::picture_fade::{menu_fade_in_task, menu_fade_out, menu_start_fade_in};
 use crate::menu::picture_transfers::{menu_commit, menu_transfers_reset};
 use crate::menu::save_files::{PlatformSaveStore, menu_save_check, saved_common_write};
 use crate::menu::save_slots::{SaveSlotsHost, SaveSlotsTables, menu_slots_read};
 use crate::menu::screen_loading::{MenuPictureData, ScreenLoadingHost, menu_load_pictures};
+use crate::menu::tile_blocks::menu_face_show;
 use crate::menu::task_loop::{
-    OwnedTaskLoopHost, TaskLoopHost, menu_main_task, menu_task_start, menu_tasks_stop,
-    menu_tasks_turn_owned,
+    OwnedTaskLoopHost, TaskLoopHost, menu_main_task, menu_task_runs, menu_task_start,
+    menu_tasks_stop, menu_tasks_turn_owned,
 };
 use crate::menu::window_commands::{WindowCommandsHost, WindowCommandsTables, menu_commands_run};
 use crate::menu::{
-    MenuState, SLOT_FADE, TASK_FADE_IN, TASK_FIGURES, TASK_HELP, TASK_MAIN, TASK_NUMBERS,
-    TASK_SCROLL_BAR, TASK_SPRITES,
+    FRONT_NOTICE, HELP_TILES, LOOK_FIRST_PALETTE, LOOK_IN_FRONT, MENU_ROW, MenuState,
+    MenuTaskStartHost, SLOT_FADE, TASK_FADE_IN, TASK_FIGURES, TASK_HELP, TASK_MAIN,
+    TASK_NUMBERS, TASK_SCROLL_BAR, TASK_SPRITES, menu_at,
 };
 use crate::menu::healing::{HealingHost, menu_numbers_task};
-use crate::menu::second_hand::menu_scroll_bar_task;
+use crate::menu::second_hand::{menu_scroll_bar_task, menu_start_scroll_bar};
 use crate::runtime::GameRuntime;
 use crate::sound::{
     SOUND_EFFECT, SOUND_EFFECT_LOWER, SOUND_EFFECT_LOWER_VOLUME, SOUND_EFFECT_SET,
@@ -54,7 +64,7 @@ use crate::world::tables::TextData;
 
 const SCREEN_FILES: u8 = 14;
 const SCREEN_LEAVE: u8 = 15;
-const SCREEN_NAMING: u8 = 10;
+const SCREEN_NAMING: u8 = 13;
 
 /// Callback-only state of an open menu. Media, game and menu text are passed
 /// separately so no reference is held twice.
@@ -368,12 +378,14 @@ impl MenuOpenHost for MenuCallbacks<'_> {
         crate::menu::task_loop::menu_tasks_begin(state, self.tasks);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn menu_tasks_turn(
         &mut self,
         state: &mut MenuState,
         text: &mut crate::menu::text_codes::MenuTextState,
         game: &mut Game,
         language: &mut LanguageState,
+        typing: &mut TypingState,
         picture: &mut Picture,
         resources: &mut VideoResources,
     ) {
@@ -382,6 +394,7 @@ impl MenuOpenHost for MenuCallbacks<'_> {
             text,
             game,
             language,
+            typing,
             picture,
             resources,
         };
@@ -496,6 +509,7 @@ impl MenuCallbacks<'_> {
         chain: &mut FlowChain,
         state: &mut MenuState,
         text: &mut crate::menu::text_codes::MenuTextState,
+        typing: &mut TypingState,
         game: &mut Game,
         language: &mut LanguageState,
         picture: &mut Picture,
@@ -508,6 +522,7 @@ impl MenuCallbacks<'_> {
             chain,
             state,
             text,
+            typing,
             game,
             language,
             picture,
@@ -523,6 +538,14 @@ impl MenuCallbacks<'_> {
 struct FileHost<'a, 'b> {
     callbacks: &'a mut MenuCallbacks<'b>,
     window_design: u8,
+}
+
+impl FileHost<'_, '_> {
+    fn sync_pad(&mut self, state: &mut MenuState) {
+        state.pad_now = self.callbacks.menu_pad.pad_now;
+        state.pad_new = self.callbacks.menu_pad.pad_new;
+        state.button_repeat_wait = self.callbacks.menu_pad.button_repeat_wait;
+    }
 }
 
 impl SaveSlotsHost for FileHost<'_, '_> {
@@ -576,6 +599,7 @@ impl FieldJobsHost for FileHost<'_, '_> {
 
 impl ChooseFileHost for FileHost<'_, '_> {
     fn menu_read_buttons(&mut self, state: &mut MenuState) {
+        self.sync_pad(state);
         state.leave_button_held = self.callbacks.menu_pad.leave_button_held;
         crate::menu::pad_cursor::menu_read_buttons(
             state,
@@ -589,7 +613,7 @@ impl ChooseFileHost for FileHost<'_, '_> {
 
     fn menu_cursor_sound(&mut self, state: &mut MenuState) {
         let mut sound = GlobalSoundHost;
-        crate::menu::sound_effects::menu_cursor_sound(&mut state.sound, &mut sound);
+        menu_cursor_sound(&mut state.sound, &mut sound);
     }
 
     fn menu_start_fade_in(&mut self, state: &mut MenuState) {
@@ -671,12 +695,289 @@ struct MenuTaskHost<'a, 'b> {
     text: &'a mut crate::menu::text_codes::MenuTextState,
     game: &'a mut Game,
     language: &'a mut LanguageState,
+    typing: &'a mut TypingState,
     picture: &'a mut Picture,
     resources: &'a mut VideoResources,
 }
 
+struct NameTaskHost<'a, 'b> {
+    callbacks: &'a mut MenuCallbacks<'b>,
+    language: &'a mut LanguageState,
+    resources: &'a mut VideoResources,
+    window_design: u8,
+}
+
+impl MenuTaskStartHost for NameTaskHost<'_, '_> {
+    fn menu_task_start(&mut self, slot: u8, task: u8) {
+        menu_task_start(self.callbacks.tasks, slot, task);
+    }
+}
+
+impl HelpHost for NameTaskHost<'_, '_> {
+    fn menu_task_start(&mut self, slot: u8, task: u8) {
+        menu_task_start(self.callbacks.tasks, slot, task);
+    }
+
+    fn menu_task_runs(&self, slot: u8) -> bool {
+        menu_task_runs(self.callbacks.tasks, slot)
+    }
+}
+
+impl NameTaskHost<'_, '_> {
+    fn read_buttons(&mut self, state: &mut MenuState) {
+        self.sync_pad(state);
+        state.leave_button_held = self.callbacks.menu_pad.leave_button_held;
+        crate::menu::pad_cursor::menu_read_buttons(
+            state,
+            state.menu_step,
+            &self.callbacks.pads.buttons,
+            self.callbacks.menu_pad.pad_again,
+            state.leave_button_held,
+            false,
+        );
+    }
+
+    fn sync_pad(&self, state: &mut MenuState) {
+        state.pad_now = self.callbacks.menu_pad.pad_now;
+        state.pad_new = self.callbacks.menu_pad.pad_new;
+        state.button_repeat_wait = self.callbacks.menu_pad.button_repeat_wait;
+    }
+
+    fn cursor_sound(&mut self, state: &mut MenuState) {
+        let mut sound = GlobalSoundHost;
+        menu_cursor_sound(&mut state.sound, &mut sound);
+    }
+
+    fn sound_one(&mut self, state: &mut MenuState) {
+        let mut sound = GlobalSoundHost;
+        menu_sound_one(&mut state.sound, &mut sound);
+    }
+
+    fn commands_run(&mut self, state: &mut MenuState, text: &mut crate::menu::text_codes::MenuTextState, list: usize) {
+        self.callbacks
+            .commands_run(state, text, list, self.window_design);
+    }
+}
+
+impl NameHost for NameTaskHost<'_, '_> {
+    fn menu_commands_run(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut crate::menu::text_codes::MenuTextState,
+        list: usize,
+    ) {
+        self.commands_run(state, text, list);
+    }
+
+    fn menu_read_buttons(&mut self, state: &mut MenuState) {
+        self.read_buttons(state);
+    }
+
+    fn menu_cursor_sound(&mut self, state: &mut MenuState) {
+        self.cursor_sound(state);
+    }
+
+    fn menu_sound_one(&mut self, state: &mut MenuState) {
+        self.sound_one(state);
+    }
+
+    fn menu_page_list(&mut self, state: &mut MenuState) -> bool {
+        crate::menu::equip_screen::menu_page_list(state)
+    }
+
+    fn menu_start_scroll_bar(&mut self, state: &mut MenuState) {
+        menu_start_scroll_bar(state, self);
+    }
+
+    fn menu_start_fade_in(&mut self, state: &mut MenuState) {
+        let _ = state;
+        menu_start_fade_in(self);
+    }
+
+    fn menu_mode_draw(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut crate::menu::text_codes::MenuTextState,
+        game: &Game,
+        picture: &mut Picture,
+    ) {
+        let _ = game;
+        let tables = self.callbacks.tables;
+        let colours = &tables.game_tables.menu_mode_colours;
+        menu_mode_draw(state, text, picture, colours, self);
+    }
+
+    fn menu_write_notice(
+        &mut self,
+        state: &mut MenuState,
+        text: &crate::menu::text_codes::MenuTextState,
+        game: &Game,
+    ) {
+        const COLUMN: usize = 5;
+        const ROW: usize = 11;
+        const LINE_ROWS: usize = 2;
+        const WIDTH: u8 = 24;
+        const MARGIN: u8 = 1;
+        const FIRST_WIDTH_JAPANESE: u8 = 11;
+        const SECOND_WIDTH_JAPANESE: u8 = 21;
+        let look = LOOK_IN_FRONT | (4 * LOOK_FIRST_PALETTE);
+        let jp = text.jp;
+        let column = if jp {
+            COLUMN
+        } else {
+            COLUMN + usize::from(MARGIN)
+        };
+        let first = menu_at(2, column, ROW);
+        let second = first.wrapping_add((LINE_ROWS * MENU_ROW) as u16);
+        let tables = self.callbacks.tables;
+        let gt = &tables.game_tables;
+        let data = TextData::from_game(gt);
+        let language = *self.language;
+        if jp {
+            let _ = menu_text_draw(
+                state.front_tiles,
+                FRONT_NOTICE,
+                1,
+                self.resources,
+                &gt.menu_notices,
+                MenuNotice::Name as u8,
+                &data,
+                game,
+                language,
+            );
+            let _ = menu_text_draw(
+                state.front_tiles,
+                FRONT_NOTICE + HELP_TILES as u16,
+                1,
+                self.resources,
+                &gt.menu_notices,
+                NOTICE_NAME_SECOND_LINE,
+                &data,
+                game,
+                language,
+            );
+            let _ = menu_text_tiles_place(
+                state,
+                first,
+                FRONT_NOTICE,
+                FIRST_WIDTH_JAPANESE,
+                look,
+            );
+            let _ = menu_text_tiles_place(
+                state,
+                second,
+                FRONT_NOTICE + HELP_TILES as u16,
+                SECOND_WIDTH_JAPANESE,
+                look,
+            );
+        } else {
+            let _ = menu_text_draw(
+                state.front_tiles,
+                FRONT_NOTICE,
+                2,
+                self.resources,
+                &gt.menu_notices,
+                MenuNotice::Name as u8,
+                &data,
+                game,
+                language,
+            );
+            let _ = menu_text_tiles_place(state, first, FRONT_NOTICE, WIDTH, look);
+            let _ = menu_text_tiles_place(
+                state,
+                second,
+                FRONT_NOTICE + HELP_TILES as u16 + 1,
+                WIDTH,
+                look,
+            );
+        }
+    }
+
+    fn menu_show_face(
+        &mut self,
+        state: &mut MenuState,
+        picture: &mut Picture,
+        at: u16,
+        character: u8,
+        palette: u8,
+    ) {
+        let tables = self.callbacks.tables;
+        let colours = &tables.game_tables.menu_face_colours;
+        menu_face_show(state, picture, at, character, palette, colours);
+    }
+}
+
+impl ModeHost for NameTaskHost<'_, '_> {
+    fn menu_commands_run(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut crate::menu::text_codes::MenuTextState,
+        list: usize,
+    ) {
+        self.commands_run(state, text, list);
+    }
+
+    fn menu_read_buttons(&mut self, state: &mut MenuState) {
+        self.read_buttons(state);
+    }
+
+    fn menu_cursor_sound(&mut self, state: &mut MenuState) {
+        self.cursor_sound(state);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn menu_help_start(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut crate::menu::text_codes::MenuTextState,
+        number: u8,
+        column: u8,
+        row: u8,
+        rows: u8,
+        seen_row: u8,
+        speed: u8,
+    ) {
+        let NameTaskHost {
+            callbacks,
+            resources,
+            ..
+        } = self;
+        let tables = callbacks.tables;
+        let notices = &tables.game_tables.menu_notices;
+        let mut help = HealingTaskHost {
+            tasks: callbacks.tasks,
+        };
+        text.help_speed = speed;
+        menu_help_start(
+            state,
+            text,
+            resources,
+            notices,
+            number,
+            menu_at(2, usize::from(column), usize::from(row)),
+            rows,
+            seen_row,
+            &mut help,
+        );
+    }
+
+    fn menu_tasks_stop(&mut self, slots: u16) {
+        menu_tasks_stop(self.callbacks.tasks, slots as u8);
+    }
+}
+
 struct HealingTaskHost<'a> {
     tasks: &'a mut crate::menu::task_loop::MenuTasksState,
+}
+
+impl HelpHost for HealingTaskHost<'_> {
+    fn menu_task_start(&mut self, slot: u8, task: u8) {
+        menu_task_start(self.tasks, slot, task);
+    }
+
+    fn menu_task_runs(&self, slot: u8) -> bool {
+        crate::menu::task_loop::menu_task_runs(self.tasks, slot)
+    }
 }
 
 impl HealingHost for HealingTaskHost<'_> {
@@ -813,6 +1114,11 @@ impl TaskLoopHost for MenuTaskHost<'_, '_> {
             (SCREEN_FILES, 1) => self.file_step(state, chain),
             (SCREEN_FILES, 2) => self.file_finished_step(state, chain),
             (SCREEN_FILES, 3) => self.file_delete_step(state),
+            (SCREEN_NAMING, 0) => self.name_start(state),
+            (SCREEN_NAMING, 1) => self.name_step(state, chain),
+            (SCREEN_NAMING, 2) => self.mode_step(state, chain),
+            (SCREEN_NAMING, 3) => self.name_show(state),
+            (SCREEN_NAMING, 4) => self.name_notice_step(state),
             (SCREEN_LEAVE, _) => self.leave_closed(state, chain),
             _ => Flow::Done,
         }
@@ -891,6 +1197,113 @@ impl FieldJobsHost for MenuTaskHost<'_, '_> {
 }
 
 impl MenuTaskHost<'_, '_> {
+    fn name_start(&mut self, state: &mut MenuState) -> Flow {
+        let MenuTaskHost {
+            callbacks,
+            text,
+            game,
+            language,
+            picture,
+            resources,
+            ..
+        } = self;
+        let design = game.settings.window_design;
+        let tables = callbacks.tables;
+        let letters = &tables.game_tables.menu_name_letters;
+        let mut host = NameTaskHost {
+            callbacks,
+            language,
+            resources,
+            window_design: design,
+        };
+        menu_name_start(state, text, game, picture, letters, &mut host)
+    }
+
+    fn name_step(&mut self, state: &mut MenuState, chain: &mut FlowChain) -> Flow {
+        let MenuTaskHost {
+            callbacks,
+            text,
+            game,
+            language,
+            typing,
+            picture,
+            resources,
+        } = self;
+        let design = game.settings.window_design;
+        let tables = callbacks.tables;
+        let letters = &tables.game_tables.menu_name_letters;
+        let mut host = NameTaskHost {
+            callbacks,
+            language,
+            resources,
+            window_design: design,
+        };
+        menu_name_step(chain, state, text, game, picture, letters, typing, &mut host)
+    }
+
+    fn mode_step(&mut self, state: &mut MenuState, chain: &mut FlowChain) -> Flow {
+        let MenuTaskHost {
+            callbacks,
+            text,
+            game,
+            language,
+            picture,
+            resources,
+            ..
+        } = self;
+        let design = game.settings.window_design;
+        let mut host = NameTaskHost {
+            callbacks,
+            language,
+            resources,
+            window_design: design,
+        };
+        menu_mode_step(chain, state, text, game, picture, &mut host)
+    }
+
+    fn name_show(&mut self, state: &mut MenuState) -> Flow {
+        let MenuTaskHost {
+            callbacks,
+            text,
+            game,
+            language,
+            picture,
+            resources,
+            ..
+        } = self;
+        let design = game.settings.window_design;
+        let tables = callbacks.tables;
+        let letters = &tables.game_tables.menu_name_letters;
+        let mut host = NameTaskHost {
+            callbacks,
+            language,
+            resources,
+            window_design: design,
+        };
+        menu_name_show(state, text, game, picture, letters, &mut host)
+    }
+
+    fn name_notice_step(&mut self, state: &mut MenuState) -> Flow {
+        let MenuTaskHost {
+            callbacks,
+            text,
+            language,
+            typing,
+            picture,
+            resources,
+            game,
+            ..
+        } = self;
+        let design = game.settings.window_design;
+        let mut host = NameTaskHost {
+            callbacks,
+            language,
+            resources,
+            window_design: design,
+        };
+        menu_name_notice_step(state, text, picture, typing, &mut host)
+    }
+
     fn leave_closed(&mut self, state: &mut MenuState, chain: &mut FlowChain) -> Flow {
         let MenuTaskHost {
             callbacks,
@@ -918,6 +1331,7 @@ impl MenuTaskHost<'_, '_> {
             language,
             picture,
             resources,
+            typing: _,
         } = self;
         let design = game.settings.window_design;
         let tables = callbacks.tables;
@@ -977,6 +1391,7 @@ impl MenuTaskHost<'_, '_> {
             language,
             picture,
             resources,
+            typing: _,
         } = self;
         let design = game.settings.window_design;
         let tables = callbacks.tables;
@@ -1037,6 +1452,7 @@ impl MenuTaskHost<'_, '_> {
             language,
             picture,
             resources,
+            typing: _,
         } = self;
         let design = game.settings.window_design;
         let tables = callbacks.tables;
@@ -1097,6 +1513,7 @@ impl MenuTaskHost<'_, '_> {
             language,
             picture,
             resources,
+            typing: _,
         } = self;
         let design = game.settings.window_design;
         let tables = callbacks.tables;
@@ -1181,6 +1598,7 @@ impl GameRuntime {
             pads,
             system,
             view,
+            typing,
             ..
         } = run;
         let mut callbacks = MenuCallbacks {
@@ -1198,6 +1616,7 @@ impl GameRuntime {
             chain,
             menu,
             menu_text,
+            typing,
             game,
             language,
             picture,

@@ -48,7 +48,12 @@ pub struct MenuNameState {
 
 /// What entering a name asks of the buttons, cursor, text and picture.
 pub trait NameHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut MenuTextState,
+        list: usize,
+    );
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
     fn menu_sound_one(&mut self, state: &mut MenuState);
@@ -62,7 +67,12 @@ pub trait NameHost {
         game: &Game,
         picture: &mut Picture,
     );
-    fn menu_write_notice(&mut self, state: &mut MenuState, text: &MenuTextState);
+    fn menu_write_notice(
+        &mut self,
+        state: &mut MenuState,
+        text: &MenuTextState,
+        game: &Game,
+    );
     fn menu_show_face(
         &mut self,
         state: &mut MenuState,
@@ -241,7 +251,7 @@ fn menu_name_mark(
     } else {
         (LETTERS_MOST - 1) as i32
     };
-    host.menu_commands_run(state, 59);
+    host.menu_commands_run(state, text, 59);
     menu_sprite_show(
         picture,
         MARK_ABOVE,
@@ -575,7 +585,7 @@ pub fn menu_name_draw(
     state.name.name_letter_column = 0;
     state.name.name_letter_row = 0;
     state.name.name_letter_page = 0;
-    host.menu_commands_run(state, 58);
+    host.menu_commands_run(state, text, 58);
     layers_below_notice(state);
     write_letters(state, text, menu_name_letters);
     show_page(state, text, picture);
@@ -601,7 +611,7 @@ pub fn menu_name_draw(
         .unwrap_or([0; NAME_LETTERS]);
     text.text_entered_name = entered;
     menu_build_window_shading(state);
-    host.menu_write_notice(state, text);
+    host.menu_write_notice(state, text, game);
     menu_show(state, MenuPart::Layer1, text.jp);
     menu_show(state, MenuPart::Layer2, text.jp);
     menu_show(state, MenuPart::Layer3Title, text.jp);
@@ -729,7 +739,12 @@ mod tests {
         faces: usize,
     }
     impl NameHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            list: usize,
+        ) {
             self.commands.push(list);
         }
         fn menu_read_buttons(&mut self, state: &mut MenuState) {
@@ -751,7 +766,12 @@ mod tests {
         ) {
             self.mode_drawn = true;
         }
-        fn menu_write_notice(&mut self, _state: &mut MenuState, _text: &MenuTextState) {
+        fn menu_write_notice(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &MenuTextState,
+            _game: &Game,
+        ) {
             self.notices += 1;
         }
         fn menu_show_face(

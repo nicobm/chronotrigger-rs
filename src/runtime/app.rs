@@ -28,29 +28,39 @@ pub struct OriginalApp {
 
 impl OriginalApp {
     /// Loads `game.dat` from `assets_dir`, the default asset locations or the
-    /// installed `game.dat`, and prepares the original 4:3 runtime.
+    /// installed `game.dat`, and prepares the SNES-original 4:3 runtime.
     pub fn load(assets_dir: Option<&Path>) -> Result<Self, String> {
+        Self::load_with_config(assets_dir, ORIGINAL_WINDOW)
+    }
+
+    /// Loads the runtime with an explicit initial window presentation. The
+    /// default launch uses the fullscreen enhanced widescreen window;
+    /// `--original` uses [`ORIGINAL_WINDOW`].
+    pub fn load_with_config(
+        assets_dir: Option<&Path>,
+        config: WindowConfig,
+    ) -> Result<Self, String> {
         let data = match assets_dir {
             Some(dir) => data::load_data_from(dir),
             None => data::load_data_default(),
         }
         .map_err(|error| format!("game.dat: {error}"))?;
-        Self::from_data(data, ORIGINAL_WINDOW)
+        Self::from_data(data, config)
     }
 
     /// Builds the runtime from already installed game data.
     pub fn from_data(data: &'static data::Data, config: WindowConfig) -> Result<Self, String> {
         crate::platform::window::configure_display(config);
-        crate::platform::set_full_screen_state(config.full_screen);
 
         let mut settings = crate::system::settings::SettingsState::default();
         let mut bindings = crate::input::controls::Bindings::default();
         settings.start(&mut bindings);
-        if !config.full_screen {
-            settings.force_full_screen(false);
-            let _ = crate::platform::take_full_screen_request();
-            crate::platform::set_full_screen_state(false);
-        }
+        // Both presentations open fullscreen on every launch; a saved
+        // windowed preference must not make startup open windowed. The
+        // selected launch state wins and the user can still toggle it live.
+        settings.force_full_screen(config.full_screen);
+        let _ = crate::platform::take_full_screen_request();
+        crate::platform::set_full_screen_state(config.full_screen);
         let mut language = crate::system::language::language_wanted(&settings);
         if language == Language::Restored {
             language = Language::English;
@@ -85,6 +95,10 @@ impl OriginalApp {
                 let pads = self.runtime.state.run.pads.clone();
                 let stopped = self.runtime.state.game.play_time_stopped;
                 let layout = self.runtime.state.game.game.settings.buttons;
+                if self.runtime.menu.repeat_afresh {
+                    self.runtime.state.game.menu_pad.repeat_afresh = true;
+                    self.runtime.menu.repeat_afresh = false;
+                }
                 let GameState {
                     game,
                     menu_pad,
@@ -99,6 +113,9 @@ impl OriginalApp {
                     stopped,
                     &mut menu.sound.effect_pause,
                 );
+                menu.pad_now = menu_pad.pad_now;
+                menu.pad_new = menu_pad.pad_new;
+                menu.button_repeat_wait = menu_pad.button_repeat_wait;
             }
             FrameWorkId::Scene => {
                 self.runtime.run_scene_frame_work();
@@ -222,6 +239,7 @@ impl OriginalApp {
             pads,
             system,
             view,
+            typing,
             ..
         } = run;
         let buttons = pads.buttons;
@@ -255,6 +273,7 @@ impl OriginalApp {
             play_time_stopped,
             language,
             pads,
+            typing,
             menu_pad,
             system,
             view,

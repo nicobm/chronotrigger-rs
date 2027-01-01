@@ -23,14 +23,20 @@ const LINES_LETTERS: u8 = 2;
 
 /// What the mode screen asks of the commands, buttons, help and tasks.
 pub trait ModeHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut MenuTextState,
+        list: usize,
+    );
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
     #[allow(clippy::too_many_arguments)]
     fn menu_help_start(
         &mut self,
         state: &mut MenuState,
-        text: u8,
+        text: &mut MenuTextState,
+        number: u8,
         column: u8,
         row: u8,
         rows: u8,
@@ -69,7 +75,7 @@ pub fn menu_mode_draw(
     const HELP_SCROLL: i16 = 1;
     state.cursor.menu_cursor = CHOICE_ACTIVE;
     text.help_text_shown = 0;
-    host.menu_commands_run(state, 60);
+    host.menu_commands_run(state, text, 60);
     own_tiles(state);
     menu_build_window_shading(state);
     menu_colours(
@@ -94,6 +100,7 @@ fn menu_mode_explain(state: &mut MenuState, text: &mut MenuTextState, host: &mut
         text.help_speed = LETTERS_A_FRAME;
         host.menu_help_start(
             state,
+            text,
             notice,
             COLUMN as u8,
             0,
@@ -159,7 +166,12 @@ mod tests {
         stopped: Vec<u16>,
     }
     impl ModeHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            list: usize,
+        ) {
             self.commands.push(list);
         }
         fn menu_read_buttons(&mut self, state: &mut MenuState) {
@@ -169,6 +181,7 @@ mod tests {
         fn menu_help_start(
             &mut self,
             _state: &mut MenuState,
+            _text: &mut MenuTextState,
             text: u8,
             column: u8,
             row: u8,

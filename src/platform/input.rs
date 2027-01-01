@@ -184,7 +184,10 @@ impl InputQueue {
             returned: false,
             typed: Vec::new(),
             characters: Vec::new(),
-            text_input_on: false,
+            // On desktop the keyboard itself is the text source. The native
+            // host enables text input while a name can be entered; keeping it
+            // on lets `take_typed` receive typed letters and Return.
+            text_input_on: true,
         }
     }
 }
@@ -216,6 +219,14 @@ pub fn push_key(vk: u8, down: bool) {
     }
 }
 
+/// Drops every active raw touch. Used when touch input is disabled for a
+/// launch (for example `--original`).
+pub fn clear_touches() {
+    if let Ok(mut queue) = INPUT.lock() {
+        queue.touches.clear();
+    }
+}
+
 /// Adds a character typed by the platform's text input (`nshvc_text_typed`).
 pub fn push_typed(character: u8) {
     if let Ok(mut queue) = INPUT.lock()
@@ -227,6 +238,9 @@ pub fn push_typed(character: u8) {
 }
 
 pub fn push_touch(id: i32, x: f32, y: f32, ended: bool) {
+    if !crate::platform::window::touch_input_enabled() {
+        return;
+    }
     let Ok(mut queue) = INPUT.lock() else {
         return;
     };
@@ -419,7 +433,7 @@ mod tests {
         push_key(b'A', true);
         push_key(b'A', false);
         assert_eq!(take_typed(), vec![b'A']);
-        text_input(false);
+        text_input(true);
     }
 
     #[test]

@@ -27,6 +27,7 @@ use crate::field::{
     FieldColoursTables, FieldMap, FieldScreen, FieldState, MapCopy, MapHost, TunnelKind, WalkStep,
 };
 use crate::input::pads::{MenuPadState, PadButtons, PadsState};
+use crate::input::typing::TypingState;
 use crate::menu::field_jobs::FieldJobsHost;
 use crate::menu::task_loop::MenuTasksState;
 use crate::menu::text_codes::MenuTextState;
@@ -199,6 +200,7 @@ pub struct FieldLoopHost<'a> {
     pub play_time_stopped: &'a mut bool,
     pub language: &'a mut LanguageState,
     pub pads: &'a PadsState,
+    pub typing: &'a mut TypingState,
     pub menu_pad: &'a mut MenuPadState,
     pub system: &'a mut SystemState,
     pub view: &'a View,
@@ -401,6 +403,7 @@ impl FieldLoopHost<'_> {
             screen_colours,
             language,
             pads,
+            typing,
             menu_pad,
             system,
             view,
@@ -421,6 +424,7 @@ impl FieldLoopHost<'_> {
             chain,
             menu,
             menu_text,
+            typing,
             game,
             language,
             picture,
@@ -1629,6 +1633,7 @@ impl FieldMainLoopHost for FieldLoopHost<'_> {
             view,
             language,
             pads,
+            typing,
             menu,
             menu_tasks,
             menu_text,
@@ -1661,6 +1666,7 @@ impl FieldMainLoopHost for FieldLoopHost<'_> {
             menu_pad,
             screen_colours,
             pads,
+            typing,
             language,
         };
         world_run(chain, &mut ctx, &mut host)
@@ -1875,6 +1881,7 @@ struct WorldMenuHost<'a> {
     menu_pad: &'a mut MenuPadState,
     screen_colours: &'a mut [u16; 256],
     pads: &'a PadsState,
+    typing: &'a mut TypingState,
     language: &'a mut LanguageState,
 }
 
@@ -1895,6 +1902,7 @@ impl WorldRunHost for WorldMenuHost<'_> {
             menu_pad,
             screen_colours,
             pads,
+            typing,
             language,
         } = self;
         let mut callbacks = MenuCallbacks {
@@ -1912,6 +1920,7 @@ impl WorldRunHost for WorldMenuHost<'_> {
             chain,
             menu_state,
             menu_text,
+            typing,
             ctx.game,
             language,
             ctx.picture,

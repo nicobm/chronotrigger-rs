@@ -8,10 +8,26 @@
 //! compiled Vulkan/OpenGL backend check. No X11, no SDL, no C.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::platform::input::Input;
 
 static PENDING_FULL_SCREEN: Mutex<Option<bool>> = Mutex::new(None);
+static TOUCH_INPUT_ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// Enables or disables raw Wayland touch input globally. The SNES-original
+/// launch disables touch so only keyboard/gamepad drive it.
+pub fn set_touch_input_enabled(on: bool) {
+    TOUCH_INPUT_ENABLED.store(on, Ordering::Relaxed);
+    if !on {
+        crate::platform::input::clear_touches();
+    }
+}
+
+#[must_use]
+pub fn touch_input_enabled() -> bool {
+    TOUCH_INPUT_ENABLED.load(Ordering::Relaxed)
+}
 
 const INITIAL_WIDTH: u32 = 960;
 const INITIAL_HEIGHT: u32 = 720;
@@ -27,6 +43,7 @@ pub struct WindowConfig {
     pub width: u32,
     pub height: u32,
     pub full_screen: bool,
+    pub touch: bool,
 }
 
 impl Default for WindowConfig {
@@ -35,23 +52,29 @@ impl Default for WindowConfig {
             width: INITIAL_WIDTH,
             height: INITIAL_HEIGHT,
             full_screen: true,
+            touch: true,
         }
     }
 }
 
-/// The original SNES presentation: 4:3, 1024x768 windowed, no widescreen
-/// margins and no touch overlay.
+/// The original SNES presentation: 4:3, opens fullscreen, and leaves
+/// fullscreen as a 1024x768 window. No widescreen margins and no touch input.
 pub const ORIGINAL_WINDOW: WindowConfig = WindowConfig {
     width: 1024,
     height: 768,
-    full_screen: false,
+    full_screen: true,
+    touch: false,
 };
 
 /// Updates the shared display state before the runtime starts settings or
 /// view sizing. The Wayland loop uses the same geometry for its first buffer.
+/// Any earlier fullscreen request (for example from startup settings) is
+/// discarded so the selected launch presentation opens first.
 pub fn configure_display(config: WindowConfig) {
     crate::platform::set_display_size(config.width as i32, config.height as i32);
     crate::platform::set_full_screen_state(config.full_screen);
+    let _ = take_full_screen_request();
+    set_touch_input_enabled(config.touch);
 }
 
 /// Human-readable graphics backend selected at compile time.
@@ -479,6 +502,8 @@ mod backend {
         window_frame: Option<FallbackFrame<Self>>,
         width: NonZeroU32,
         height: NonZeroU32,
+        windowed_width: NonZeroU32,
+        windowed_height: NonZeroU32,
         pool: SlotPool,
         buffer: Option<Buffer>,
         configured: bool,
@@ -720,16 +745,36 @@ mod backend {
             }
         }
 
+        fn apply_full_screen_request(&mut self, on: bool) {
+            if !self.headless {
+                if on {
+                    self.window.set_min_size(None);
+                    self.window.set_max_size(None);
+                    self.window.set_fullscreen(None);
+                } else {
+                    let (width, height) = (self.windowed_width.get(), self.windowed_height.get());
+                    self.window.set_min_size(Some((width, height)));
+                    self.window.set_max_size(Some((width, height)));
+                    self.window.unset_fullscreen();
+                }
+            }
+            if !on {
+                self.width = self.windowed_width;
+                self.height = self.windowed_height;
+                set_display_size(
+                    self.windowed_width.get() as i32,
+                    self.windowed_height.get() as i32,
+                );
+                self.framebuffer
+                    .resize(self.windowed_width.get(), self.windowed_height.get());
+                self.buffer = None;
+            }
+            set_full_screen_state(on);
+        }
+
         fn tick(&mut self) {
             if let Some(request) = platform::take_full_screen_request() {
-                if !self.headless {
-                    if request {
-                        self.window.set_fullscreen(None);
-                    } else {
-                        self.window.unset_fullscreen();
-                    }
-                }
-                set_full_screen_state(request);
+                self.apply_full_screen_request(request);
             }
             let input = sample_input();
             self.app.update(input);
@@ -1218,15 +1263,21 @@ mod backend {
         window.set_title(GAME_TITLE);
         window.set_app_id("chrono-trigger");
         let headless = std::env::var_os("CT_HEADLESS").is_some();
-        if display_info().full_screen && !headless {
+        let windowed_width = NonZeroU32::new(config.width).unwrap_or(NonZeroU32::MIN);
+        let windowed_height = NonZeroU32::new(config.height).unwrap_or(NonZeroU32::MIN);
+        if !headless && display_info().full_screen {
             window.set_fullscreen(None);
+        }
+        if !headless && !display_info().full_screen {
+            window.set_min_size(Some((windowed_width.get(), windowed_height.get())));
+            window.set_max_size(Some((windowed_width.get(), windowed_height.get())));
         }
         if !headless {
             window.commit();
         }
 
-        let width = NonZeroU32::new(config.width).unwrap_or(NonZeroU32::MIN);
-        let height = NonZeroU32::new(config.height).unwrap_or(NonZeroU32::MIN);
+        let width = windowed_width;
+        let height = windowed_height;
         let pool = SlotPool::new(
             config.width as usize * config.height as usize * 4,
             &shm_state,
@@ -1256,6 +1307,8 @@ mod backend {
             window_frame: None,
             width,
             height,
+            windowed_width,
+            windowed_height,
             pool,
             buffer: None,
             configured: false,
@@ -1318,17 +1371,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn original_window_is_a_four_by_three_windowed_display() {
+    fn original_window_opens_fullscreen_with_a_1024x768_windowed_fallback() {
         let config = ORIGINAL_WINDOW;
         assert_eq!(
             config,
             WindowConfig {
                 width: 1024,
                 height: 768,
-                full_screen: false,
+                full_screen: true,
+                touch: false,
             }
         );
         assert_eq!(config.width * 3, config.height * 4);
+        assert!(WindowConfig::default().full_screen);
+        assert_eq!(
+            (ORIGINAL_WINDOW.width, ORIGINAL_WINDOW.height),
+            (1024, 768)
+        );
         assert_ne!(WindowConfig::default(), ORIGINAL_WINDOW);
     }
 

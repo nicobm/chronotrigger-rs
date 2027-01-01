@@ -16,6 +16,23 @@ The primary/default build is **Vulkan, no touch** (keyboard + gamepad):
 cargo build --release
 ```
 
+Both launch modes start fullscreen.
+
+```bash
+# Enhanced widescreen mode: fullscreen presentation using the display's
+# widescreen aspect (wide-view scenery/world margins where supported).
+./target/release/chronotrigger-rs
+
+# SNES-original mode: 4:3 fullscreen.
+./target/release/chronotrigger-rs --original
+```
+
+Press `F11` or `Alt+Enter` in either mode to toggle fullscreen. In
+`--original`, leaving fullscreen restores a 1024x768 4:3 window. Touch input
+is ignored in `--original` even when the binary was built with `--features
+touch`; keyboard and gamepad remain active. Use `--assets <DIR>` or
+`CT_ASSETS_DIR` if `game.dat` is not in the default location.
+
 The four supported feature combinations are:
 
 ```bash
@@ -54,14 +71,15 @@ reports `[FAIL]`, it writes one 8 KiB-capped `startup-failure.log` in the
 current directory and prints its path. `CT_ASSETS_DIR` selects the directory
 containing `game.dat`; `CT_AUDIO_DEBUG=1` logs audio diagnostics to stderr.
 
-`chronotrigger-rs --original` launches the SNES-original runtime in a fixed
-1024x768 windowed 4:3 display after the startup checks pass. The original
-runtime loads data, settings, language, sound and the 256x224 picture, runs the
-title scenes, field places/scripts, menu screens, scene flows and world flow,
-and presents through the Wayland `wl_shm` window. The battle rules/display host
-composition is the remaining core runtime wiring step; a scripted battle stops
-the field flow with a diagnostic until that host is wired rather than skipping
-the fight.
+`chronotrigger-rs` starts the enhanced fullscreen widescreen runtime after the
+startup checks pass. `chronotrigger-rs --original` launches the SNES-original
+runtime in 4:3 fullscreen; toggling fullscreen off with `F11` or `Alt+Enter`
+puts it in a 1024x768 window. The original runtime loads data, settings,
+language, sound and the 256x224 picture, runs the title scenes, field
+places/scripts, menu screens, scene flows and world flow, and presents through
+the Wayland `wl_shm` window. The battle rules/display host composition is the
+remaining core runtime wiring step; a scripted battle stops the field flow
+with a diagnostic until that host is wired rather than skipping the fight.
 
 `build.rs` checks for a Vulkan loader and ICD JSON on the host and warns with
 the pure-GL command when the default Vulkan-only build is requested on a
@@ -82,7 +100,9 @@ movie enhancement, restored third language, touch metadata/controls, keyboard
 typing and mid-play language switching. Those live behind `src/enhanced.rs`
 and the `enhanced` ledger status; they are retained for later use but are not
 part of the SNES core target. Touch is a Cargo feature (`--features touch`),
-off by default and driven by Wayland touch events when enabled.
+off by default and driven by Wayland touch events when enabled; `--original`
+disables touch input entirely so only keyboard/gamepad drive the original
+game.
 
 - Rust 2024, `#![forbid(unsafe_code)]`, no `unwrap`/`panic` lint violations.
 - Pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit` on

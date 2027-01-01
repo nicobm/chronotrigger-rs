@@ -62,9 +62,14 @@ is committed.
   capped `startup-failure.log` and prints its path. `CT_AUDIO_DEBUG=1` logs
   `[audio]` diagnostics to stderr and keeps a bounded recent history for the
   failure report. `--assets <DIR>` and `CT_ASSETS_DIR` select `game.dat`.
-  `--original` loads `OriginalApp` after the report and launches it through
-  `platform::window::run_with_config` with `ORIGINAL_WINDOW` (1024x768, 4:3,
-  windowed, SNES-original scope).
+  `chronotrigger-rs` (no flag) and `chronotrigger-rs --original` both load
+  `OriginalApp` after the report and launch through
+  `platform::window::run_with_config`; both start fullscreen. The default
+  enhanced widescreen presentation uses `WindowConfig::default()`. `--original`
+  uses `ORIGINAL_WINDOW` (4:3 SNES-original scope, touch input disabled even
+  in `--features touch` builds); toggling fullscreen off with F11/Alt+Enter
+  restores a 1024x768 window via xdg-toplevel size constraints and framebuffer
+  resize. A saved windowed preference does not make startup open windowed.
 - **Original runtime wiring in progress**: `src/runtime/app.rs`
   (`OriginalApp`) initializes data/settings/language/sound/picture and drives
   the field main flow plus frame work for Field/Menu/Scene/Tunnel/World;
@@ -73,10 +78,12 @@ is committed.
   real owned state (`Game`, `BattleRequest`, `FieldMap`, `SceneResult` and
   language are threaded explicitly; no snapshot clones). Headless runs with
   the local `game.dat` play the title scene, enter the opening field place,
-  open the naming menu (`SCREEN_NAMING`) and render the 4:3 framebuffer.
+  complete the naming/mode-choice menus, render the 4:3 framebuffer, run the
+  opening world map and reach the dialogue cutscene fields. Typing/name and
+  mode hosts are wired with pad-state synchronization.
   `src/runtime/menu.rs` and `src/runtime/scene.rs` implement the menu-open/task
   and scene host boundaries; `src/runtime/field_place.rs` implements place
-  loading/showing. The remaining core runtime gap is the battle
+  loading/showing. Known runtime gaps: the remaining core runtime gap is the battle
   rules/btlgfx host composition: a scripted battle currently halts the field
   flow with a one-time diagnostic instead of silently skipping the fight.
   Enhanced pause/quick-save/movie hosts are intentionally not wired into the

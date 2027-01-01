@@ -516,7 +516,7 @@ pub fn print_cli_help() {
          chronotrigger-rs install <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
          chronotrigger-rs --version\n  \
          chronotrigger-rs --help\n\n\
-         --original           play the SNES-original 4:3 game in a 1024x768 window\n\n\
+         --original           play the SNES-original 4:3 game (fullscreen; F11/Alt+Enter -> 1024x768 window)\n\n\
          Environment:\n  \
          CT_ASSETS_DIR      directory containing game.dat\n  \
          CT_SAVE_DIR        save/settings directory\n  \
@@ -711,21 +711,22 @@ pub fn run_cli() -> i32 {
     if !report.passed() {
         return 1;
     }
-    if original {
-        let app = match crate::runtime::app::OriginalApp::load(assets_dir.as_deref()) {
-            Ok(app) => app,
-            Err(error) => {
-                eprintln!("original launch: {error}");
-                return 1;
-            }
-        };
-        if let Err(error) = crate::platform::window::run_with_config(
-            app,
-            crate::platform::window::ORIGINAL_WINDOW,
-        ) {
-            eprintln!("original launch: {error}");
+    let config = if original {
+        crate::platform::window::ORIGINAL_WINDOW
+    } else {
+        crate::platform::window::WindowConfig::default()
+    };
+    let app = match crate::runtime::app::OriginalApp::load_with_config(assets_dir.as_deref(), config)
+    {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("launch: {error}");
             return 1;
         }
+    };
+    if let Err(error) = crate::platform::window::run_with_config(app, config) {
+        eprintln!("launch: {error}");
+        return 1;
     }
     0
 }
