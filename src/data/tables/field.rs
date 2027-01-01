@@ -638,6 +638,22 @@ impl<'a> FieldPlacesTables<'a> {
     }
 
     #[must_use]
+    pub fn map_tile_at(&self, set: usize, number: usize) -> Option<MapTile> {
+        let bytes = self.place_tile_sets.get(set)?;
+        let at = number.checked_mul(MapTile::SIZE)?;
+        let slice = bytes.get(at..at + MapTile::SIZE)?;
+        super::super::cursor::parse_records(slice).ok()?.into_iter().next()
+    }
+
+    #[must_use]
+    pub fn map_over_tile_at(&self, set: usize, number: usize) -> Option<MapTile> {
+        let bytes = self.place_over_sets.get(set)?;
+        let at = number.checked_mul(MapTile::SIZE)?;
+        let slice = bytes.get(at..at + MapTile::SIZE)?;
+        super::super::cursor::parse_records(slice).ok()?.into_iter().next()
+    }
+
+    #[must_use]
     pub fn exit_block(&self, place: usize) -> Option<&'a [u8]> {
         self.place_exits.get(place)
     }
@@ -913,6 +929,32 @@ impl<'a> FieldSidesTables<'a> {
             side_tiles: data.records::<u16>("side_tiles", 0)?,
             place_rooms: data.blocks("place_rooms", PLACES as u32)?,
         })
+    }
+
+    #[must_use]
+    pub fn side_set_for_place(&self, place: usize) -> u16 {
+        self.side_set_of_place
+            .get(place)
+            .copied()
+            .unwrap_or(PLACE_HAS_NO_SIDES)
+    }
+
+    #[must_use]
+    pub fn side_look_at(&self, set: usize, number: usize) -> Option<MapTile> {
+        let bytes = self.side_looks.get(set)?;
+        let at = number.checked_mul(MapTile::SIZE)?;
+        let slice = bytes.get(at..at + MapTile::SIZE)?;
+        super::super::cursor::parse_records(slice).ok()?.into_iter().next()
+    }
+
+    #[must_use]
+    pub fn side_art_block(&self, set: usize) -> Option<&'a [u8]> {
+        self.side_art.get(set)
+    }
+
+    #[must_use]
+    pub fn side_over_art_block(&self, set: usize) -> Option<&'a [u8]> {
+        self.side_over_art.get(set)
     }
 
     #[must_use]

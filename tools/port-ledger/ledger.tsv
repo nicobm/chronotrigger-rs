@@ -192,6 +192,12 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/tile_graphics_load.c	src/field/tile_graphics_load.rs	verified	Ground/over sheet loads, credits layer3 tiles, window frame/pointer, small sprites and letter clearing ported with tests
+native/ct/src/field/field_video.c	src/field/field_video.rs	verified	FieldVideo tile/map/sprite stores, picture start, screen/layer show, sprite show with object palettes and cut show ported with tests
+native/ct/src/field/field_view.c	src/field/field_view.rs	verified	View bounds, slide/cut fitting, layer slides, in-place and in-picture visibility functions ported with tests
+native/ct/src/field/map_rooms.c	src/field/map_rooms.rs	verified	Room parts lookup, nearest/open parts, apart/beside drawing, fit/hide/cover/stands/reset functions ported with tests
+native/ct/src/field/map_sides.c	src/field/map_sides.rs	verified	Side set lookup/looks, art write, side drawing/gone detection, laid bars follow, fit/forget/cover/open and side marking functions ported with tests
+native/ct/src/field/map_tiles_draw.c	src/field/map_tiles_draw.rs	verified	Tile number to cells drawing, own tile lookup, waiting tiles draw/clear, layer/all draw and set-tile functions with tables and resources ported with tests
 native/ct/src/field/event_run.c	src/field/event_run.rs	verified	Place script run, object restart, queue/turn runner, function levels, talk/start-gathering and sending/gathering sync via run host trait ported with tests
 native/ct/src/field/event_commands.c	src/field/event_commands.rs	verified	256-entry main command table and 16-entry special command table typed as enums with lookup and order test
 native/ct/src/field/event_memory.c	src/field/event_memory.rs	verified	Game-memory mapping (game/field/objects/characters/moving tiles/colours/sound), get/set special cases, read/write/copy-block commands and song volume via memory context ported with tests
