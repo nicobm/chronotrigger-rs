@@ -64,6 +64,7 @@ pub mod object_poses_run;
 pub mod object_rows;
 pub mod object_shown;
 pub mod palette_animation;
+pub mod place_requests;
 pub mod party_follow;
 pub mod party_pictures;
 pub mod screen_fades;
