@@ -38,8 +38,8 @@ native/ct/src/data/world_map_tables.c	src/data/tables/world.rs	verified	World ma
 native/ct/src/data/world_script_tables.c	src/data/tables/world.rs	verified	World script tables ported with record-size tests
 native/ct/src/data/own_files.c	src/data/own_files.rs	verified	Own file open/sequential read/close over the data search path ported with tests; release cannot add or ask for files
 native/ct/src/data/sound_tables.c	src/data/sound_tables.rs	verified	All sound table record layouts and typed loaders parsed safely with size/loader tests
-native/ct/src/input/controls.c	src/input/controls.rs	partial	Keyboard, controller hotplug, bindings, actions and pause bindings ported; phone touch overlay reports no held buttons on the desktop target
-native/ct/src/input/pads.c	src/input/pads.rs	partial	Action-to-pad mapping, direction cancellation and typing remap ported; touch contribution is desktop-empty
+native/ct/src/input/controls.c	src/input/controls.rs	verified	Keyboard, controller hotplug, bindings, action/pause mapping and touch-interface calls ported with tests; the desktop TouchState intentionally contributes no overlay (touch.c excluded)
+native/ct/src/input/pads.c	src/input/pads.rs	verified	Action-to-pad mapping, direction cancellation, typing/select remap and desktop-empty touch contribution ported with tests; touch.c stack excluded by platform
 native/ct/src/input/typing.c	src/input/typing.rs	verified	Keyboard name-entry queue, sign/shift mapping and name filtering ported with tests
 native/ct/src/input/touch.c	-	excluded	Phone/tablet on-screen touch controls are not part of the Linux desktop target; raw touches remain in the platform input snapshot for future enablement
 native/ct/src/pause/pause.c	src/pause/mod.rs	verified	Pause open/close, held-direction repeat, navigation, page answers, quick-save/title/quit flows, key capture and sound hold ported with a host trait and tests
