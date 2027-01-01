@@ -51,7 +51,7 @@ use crate::system::types::Language;
 
 /// Every non-sound table of the reference `data_bind_*` parts, loaded for
 /// one language. Field names mirror the C globals (snake_case).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct GameTables<'a> {
     pub text_glyphs: Vec<Glyph>,
     pub text_glyph_count: u32,

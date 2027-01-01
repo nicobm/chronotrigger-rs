@@ -23,6 +23,8 @@ pub mod race_course;
 pub mod race_load;
 pub mod race_sprites;
 pub mod race_view;
+pub mod routines;
+pub mod scene_main;
 pub mod script;
 pub mod sprites;
 pub mod staff_pages;
@@ -387,6 +389,8 @@ pub struct SceneState {
     pub no_restart: bool,
     pub music: u8,
     pub music_started: u8,
+    pub title_shows: bool,
+    pub pause_button_held: bool,
     pub tasks: SceneTasks,
     pub sprites: SceneSprites,
     pub stars: stars::SceneStars,
@@ -432,6 +436,8 @@ impl Default for SceneState {
             no_restart: false,
             music: 0,
             music_started: 0,
+            title_shows: false,
+            pause_button_held: false,
             tasks: SceneTasks::default(),
             sprites: SceneSprites::default(),
             stars: stars::SceneStars::default(),

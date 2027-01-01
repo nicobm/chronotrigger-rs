@@ -272,7 +272,7 @@ record!(ScenePart, 12, r => {
     ScenePart { x, y, tile, palette, priority, hflip, vflip, large, rest }
 });
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneCoreTables {
     pub scene_scripts: Vec<SceneCommand>,
     pub scene_script_starts: Vec<u16>,
@@ -338,7 +338,7 @@ pub enum TitleParts {
     PartLists = 11,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneTitleTables {
     pub title_sprite_tiles: Vec<Tile>,
     pub title_sprite_tile_count: u32,
@@ -387,7 +387,7 @@ pub const TURNING_COLOURS: usize = 16;
 pub const TURNING_SPRITE_COLOURS: usize = 32;
 pub const TURNING_EDGE_PARTS: usize = 27;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneTurningTables {
     pub turning_tiles: Vec<Tile>,
     pub turning_tile_count: u32,
@@ -441,7 +441,7 @@ pub const FUTURE_GOAL_COLOURS: usize = 240;
 pub const FUTURE_GOALS: usize = 2;
 pub const FUTURE_LETTER_COLOURS: usize = 16;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneFutureTables {
     pub scene_letter_pictures: Vec<Tile>,
     pub future_light_tiles: Vec<Tile>,
@@ -493,7 +493,7 @@ impl SceneFutureTables {
 pub const WHIRL_CHARACTERS: usize = 7;
 pub const WHIRL_QUARTERS: usize = 4;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneWhirlTables {
     pub whirl_motions: Vec<u8>,
     pub whirl_looks: Vec<u8>,
@@ -529,7 +529,7 @@ pub const CRAFT_PART_ABOVE: usize = 1;
 pub const CRAFT_PART_BELOW: usize = 2;
 pub const CRAFT_PARTS: usize = 3;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneCraftTables {
     pub craft_rock_tiles: Vec<Tile>,
     pub craft_rock_map: Vec<u8>,
@@ -640,7 +640,7 @@ record!(ReadySize, 4, r => {
     ReadySize { wide, high }
 });
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneFlightTables {
     pub flight_land_tiles: Vec<Tile>,
     pub flight_night_map: Vec<u8>,
@@ -809,13 +809,13 @@ record!(PageLetter, 4, r => {
     PageLetter { x, y, tile, rest }
 });
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct RollText {
     pub lines: Vec<[u8; ROLL_COLUMNS]>,
     pub count: u32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneStaffTables {
     pub roll_letters: Vec<Tile>,
     pub page_letters: Vec<Tile>,
@@ -898,7 +898,7 @@ pub const RACE_MARK_PLAYER: usize = 0;
 pub const RACE_MARK_RIVAL: usize = 1;
 pub const RACE_MARKS: usize = 2;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneRaceTables {
     pub race_colours: Vec<u16>,
     pub race_land_tiles: Vec<Tile>,

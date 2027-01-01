@@ -34,9 +34,11 @@ is committed.
 
 ## Current state (main branch)
 
-- 738 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 748 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 90.91% reference C bytes present, 88.30% verified
+- Translation ledger: 93.33% reference C bytes present, 88.93% verified;
+  every reference C file now has a row (two movie GPU-bound pieces and the
+  scene routine alias boundary are marked `partial`, phone touch excluded)
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -94,9 +96,11 @@ is committed.
     `play.rs` MoviePlay flow (language ending choice, title-scene gating,
     darken/show/fade-out/lighten, caller frame-work handoff, sound pause and
     stop-all hooks, MovieTouchGame) with a typed `MovieHost` boundary and
-    `input/touch_game.rs` layout/spot/deed types. Pending: movie_quality.c
-    device selection, draw and net (`movie_net.c` with its weight tables), and
-    app-loop/audio integration.
+    `input/touch_game.rs` layout/spot/deed types; `quality.rs` cinematic tier
+    selection/timing/preference, `net.rs` the CPU small net with its MIT
+    weight tables, and `draw.rs` frame pacing, sheet/grain and software
+    EASU/grain presentation. Remaining movie work: the wide temporal GPU net
+    and shader texel sampling (partial), plus app-loop/audio integration.
 
   - convert: complete pure-Rust ROM->`game.dat` converter under `src/convert/`
     (all 36 `parts.h` parts, cartridge SHA-1/version handling, pack/records/
@@ -126,8 +130,10 @@ is committed.
     wall, round window, parts and colour fades), `warp.rs` (bent layer,
     sheets/strips, wave, colours and short wipe), `whirl_scene.rs` and
     `whirl_figures.rs` ported with tests and a typed `SceneHost` boundary.
-    Remaining scene pieces: scene main and routine dispatch (app-loop
-    integration). `GameTables` now groups the scene tables into nested
+    `scene_main.rs` and `routines.rs` port the scene clear/setup/frame-work/
+    music/pad flow and full routine bindings; remaining scene work is the
+    app-loop context wiring and recursive script-run dispatch through the host
+    boundary. `GameTables` now groups the scene tables into nested
     `scene_core`, `scene_title`, `scene_turning`, `scene_future`,
     `scene_race`, `scene_flight`, `scene_craft`, `scene_staff` and
     `scene_whirl` values; `SceneHost::run_routine` passes the scene state.
@@ -191,10 +197,11 @@ have been merged into `main`; their old worktrees can be pruned.
 
 ## Next steps
 
-1. Port remaining areas in order/dependency waves: menu and `frame_interrupt.c`
-   / app loop wiring, field (video/map/objects/events/dialogue), battle,
-   btlgfx, scene, pause, movie (optional PlayStation videos; phone touch code
-   can remain excluded for desktop).
+1. All reference C files now have a ledger row. Remaining work is wiring the
+   portable host traits into the real app loop (scene/field/battle/menu/movie/
+   pause), completing quick-save state/sound byte snapshots, and closing the
+   documented partial gaps (movie GPU wide net/shader sampling and recursive
+   scene script-run dispatch); phone touch code stays excluded for desktop.
 2. Wire the real app loop (`system/main.c` equivalent): data load, settings,
    tables, sound start + audio thread, GameMain/flow, renderer draw, language
    reload, quick save snapshots, input/run-ahead snapshots (`AppState` clone),

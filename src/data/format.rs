@@ -96,11 +96,12 @@ pub struct SectionHeader {
 }
 
 /// A section of blocks of different lengths, one after the other.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct BlockSet<'a> {
     starts: Vec<u32>,
     bytes: &'a [u8],
 }
+
 
 impl<'a> BlockSet<'a> {
     #[cfg(test)]

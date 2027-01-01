@@ -5,10 +5,14 @@
 //! grain (`movie_grain.c`). The stream, draw and net pieces are added as the
 //! movie subsystem grows.
 
+pub mod draw;
 pub mod frame;
 pub mod grain;
 pub mod motion;
+pub mod net;
+pub mod net_weights;
 pub mod play;
+pub mod quality;
 pub mod smooth;
 pub mod sound;
 pub mod stream;
@@ -153,6 +157,9 @@ pub const SECTORS_A_FRAME: u32 = 10;
 pub const FADE_UPDATES: u8 = 30;
 pub const COLOUR_WIDTH: usize = MOVIE_WIDTH / 2;
 pub const COLOUR_HEIGHT: usize = PICTURE_HEIGHT / 2;
+pub const NET_TIMES: usize = 4;
+pub const MOVIE_NET_WIDTH: usize = NET_TIMES * MOVIE_WIDTH;
+pub const MOVIE_NET_HEIGHT: usize = NET_TIMES * PICTURE_HEIGHT;
 
 /// `MovieParts`: the roughness, brightness and two-by-two colour of a frame.
 #[derive(Clone, Debug, Default)]
