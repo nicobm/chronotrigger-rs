@@ -6,18 +6,23 @@
 pub mod colour_fades;
 pub mod colour_parts;
 pub mod dialogue_shades;
+pub mod event_belongings;
 pub mod event_branches;
 pub mod event_compare;
-pub mod event_movies;
-pub mod event_object_switches;
+pub mod event_conditions;
 pub mod event_dialogue;
+pub mod event_functions;
+pub mod event_map_change;
+pub mod event_movies;
 pub mod event_object_animation;
 pub mod event_object_facing;
 pub mod event_object_place;
+pub mod event_object_switches;
 pub mod event_party;
 pub mod event_party_formation;
 pub mod event_player_control;
 pub mod event_sound;
+pub mod event_variables;
 pub mod event_waits;
 pub mod layer_drift;
 pub mod map_block_copy;
@@ -42,7 +47,7 @@ use crate::data::tables::field::{
 };
 use crate::field::event_movies::FieldLeaves;
 use crate::input::pads::Buttons;
-use crate::system::game::BATTLE_ENEMIES;
+use crate::system::game::{Arrival, BATTLE_ENEMIES};
 use crate::video::lines::ColourRegion;
 use crate::world::text::TextWriter;
 
@@ -856,6 +861,8 @@ pub struct FieldState {
     pub dialogue: Dialogue,
     pub field_effect: FieldEffect,
     pub credits: Credits,
+    pub exit_taken: Arrival,
+    pub field_screen: FieldScreen,
 }
 
 impl Default for FieldState {
@@ -892,6 +899,8 @@ impl Default for FieldState {
             dialogue: Dialogue::default(),
             field_effect: FieldEffect::default(),
             credits: Credits::default(),
+            exit_taken: Arrival::default(),
+            field_screen: FieldScreen::default(),
         }
     }
 }

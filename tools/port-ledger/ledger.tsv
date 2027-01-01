@@ -192,6 +192,12 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/battle/item_and_money_services.c	src/battle/item_and_money_services.rs	verified	Bag place lookup, has/add/take item and can-pay/add-money/pay services ported with tests
+native/ct/src/field/event_belongings.c	src/field/event_belongings.rs	verified	Menu open, item/money checks/add/remove/count, restore HP/MP and save-memory mark commands ported with tests
+native/ct/src/field/event_map_change.c	src/field/event_map_change.rs	verified	Battle request, place destinations, leave at once/no-fade, set-place and allow-exits commands ported with tests
+native/ct/src/field/event_conditions.c	src/field/event_conditions.rs	verified	Object shown/on-screen checks, held/pressed button conditions, save-confirm choice and touch-asks host hook ported with tests
+native/ct/src/field/event_functions.c	src/field/event_functions.rs	verified	Function call/call-wait-start/call-wait-end, member variants, level saves and return with event-function host hook ported with tests
+native/ct/src/field/event_variables.c	src/field/event_variables.rs	verified	Variable byte/word set/copy/add/sub/bit/shift commands, story flag get/set/put and random commands ported with tests
 native/ct/src/field/object_poses_run.c	src/field/object_poses_run.rs	verified	Object animation tick, pose lookup, counted animation turns and object looks/pose run ported with tests
 native/ct/src/field/object_poses.c	src/field/object_poses.rs	verified	Object pose tile copy/flip, sprite upper split, pose make/restore and object tile room addressing ported with tests
 native/ct/src/field/event_party.c	src/field/event_party.rs	verified	Party availability checks, join/leave/drop/equip commands, palette/type moves and menu host hooks ported with tests

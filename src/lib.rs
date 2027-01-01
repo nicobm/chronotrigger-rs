@@ -10,6 +10,7 @@ pub const GAME_TITLE: &str = "Chrono Trigger";
 /// Commit of the upstream `jeff-strutb/chronotrigger` reference this port targets.
 pub const REFERENCE_COMMIT: &str = "367d40a22a172fa630348397a44741df9675ad70";
 
+pub mod battle;
 pub mod btlgfx;
 pub mod convert;
 pub mod data;
