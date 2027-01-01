@@ -10,6 +10,11 @@ pub mod event_branches;
 pub mod event_compare;
 pub mod event_movies;
 pub mod event_object_switches;
+pub mod event_dialogue;
+pub mod event_object_animation;
+pub mod event_object_facing;
+pub mod event_object_place;
+pub mod event_player_control;
 pub mod event_sound;
 pub mod event_waits;
 pub mod layer_drift;
@@ -97,6 +102,14 @@ pub const NO_HAND: u8 = 0x80;
 pub const DIALOGUE_BY_GAME: u8 = 0;
 pub const DIALOGUE_TOP: u8 = 1;
 pub const DIALOGUE_BOTTOM: u8 = 2;
+pub const CHOICE_NONE: u8 = 0;
+pub const CHOICE_WANTED: u8 = 1;
+pub const CHOICE_OPEN: u8 = 2;
+pub const CHOICE_MADE: u8 = 3;
+pub const ANIMATION_STAND: u8 = 0;
+pub const ANIMATION_WALK: u8 = 1;
+pub const ANIMATION_RUN: u8 = 6;
+pub const GLINT: u8 = 112;
 
 pub const OBJECT_LEADER: u8 = 0;
 pub const OBJECT_SECOND: u8 = 1;
@@ -593,6 +606,19 @@ pub fn event_if(state: &FieldState, holds: bool, jump: u16) -> EventNext {
         u16::from(event_byte(state, jump))
     };
     event_go_on(jump.wrapping_add(step))
+}
+
+/// `EventFunction`: the script position of an object's function.
+#[must_use]
+pub fn event_function(state: &FieldState, object: u8, function: u8) -> u16 {
+    let at = (u16::from(object) * EVENT_FUNCTIONS as u16 + u16::from(function)) * 2;
+    event_word(state, at)
+}
+
+/// `object_to_tile`: puts an object at a tile and an offset within it.
+pub fn object_to_tile(object: &mut FieldObject, column: u8, row: u8, in_x: u8, in_y: u8) {
+    object.x = (u16::from(column) << 8) | u16::from(in_x);
+    object.y = (u16::from(row) << 8) | u16::from(in_y);
 }
 
 /// `ColourMixing`: which layers are mixed with the sub screen or tint.

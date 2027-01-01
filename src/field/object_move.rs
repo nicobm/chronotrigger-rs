@@ -5,7 +5,7 @@ use crate::field::{
     FieldMap, FieldObject, LAYER_1, OBJECT_THIRD,
 };
 
-fn object_is_party(object: &FieldObject) -> bool {
+pub fn object_is_party(object: &FieldObject) -> bool {
     object.object_type <= OBJECT_THIRD && !object.out_of_play
 }
 

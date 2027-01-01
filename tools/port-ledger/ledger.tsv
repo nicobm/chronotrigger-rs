@@ -192,6 +192,11 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/event_player_control.c	src/field/event_player_control.rs	verified	Event player control, pushable object push/touch and party lead/follow hooks ported with tests
+native/ct/src/field/event_object_place.c	src/field/event_object_place.rs	verified	Event solidity/script/walk speed, tile/exact placement, depth priority and show/hide commands ported with tests
+native/ct/src/field/event_object_facing.c	src/field/event_object_facing.rs	verified	Event object facing commands, variable side, other/member turn-towards and tile direction ported with tests
+native/ct/src/field/event_object_animation.c	src/field/event_object_animation.rs	verified	Event animation loop/play/still commands, animation counting and walking/standing animation choice ported with tests
+native/ct/src/field/event_dialogue.c	src/field/event_dialogue.rs	verified	Event text list, show-text and ask choice commands with dialogue start host hook ported with tests
 native/ct/src/field/map_block_copy.c	src/field/map_block_copy.rs	verified	Map block tile/ground part copying and visible/unseen draw requests ported with tests
 native/ct/src/field/walk_pad.c	src/field/walk_pad.rs	verified	Pad directions to walk step, dash double pace, align and leader checks ported with tests
 native/ct/src/field/map_scroll_limits.c	src/field/map_scroll_limits.rs	verified	Map view step clamping at scroll limits, middle-of-screen waiting and edge stops ported with tests
