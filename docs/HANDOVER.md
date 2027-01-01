@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 761 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 765 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.33% reference C bytes present, 90.50% verified;
   every reference C file now has a row. Remaining partials are the raw-memory
@@ -104,9 +104,10 @@ is committed.
     stop-all hooks, MovieTouchGame) with a typed `MovieHost` boundary and
     `input/touch_game.rs` layout/spot/deed types; `quality.rs` cinematic tier
     selection/timing/preference, `net.rs` the CPU small net with its MIT
-    weight tables, and `draw.rs` frame pacing, sheet/grain and software
-    EASU/grain presentation. Remaining movie work: the wide temporal GPU net
-    and shader texel sampling (partial), plus app-loop/audio integration.
+    weight tables, and `draw.rs` frame pacing, shader-matched sheet EASU
+    enlargement, edge look, bilinear film grain, destination pixel centres and
+    software presentation. Remaining movie work: the wide temporal GPU net
+    (partial), plus app-loop/audio integration.
 
   - convert: complete pure-Rust ROM->`game.dat` converter under `src/convert/`
     (all 36 `parts.h` parts, cartridge SHA-1/version handling, pack/records/

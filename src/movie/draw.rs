@@ -316,25 +316,48 @@ impl MovieDrawer {
         if self.film[0] == 0 && self.film.iter().all(|&texel| texel == 0) {
             movie_grain(&mut self.film);
         }
-        self.sheet.fill(0);
+        let mut sheet = std::mem::take(&mut self.sheet);
+        sheet.fill(0);
         if self.sent_large {
-            self.sheet[..MOVIE_NET_WIDTH * MOVIE_NET_HEIGHT]
+            sheet[..MOVIE_NET_WIDTH * MOVIE_NET_HEIGHT]
                 .copy_from_slice(&self.large[..MOVIE_NET_WIDTH * MOVIE_NET_HEIGHT]);
         } else {
+            // `sheet_of` draws the small picture into the net-sized sheet with
+            // the movie shader and default (zero) inputs: an EASU enlargement,
+            // not a nearest-neighbour one.
+            let inputs = [0.0f32; 8];
             for y in 0..MOVIE_NET_HEIGHT {
-                let sy = (y * PICTURE_HEIGHT / MOVIE_NET_HEIGHT).min(PICTURE_HEIGHT - 1);
+                let uv_y = (y as f32 + 0.5) * PICTURE_HEIGHT as f32
+                    / MOVIE_NET_HEIGHT as f32;
                 for x in 0..MOVIE_NET_WIDTH {
-                    let sx = (x * MOVIE_WIDTH / MOVIE_NET_WIDTH).min(MOVIE_WIDTH - 1);
-                    self.sheet[y * SHEET_WIDTH + x] = self.small[sy * MOVIE_WIDTH + sx];
+                    let uv_x = (x as f32 + 0.5) * MOVIE_WIDTH as f32
+                        / MOVIE_NET_WIDTH as f32;
+                    let colour = shade_pixel(
+                        uv_x,
+                        uv_y,
+                        x as f32,
+                        y as f32,
+                        &inputs,
+                        self,
+                        false,
+                        false,
+                        MOVIE_WIDTH,
+                        PICTURE_HEIGHT,
+                    );
+                    let r = (colour[0].clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+                    let g = (colour[1].clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+                    let b = (colour[2].clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+                    sheet[y * SHEET_WIDTH + x] = (r << 16) | (g << 8) | b;
                 }
             }
         }
         for y in 0..GRAIN_TILE {
             let source = &self.film[y * GRAIN_TILE..(y + 1) * GRAIN_TILE];
-            let target = &mut self.sheet[(MOVIE_NET_HEIGHT + y) * SHEET_WIDTH..];
+            let target = &mut sheet[(MOVIE_NET_HEIGHT + y) * SHEET_WIDTH..];
             let count = GRAIN_TILE.min(SHEET_WIDTH);
             target[..count].copy_from_slice(&source[..count]);
         }
+        self.sheet = sheet;
     }
 
     /// `movie_draw`: renders the movie frame into the framebuffer.
@@ -412,9 +435,9 @@ impl MovieDrawer {
         let x_end = (x0 + wide).min(width);
         let y_end = (y0 + high).min(height);
         for dy in y_start..y_end {
-            let fy = (dy - y0) as f32 / high.max(1) as f32;
+            let fy = (dy - y0) as f32 / high.max(1) as f32 + 0.5 / high.max(1) as f32;
             for dx in x_start..x_end {
-                let fx = (dx - x0) as f32 / wide.max(1) as f32;
+                let fx = (dx - x0) as f32 / wide.max(1) as f32 + 0.5 / wide.max(1) as f32;
                 let color = if enhance || edges {
                     let uv_x = fx * pic_w as f32;
                     let uv_y = fy * pic_h as f32;
@@ -487,8 +510,18 @@ fn texel_color(
     pic_w: usize,
     pic_h: usize,
 ) -> [f32; 3] {
-    let cx = x.clamp(0, pic_w.max(1) as i32 - 1) as usize;
-    let cy = y.clamp(0, pic_h.max(1) as i32 - 1) as usize;
+    let max_x = if sheet {
+        MOVIE_NET_WIDTH
+    } else {
+        pic_w.max(1)
+    };
+    let max_y = if sheet {
+        MOVIE_NET_HEIGHT
+    } else {
+        pic_h.max(1)
+    };
+    let cx = x.clamp(0, max_x as i32 - 1) as usize;
+    let cy = y.clamp(0, max_y as i32 - 1) as usize;
     let texel = if sheet {
         state.sheet.get(cy * SHEET_WIDTH + cx).copied().unwrap_or(0)
     } else if is_large {
@@ -511,7 +544,7 @@ fn texel_color(
     ]
 }
 
-fn grain_at(state: &MovieDrawer, x: i32, y: i32) -> [f32; 3] {
+fn grain_texel(state: &MovieDrawer, x: i32, y: i32) -> [f32; 3] {
     let tx = (x & (GRAIN_TILE as i32 - 1)) as usize;
     let ty = (y & (GRAIN_TILE as i32 - 1)) as usize;
     let texel = state.film[ty * GRAIN_TILE + tx];
@@ -522,24 +555,36 @@ fn grain_at(state: &MovieDrawer, x: i32, y: i32) -> [f32; 3] {
     ]
 }
 
+fn grain_at(state: &MovieDrawer, place: [f32; 2]) -> [f32; 3] {
+    let floor = [place[0].floor(), place[1].floor()];
+    let p = [place[0] - floor[0], place[1] - floor[1]];
+    let at = [floor[0] as i32, floor[1] as i32];
+    let tl = grain_texel(state, at[0], at[1]);
+    let tr = grain_texel(state, at[0] + 1, at[1]);
+    let bl = grain_texel(state, at[0], at[1] + 1);
+    let br = grain_texel(state, at[0] + 1, at[1] + 1);
+    let mut out = [0.0f32; 3];
+    for n in 0..3 {
+        let top = tl[n] + (tr[n] - tl[n]) * p[0];
+        let bottom = bl[n] + (br[n] - bl[n]) * p[0];
+        out[n] = top + (bottom - top) * p[1];
+    }
+    out
+}
+
 fn film_grain(state: &MovieDrawer, place: [f32; 2], first: [f32; 2], second: [f32; 2]) -> [f32; 3] {
     let turned = [
         0.799 * place[0] - 0.602 * place[1],
         0.602 * place[0] + 0.799 * place[1],
     ];
+    let near = grain_at(state, [place[0] + first[0], place[1] + first[1]]);
+    let far = grain_at(
+        state,
+        [0.55 * turned[0] + second[0], 0.55 * turned[1] + second[1]],
+    );
     let mut grain = [0.0f32; 3];
     for n in 0..3 {
-        let near = grain_at(
-            state,
-            (place[0] + first[0]).floor() as i32,
-            (place[1] + first[1]).floor() as i32,
-        )[n];
-        let far = grain_at(
-            state,
-            (0.55 * turned[0] + second[0]).floor() as i32,
-            (0.55 * turned[1] + second[1]).floor() as i32,
-        )[n];
-        grain[n] = (0.86 * near + 0.5 * far) * 255.0 / 40.0;
+        grain[n] = (0.86 * near[n] + 0.5 * far[n]) * 255.0 / 40.0;
     }
     let average = grain[0] * 0.45 + grain[1] * 0.65 + grain[2] * 0.25;
     [
@@ -570,8 +615,8 @@ fn look(
         (below - here).abs().max((here - above).abs()).max(1.0 / 65536.0),
     ];
     let even = [
-        (across[0] / most[0]).clamp(0.0, 1.0),
-        (across[1] / most[1]).clamp(0.0, 1.0),
+        (across[0].abs() / most[0]).clamp(0.0, 1.0),
+        (across[1].abs() / most[1]).clamp(0.0, 1.0),
     ];
     way[0] += across[0] * weight;
     way[1] += across[1] * weight;
@@ -659,7 +704,10 @@ fn shade_pixel(
     let mut place_x = uv_x;
     let mut place_y = uv_y;
     if inputs[GRAIN] > 0.0 {
-        place_y *= PICTURE_HEIGHT as f32 / (PICTURE_HEIGHT + GRAIN_TILE) as f32;
+        // `PICTURE.y` in movie.shade is the net-height picture area of the
+        // sheet (712 rows), not the small picture's 178 rows.
+        place_y *= MOVIE_NET_HEIGHT as f32
+            / (MOVIE_NET_HEIGHT as f32 + GRAIN_TILE as f32);
     }
     place_x -= 0.5;
     place_y -= 0.5;
@@ -778,6 +826,134 @@ mod tests {
         assert!(a.iter().all(|&place| (0.0..512.0).contains(&place)));
         let c = grain_places(4);
         assert_ne!(a, c);
+    }
+
+    #[test]
+    fn look_uses_the_absolute_edge_direction_like_the_shader() {
+        let mut way = [0.0f32; 2];
+        let mut edge = 0.0f32;
+        look(
+            &mut way,
+            &mut edge,
+            1.0,
+            10.0,
+            10.0,
+            0.0,
+            0.0,
+            0.0,
+        );
+        assert_eq!(way, [-10.0, -10.0]);
+        assert!((edge - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn grain_at_interpolates_between_wrapped_film_texels() {
+        let mut drawer = MovieDrawer::new();
+        drawer.film.fill(0);
+        drawer.film[0] = 0x00FF_0000;
+        drawer.film[1] = 0;
+        let mid = grain_at(&drawer, [0.5, 0.0]);
+        let expected = 0.5 - 128.0 / 255.0;
+        assert!((mid[0] - expected).abs() < 1e-5);
+        assert!((mid[1] + 128.0 / 255.0).abs() < 1e-5);
+        // Wrapping across the tile border still interpolates.
+        let wrap = grain_at(&drawer, [GRAIN_TILE as f32 - 0.5, 0.0]);
+        let wrapped_expected = 0.5 - 128.0 / 255.0;
+        assert!((wrap[0] - wrapped_expected).abs() < 1e-5);
+    }
+
+    #[test]
+    fn sheet_enlarges_the_small_picture_with_the_movie_shader() {
+        let mut drawer = MovieDrawer::new();
+        drawer.film.fill(1);
+        for y in 0..PICTURE_HEIGHT {
+            for x in 0..MOVIE_WIDTH {
+                drawer.small[y * MOVIE_WIDTH + x] =
+                    if x < MOVIE_WIDTH / 2 { 0x00FF_FFFF } else { 0 };
+            }
+        }
+        drawer.sent_large = false;
+        drawer.build_sheet();
+        let inputs = [0.0f32; 8];
+        let sheet_x = 640usize;
+        let sheet_y = 356usize;
+        let uv_x = (sheet_x as f32 + 0.5) * MOVIE_WIDTH as f32
+            / MOVIE_NET_WIDTH as f32;
+        let uv_y = (sheet_y as f32 + 0.5) * PICTURE_HEIGHT as f32
+            / MOVIE_NET_HEIGHT as f32;
+        let expected = shade_pixel(
+            uv_x,
+            uv_y,
+            sheet_x as f32,
+            sheet_y as f32,
+            &inputs,
+            &drawer,
+            false,
+            false,
+            MOVIE_WIDTH,
+            PICTURE_HEIGHT,
+        );
+        let r = (expected[0].clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+        let g = (expected[1].clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+        let b = (expected[2].clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+        assert_eq!(
+            drawer.sheet[sheet_y * SHEET_WIDTH + sheet_x],
+            (r << 16) | (g << 8) | b
+        );
+        assert_ne!(
+            drawer.sheet[sheet_y * SHEET_WIDTH + sheet_x],
+            drawer.small[(sheet_y * PICTURE_HEIGHT / MOVIE_NET_HEIGHT) * MOVIE_WIDTH
+                + sheet_x * MOVIE_WIDTH / MOVIE_NET_WIDTH]
+        );
+        assert_eq!(
+            drawer.sheet[MOVIE_NET_HEIGHT * SHEET_WIDTH],
+            drawer.film[0]
+        );
+    }
+
+    #[test]
+    fn sheet_sampling_uses_the_picture_area_and_shader_grain_scale() {
+        let mut drawer = MovieDrawer::new();
+        drawer.small.fill(0);
+        drawer.large.fill(0);
+        drawer.sheet.fill(0);
+        drawer.film.fill(0);
+        // Last picture row is white; film rows below are red.
+        let last_picture_row = MOVIE_NET_HEIGHT - 1;
+        for x in 0..SHEET_WIDTH {
+            drawer.sheet[last_picture_row * SHEET_WIDTH + x] = 0x00FF_FFFF;
+            drawer.sheet[MOVIE_NET_HEIGHT * SHEET_WIDTH + x] = 0x00FF_0000;
+        }
+        let white = texel_color(
+            &drawer,
+            true,
+            false,
+            MOVIE_NET_WIDTH as i32,
+            MOVIE_NET_HEIGHT as i32,
+            SHEET_WIDTH,
+            SHEET_HEIGHT,
+        );
+        assert_eq!(white, [1.0, 1.0, 1.0]);
+
+        let mut inputs = [0.0f32; 8];
+        inputs[GRAIN] = GRAIN_DEFAULT;
+        inputs[GRAIN_STEP] = 1.0;
+        // Near the bottom of the sheet uv (sheet texel y close to 1224) the
+        // shader maps to picture row ~712, not to the film rows.
+        let uv_y = MOVIE_NET_HEIGHT as f32 + GRAIN_TILE as f32 - 0.25;
+        let colour = shade_pixel(
+            0.5,
+            uv_y,
+            0.0,
+            0.0,
+            &inputs,
+            &drawer,
+            true,
+            false,
+            SHEET_WIDTH,
+            SHEET_HEIGHT,
+        );
+        assert!(colour[0] > 0.8 && colour[1] > 0.8 && colour[2] > 0.8);
     }
 
     #[test]
