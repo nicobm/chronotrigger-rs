@@ -1635,19 +1635,19 @@ fn sample_tiles(
 
 // ---- ground plane and figures ----
 
-fn sample_ground_plane(
+fn sample_ground_entry(
     ground: &GroundArt<'_>,
     outside: u8,
-    u: f64,
-    v: f64,
+    px: i64,
+    py: i64,
 ) -> Option<u8> {
     let width = ground.width;
     let height = ground.height;
     if width <= 0 || height <= 0 {
         return None;
     }
-    let mut px = u.floor() as i64;
-    let mut py = v.floor() as i64;
+    let mut px = px;
+    let mut py = py;
     let w = i64::from(width);
     let h = i64::from(height);
     if px < 0 || py < 0 || px >= w || py >= h {
@@ -1698,6 +1698,78 @@ fn sample_ground_plane(
     };
     let entry = (entry & 0xFF) as u8;
     if entry == 0 { None } else { Some(entry) }
+}
+
+/// `shade` in `turned.shade`: bilinear coverage when an art dot is larger than
+/// a pixel, or an even grid of area samples when the turned art is smaller.
+/// `dot_at` gives opaque palette RGB for an integer art dot, `None` when
+/// transparent or outside.
+fn shade_turned<F>(
+    uv: [f64; 2],
+    right: [f64; 2],
+    down: [f64; 2],
+    mut dot_at: F,
+) -> Option<[u8; 3]>
+where
+    F: FnMut(i64, i64) -> Option<[u8; 3]>,
+{
+    let span = [
+        (right[0].abs() + down[0].abs()).max(1.0 / 256.0),
+        (right[1].abs() + down[1].abs()).max(1.0 / 256.0),
+    ];
+    let mut sum = [0.0f64; 3];
+    let mut alpha = 0.0f64;
+    if span[0].max(span[1]) <= 1.0 {
+        let edge = [(uv[0] + 0.5).floor(), (uv[1] + 0.5).floor()];
+        let past = [
+            ((uv[0] - edge[0]) / span[0] + 0.5).clamp(0.0, 1.0),
+            ((uv[1] - edge[1]) / span[1] + 0.5).clamp(0.0, 1.0),
+        ];
+        for j in 0..2 {
+            for i in 0..2 {
+                let c = dot_at(
+                    edge[0] as i64 - 1 + i as i64,
+                    edge[1] as i64 - 1 + j as i64,
+                );
+                let weight = if i == 0 { 1.0 - past[0] } else { past[0] }
+                    * if j == 0 { 1.0 - past[1] } else { past[1] };
+                if let Some(c) = c {
+                    for channel in 0..3 {
+                        sum[channel] += f64::from(c[channel]) * weight;
+                    }
+                    alpha += weight;
+                }
+            }
+        }
+    } else {
+        let across = (2.0 * right[0].hypot(right[1])).ceil().clamp(2.0, 10.0) as usize;
+        let along = (2.0 * down[0].hypot(down[1])).ceil().clamp(2.0, 10.0) as usize;
+        for j in 0..along {
+            for i in 0..across {
+                let wx = (i as f64 + 0.5) / across as f64 - 0.5;
+                let wy = (j as f64 + 0.5) / along as f64 - 0.5;
+                let at = [
+                    uv[0] + right[0] * wx + down[0] * wy,
+                    uv[1] + right[1] * wx + down[1] * wy,
+                ];
+                if let Some(c) = dot_at(at[0].floor() as i64, at[1].floor() as i64) {
+                    for channel in 0..3 {
+                        sum[channel] += f64::from(c[channel]);
+                    }
+                    alpha += 1.0;
+                }
+            }
+        }
+    }
+    if alpha > 0.0 {
+        Some([
+            round_u8(sum[0] / alpha),
+            round_u8(sum[1] / alpha),
+            round_u8(sum[2] / alpha),
+        ])
+    } else {
+        None
+    }
 }
 
 // ---- Mode 7 ----
@@ -2521,10 +2593,6 @@ fn sample_ground_pixel_row(
     let left_col = -ctx.margin as f64;
     let right_col = (SCREEN_WIDTH as i32 + ctx.margin) as f64;
     let y_top = (line + ctx.rows_above) as f64;
-    let px = f64::from(x) + 0.5;
-    let py = f64::from(logical_y) + 0.5;
-    let s = px / width;
-    let t = (py - y_top).clamp(0.0, 1.0);
     let (back_x, back_y) = if ground.outside == GROUND_REPEATS {
         let end = ctx.picture.ground_edge(i32::from(ground.end));
         (
@@ -2550,33 +2618,69 @@ fn sample_ground_pixel_row(
     };
     let w_upper = away(upper);
     let w_lower = away(lower);
-    let (u, v) = if s + t <= 1.0 {
-        let b0 = 1.0 - s - t;
-        let b1 = s;
-        let b2 = t;
-        let inv = b0 / w_upper + b1 / w_upper + b2 / w_lower;
-        if inv.abs() < 1e-30 {
-            return None;
+    let uv_at = |px: f64, py: f64| -> Option<[f64; 2]> {
+        let s = px / width;
+        let t = py - y_top;
+        if s + t <= 1.0 {
+            let b0 = 1.0 - s - t;
+            let b1 = s;
+            let b2 = t;
+            let inv = b0 / w_upper + b1 / w_upper + b2 / w_lower;
+            if inv.abs() < 1e-30 {
+                return None;
+            }
+            Some([
+                (b0 * ul_u / w_upper + b1 * ur_u / w_upper + b2 * ll_u / w_lower) / inv,
+                (b0 * ul_v / w_upper + b1 * ur_v / w_upper + b2 * ll_v / w_lower) / inv,
+            ])
+        } else {
+            let b0 = 1.0 - t;
+            let b1 = 1.0 - s;
+            let b2 = s + t - 1.0;
+            let inv = b0 / w_upper + b1 / w_lower + b2 / w_lower;
+            if inv.abs() < 1e-30 {
+                return None;
+            }
+            Some([
+                (b0 * ur_u / w_upper + b1 * ll_u / w_lower + b2 * lr_u / w_lower) / inv,
+                (b0 * ur_v / w_upper + b1 * ll_v / w_lower + b2 * lr_v / w_lower) / inv,
+            ])
         }
-        (
-            (b0 * ul_u / w_upper + b1 * ur_u / w_upper + b2 * ll_u / w_lower) / inv,
-            (b0 * ul_v / w_upper + b1 * ur_v / w_upper + b2 * ll_v / w_lower) / inv,
-        )
-    } else {
-        let b0 = 1.0 - t;
-        let b1 = 1.0 - s;
-        let b2 = s + t - 1.0;
-        let inv = b0 / w_upper + b1 / w_lower + b2 / w_lower;
-        if inv.abs() < 1e-30 {
-            return None;
-        }
-        (
-            (b0 * ur_u / w_upper + b1 * ll_u / w_lower + b2 * lr_u / w_lower) / inv,
-            (b0 * ur_v / w_upper + b1 * ll_v / w_lower + b2 * lr_v / w_lower) / inv,
-        )
     };
-    let entry = sample_ground_plane(art, ground.outside, u, v)?;
-    Some(row.palette_rgb(ctx.picture, x, usize::from(entry)))
+    let px = f64::from(x) + 0.5;
+    let py = f64::from(logical_y) + 0.5;
+    let uv = uv_at(px, py)?;
+    let uv_right = uv_at(px + 1.0, py)?;
+    let uv_down = uv_at(px, py + 1.0)?;
+    let right = [uv_right[0] - uv[0], uv_right[1] - uv[1]];
+    let down = [uv_down[0] - uv[0], uv_down[1] - uv[1]];
+    let picture = ctx.picture;
+    shade_turned(uv, right, down, |px, py| {
+        let entry = sample_ground_entry(art, ground.outside, px, py)?;
+        Some(row.palette_rgb(picture, x, usize::from(entry)))
+    })
+}
+
+fn sample_figure_entry(figure: &PreparedFigure<'_>, px: i64, py: i64) -> Option<u8> {
+    let width = i64::from(figure.wide) * 8;
+    let height = i64::from(figure.high) * 8;
+    if px < 0 || py < 0 || px >= width || py >= height {
+        return None;
+    }
+    let tile_col = (px / 8) as u32;
+    let tile_row = (py / 8) as u32;
+    let tile_index =
+        u32::from(figure.tile).wrapping_add(tile_row.wrapping_mul(SHEET_TILES as u32) + tile_col);
+    if tile_index >= figure.tiles.count {
+        return None;
+    }
+    let tile = figure.tiles.tiles.get(tile_index as usize)?;
+    let dot = tile.dots[(py % 8) as usize][(px % 8) as usize];
+    if dot == 0 {
+        return None;
+    }
+    let entry = figure.first_colour.wrapping_add(dot);
+    if entry == 0 { None } else { Some(entry) }
 }
 
 fn sample_figure_row(
@@ -2589,7 +2693,7 @@ fn sample_figure_row(
     let px = f64::from(x) + 0.5;
     let py = f64::from(logical_y) + 0.5;
     let corners = figure.corners;
-    let local_uv = |tri: [usize; 3], px: f64, py: f64| -> Option<(f64, f64)> {
+    let local_uv = |tri: [usize; 3], px: f64, py: f64, inside: bool| -> Option<[f64; 2]> {
         let p0 = corners[tri[0]];
         let p1 = corners[tri[1]];
         let p2 = corners[tri[2]];
@@ -2606,39 +2710,30 @@ fn sample_figure_row(
         let b0 = ((y1 - y2) * (px - x2) + (x2 - x1) * (py - y2)) / den;
         let b1 = ((y2 - y0) * (px - x2) + (x0 - x2) * (py - y2)) / den;
         let b2 = 1.0 - b0 - b1;
-        let eps = -1e-5;
-        if b0 < eps || b1 < eps || b2 < eps {
+        if inside && (b0 < -1e-5 || b1 < -1e-5 || b2 < -1e-5) {
             return None;
         }
         let u_coords = [0.0, f64::from(figure.wide) * 8.0, 0.0, f64::from(figure.wide) * 8.0];
         let v_coords = [0.0, 0.0, f64::from(figure.high) * 8.0, f64::from(figure.high) * 8.0];
         let u = b0 * u_coords[tri[0]] + b1 * u_coords[tri[1]] + b2 * u_coords[tri[2]];
         let v = b0 * v_coords[tri[0]] + b1 * v_coords[tri[1]] + b2 * v_coords[tri[2]];
-        Some((u, v))
+        Some([u, v])
     };
-    let uv = local_uv([0, 1, 2], px, py).or_else(|| local_uv([2, 1, 3], px, py))?;
-    let width = f64::from(figure.wide) * 8.0;
-    let height = f64::from(figure.high) * 8.0;
-    if uv.0 < 0.0 || uv.1 < 0.0 || uv.0 >= width || uv.1 >= height {
-        return None;
-    }
-    let lx = uv.0.floor() as i32;
-    let ly = uv.1.floor() as i32;
-    let tile_col = lx / 8;
-    let tile_row = ly / 8;
-    let tile_index =
-        u32::from(figure.tile).wrapping_add((tile_row * SHEET_TILES + tile_col) as u32);
-    if tile_index >= figure.tiles.count {
-        return None;
-    }
-    let tile = figure.tiles.tiles.get(tile_index as usize)?;
-    let dot = tile.dots[(ly % 8) as usize][(lx % 8) as usize];
-    if dot == 0 {
-        return None;
-    }
-    let entry = usize::from(figure.first_colour.wrapping_add(dot));
-    let _ = ctx;
-    Some(row.palette_rgb(ctx.picture, x, entry))
+    let (tri, uv) = if let Some(uv) = local_uv([0, 1, 2], px, py, true) {
+        ([0usize, 1, 2], uv)
+    } else {
+        let uv = local_uv([2, 1, 3], px, py, true)?;
+        ([2usize, 1, 3], uv)
+    };
+    let uv_right = local_uv(tri, px + 1.0, py, false)?;
+    let uv_down = local_uv(tri, px, py + 1.0, false)?;
+    let right = [uv_right[0] - uv[0], uv_right[1] - uv[1]];
+    let down = [uv_down[0] - uv[0], uv_down[1] - uv[1]];
+    let picture = ctx.picture;
+    shade_turned(uv, right, down, |sx, sy| {
+        let entry = sample_figure_entry(figure, sx, sy)?;
+        Some(row.palette_rgb(picture, x, usize::from(entry)))
+    })
 }
 
 fn prepare_sprites<'r>(
@@ -3454,6 +3549,29 @@ mod tests {
         let fb = draw(&picture, &resources);
         assert_eq!(pixel(&fb, 0, 3), [0, 255, 0, 255]);
         assert_eq!(pixel(&fb, 0, 4), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn turned_shade_blends_coverage_and_area_samples() {
+        let uv = [1.0, 1.0];
+        let right = [0.25, 0.0];
+        let down = [0.0, 0.25];
+        let blended = shade_turned(uv, right, down, |x, y| match (x, y) {
+            (0, 0) => Some([200, 0, 0]),
+            (1, 0) => Some([0, 200, 0]),
+            (0, 1) => Some([0, 0, 200]),
+            (1, 1) => Some([200, 200, 200]),
+            _ => None,
+        });
+        assert_eq!(blended, Some([100, 100, 100]));
+        let filtered = shade_turned([0.5, 0.5], [2.0, 0.0], [0.0, 2.0], |x, y| {
+            if (x + y) % 2 == 0 { Some([255, 0, 0]) } else { None }
+        });
+        assert_eq!(filtered, Some([255, 0, 0]));
+        assert_eq!(
+            shade_turned([0.5, 0.5], [1.0, 0.0], [0.0, 1.0], |_, _| None),
+            None
+        );
     }
 
     #[test]

@@ -413,7 +413,7 @@ native/ct/src/video/picture.c	src/video/picture.rs	verified	Owned tile-set/map a
 native/ct/src/video/scenery.c	src/video/scenery.rs	verified	Side scenery art composition, seam cutting, piece kinds and nearest-colour tile output ported with tests
 native/ct/src/video/view.c	src/video/view.rs	verified	Window shape to wide/tall view margins ported with tests
 native/ct/src/video/picture_draw.c	src/video/draw.rs	verified	Tile layers, sprites, per-line overrides, window masking and colour mathematics drawn to a logical RGBA8 framebuffer with tests
-native/ct/src/video/picture_ground.c	src/video/draw.rs	partial	Turned ground and figures are sampled at logical pixel centres instead of window-resolution GPU geometry; documented phase limitation
+native/ct/src/video/picture_ground.c	src/video/draw.rs	verified	Ground plane/figures, edge/sheet geometry, outside/repeat rules and turned.shade bilinear coverage/area sampling ported to the CPU framebuffer with tests; platform scales the logical framebuffer
 native/ct/src/video/picture_windows.c	src/video/draw.rs	verified	Window shape selection, joined windows, light/cut rules, black overlay and per-logical-pixel rasterization ported to the CPU framebuffer with tests; platform scales the framebuffer
 native/ct/src/video/picture_handles.c	src/video/picture.rs	verified	nshvc tile/map handle cache replaced by safe typed TileSetId/TileMapId arena IDs in VideoResources with unit tests; no C engine handles to cache or recreate
 native/ct/src/world/chance_places.c	src/world/script.rs	verified	Chance place routines ported with script value/branch tests

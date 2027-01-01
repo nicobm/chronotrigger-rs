@@ -34,12 +34,11 @@ is committed.
 
 ## Current state (main branch)
 
-- 772 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 773 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 93.37% reference C bytes present, 91.91% verified;
-  every reference C file now has a row. Remaining partials are the movie GPU
-  wide temporal net (`movie_net.c`) and the logical-resolution turned-ground
-  shader sampling (`picture_ground.c`); phone touch overlay modules are
+- Translation ledger: 93.37% reference C bytes present, 92.30% verified;
+  every reference C file now has a row. The only remaining partial is the
+  movie GPU wide temporal net (`movie_net.c`); phone touch overlay modules are
   excluded because the game is played with keyboard/gamepad only
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
@@ -72,8 +71,9 @@ is committed.
   - video: picture/view model with `VideoResources` arena IDs, line tables,
     window edges/rows, ground edges, figures, scenery composition, plus the
     logical-resolution CPU picture renderer (`src/video/draw.rs`). Turned
-    ground/figures and window shapes are sampled at logical resolution
-    (documented partial phase/render-resolution gap vs the reference GPU path).
+    ground/figures use the shader's bilinear coverage/area sampling, and window
+    shapes/light/cuts are rasterized on the logical framebuffer that the
+    platform scales.
   - sound: complete safe-Rust sound stack (`src/sound`): message bus/outlook,
     requests, driver, synth, sample curves, and full typed quick-save sound
     snapshots (outlook + driver + synth codec with pause hold/take-up
@@ -211,8 +211,8 @@ have been merged into `main`; their old worktrees can be pruned.
 
 1. All reference C files now have a ledger row. Remaining work is wiring the
    portable host traits into the real app loop (scene/field/battle/menu/movie/
-   pause), the movie GPU wide temporal net and turned-ground shader sampling
-   partials, and a concrete game-state quick-save host; phone touch code stays
+   pause), the movie GPU wide temporal net, and a concrete game-state quick-save
+   host; phone touch code stays
    excluded because the desktop target is keyboard/gamepad only (keyboard
    always active, gamepad only while connected).
 2. Wire the real app loop (`system/main.c` equivalent): data load, settings,
