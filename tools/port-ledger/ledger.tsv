@@ -192,6 +192,10 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/event_layers.c	src/field/event_layers.rs	verified	Map piece copy now/later, layer scroll, scroll-to goal, credits layer begin/wipe/line/layer placement commands ported with tests
+native/ct/src/field/event_values.c	src/field/event_values.rs	verified	Result from variable/flags, result test, leader/place/facing/member queries, sprite-time pass and memory read byte via memory host trait ported with tests
+native/ct/src/field/field_sound.c	src/field/field_sound.rs	verified	Place music start, door/chest sound at leader, battle music switch and post-battle music restore via music host trait ported with tests
+native/ct/src/field/party_pictures.c	src/field/party_pictures.rs	verified	Party walk/run/stand/idle/climb/choice pictures, pace from speeds and facing selection ported with tests
 native/ct/src/battle/item_and_money_services.c	src/battle/item_and_money_services.rs	verified	Bag place lookup, has/add/take item and can-pay/add-money/pay services ported with tests
 native/ct/src/field/event_belongings.c	src/field/event_belongings.rs	verified	Menu open, item/money checks/add/remove/count, restore HP/MP and save-memory mark commands ported with tests
 native/ct/src/field/event_map_change.c	src/field/event_map_change.rs	verified	Battle request, place destinations, leave at once/no-fade, set-place and allow-exits commands ported with tests

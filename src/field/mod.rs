@@ -12,6 +12,7 @@ pub mod event_compare;
 pub mod event_conditions;
 pub mod event_dialogue;
 pub mod event_functions;
+pub mod event_layers;
 pub mod event_map_change;
 pub mod event_movies;
 pub mod event_object_animation;
@@ -22,8 +23,10 @@ pub mod event_party;
 pub mod event_party_formation;
 pub mod event_player_control;
 pub mod event_sound;
+pub mod event_values;
 pub mod event_variables;
 pub mod event_waits;
+pub mod field_sound;
 pub mod layer_drift;
 pub mod map_block_copy;
 pub mod map_scroll_limits;
@@ -35,6 +38,7 @@ pub mod object_poses;
 pub mod object_poses_run;
 pub mod object_rows;
 pub mod palette_animation;
+pub mod party_pictures;
 pub mod screen_fades;
 pub mod sprite_palettes;
 pub mod tile_animation;
@@ -118,6 +122,10 @@ pub const CHOICE_MADE: u8 = 3;
 pub const ANIMATION_STAND: u8 = 0;
 pub const ANIMATION_WALK: u8 = 1;
 pub const ANIMATION_RUN: u8 = 6;
+pub const ANIMATION_RUN_HELD: u8 = 0x17;
+pub const ANIMATION_CHOOSES: u8 = 0x19;
+pub const ANIMATION_CLIMB: u8 = 0x1B;
+pub const ANIMATION_IDLE: u8 = 0x21;
 pub const GLINT: u8 = 112;
 pub const FIELD_FIGURE_TILES: u16 = 0x200;
 pub const FIGURE_ROOMS: u16 = 2;
@@ -863,6 +871,7 @@ pub struct FieldState {
     pub credits: Credits,
     pub exit_taken: Arrival,
     pub field_screen: FieldScreen,
+    pub map_copy: MapCopy,
 }
 
 impl Default for FieldState {
@@ -901,6 +910,7 @@ impl Default for FieldState {
             credits: Credits::default(),
             exit_taken: Arrival::default(),
             field_screen: FieldScreen::default(),
+            map_copy: MapCopy::default(),
         }
     }
 }

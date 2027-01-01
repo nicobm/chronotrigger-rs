@@ -761,6 +761,49 @@ pub enum EventMemory {
     MapSub = 33,
 }
 
+impl EventMemory {
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        Some(match value {
+            0 => Self::SongMark,
+            1 => Self::Left,
+            2 => Self::Forbidden,
+            3 => Self::NoFadeIn,
+            4 => Self::BattleSong,
+            5 => Self::TextNumbers,
+            6 => Self::Travel,
+            7 => Self::Nothing,
+            8 => Self::SceneResult,
+            9 => Self::SongVolume,
+            10 => Self::MovingColours,
+            11 => Self::Layers,
+            12 => Self::Mixing,
+            13 => Self::ObjectType,
+            14 => Self::ObjectFacing,
+            15 => Self::ObjectAnimation,
+            16 => Self::ScrollLimits,
+            17 => Self::GroundPush,
+            18 => Self::Drift,
+            19 => Self::Waves,
+            20 => Self::SoundSet,
+            21 => Self::Colours,
+            22 => Self::Characters,
+            23 => Self::TechniquesCounted,
+            24 => Self::Techniques,
+            25 => Self::March,
+            26 => Self::FixedOrders,
+            27 => Self::Song,
+            28 => Self::SceneMarks,
+            29 => Self::Names,
+            30 => Self::Money,
+            31 => Self::Story,
+            32 => Self::TileSpeed,
+            33 => Self::MapSub,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct FieldScriptsTables<'a> {
     pub place_scripts: BlockSet<'a>,
