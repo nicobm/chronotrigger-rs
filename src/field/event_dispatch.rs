@@ -649,10 +649,10 @@ mod tests {
     }
 
     impl FieldJobsHost for TestHost {
-        fn menu_save_check(&mut self, _place: u8) -> u8 {
+        fn menu_save_check(&mut self, _text: &mut MenuTextState, _place: u8) -> u8 {
             0
         }
-        fn saved_common_write(&mut self) {}
+        fn saved_common_write(&mut self, _text: &MenuTextState) {}
         fn menu_update_party(&mut self, _game: &mut Game, _text: &mut MenuTextState) {}
     }
 

@@ -595,7 +595,7 @@ pub fn saved_games_read_again(
 /// `saved_common_write`: writes the few bytes kept beside the saved games.
 pub fn saved_common_write(
     state: &mut MenuSaveFilesState,
-    text: &mut MenuTextState,
+    text: &MenuTextState,
     store: &mut dyn SaveFileStore,
 ) {
     state.files_read = true;
@@ -856,10 +856,10 @@ mod tests {
 
     struct Host;
     impl FieldJobsHost for Host {
-        fn menu_save_check(&mut self, _place: u8) -> u8 {
+        fn menu_save_check(&mut self, _text: &mut MenuTextState, _place: u8) -> u8 {
             SavedState::Never as u8
         }
-        fn saved_common_write(&mut self) {}
+        fn saved_common_write(&mut self, _text: &MenuTextState) {}
         fn menu_update_party(&mut self, _game: &mut Game, _text: &mut MenuTextState) {}
     }
 

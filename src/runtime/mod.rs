@@ -8,6 +8,8 @@
 //! platform loop is wired.
 
 use std::sync::Arc;
+
+pub mod field_host;
 use std::time::Instant;
 
 use crate::battle::state::BattleState;

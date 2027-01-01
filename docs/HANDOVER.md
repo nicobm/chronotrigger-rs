@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 784 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 786 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 93.37% verified;
   every non-excluded reference C file has a row and all are verified. Phone
@@ -201,11 +201,16 @@ is committed.
     the last battle scene, full screen/figure/effect-map state, screen script
     and effect-start flows, battle frame work, script parts and screen frame
     (all verified).
-  - runtime: `src/runtime/mod.rs` now owns the subsystem composition state
+  - runtime: `src/runtime/mod.rs` owns the subsystem composition state
     (`RuntimeTables` with typed field/map/menu/scene views, `GameRuntime` with
     field/menu/scene/battle/pause/movie/quick-save states and video resources)
-    and implements the movie `MovieHost`/`MovieQualityHost` boundaries; the
-    remaining host traits are wired next.
+    and implements the movie `MovieHost`/`MovieQualityHost` boundaries;
+    `src/runtime/field_host.rs` implements the real field callbacks (jobs,
+    characters, dialogue, functions, layer/map clearing, sound, party,
+    formation, player control) over shared runtime state. `FieldJobsHost` and
+    `MenuOpenHost` now pass mutable `Game` where the reference updates party
+    equipment/accessories. The map callback host and remaining subsystem hosts
+    are wired next.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

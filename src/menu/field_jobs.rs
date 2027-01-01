@@ -25,8 +25,8 @@ const SAVED_GAMES: u8 = 2;
 
 /// What the field jobs ask of the save and party modules.
 pub trait FieldJobsHost {
-    fn menu_save_check(&mut self, place: u8) -> u8;
-    fn saved_common_write(&mut self);
+    fn menu_save_check(&mut self, text: &mut MenuTextState, place: u8) -> u8;
+    fn saved_common_write(&mut self, text: &MenuTextState);
     fn menu_update_party(&mut self, game: &mut Game, text: &mut MenuTextState);
 }
 
@@ -205,7 +205,7 @@ pub fn menu_fill_magic_points(
 /// `MenuSetSavedMark`: notes beside the saved games that a game was finished.
 pub fn menu_set_saved_mark(text: &mut MenuTextState, host: &mut dyn FieldJobsHost) {
     text.saved_new_game_plus = true;
-    host.saved_common_write();
+    host.saved_common_write(text);
 }
 
 /// `MenuLookForSavedGames`: finds out at the start whether there is a saved
@@ -223,7 +223,7 @@ pub fn menu_look_for_saved_games(
 ) {
     let mut any = false;
     for place in 0..crate::system::game::SAVED_PLACES {
-        any = host.menu_save_check(place as u8) == 0 || any;
+        any = host.menu_save_check(text, place as u8) == 0 || any;
     }
     text.last_saved_place = text.saved_last_place;
     if any {
@@ -310,10 +310,10 @@ mod tests {
         writes: usize,
     }
     impl FieldJobsHost for Host {
-        fn menu_save_check(&mut self, place: u8) -> u8 {
+        fn menu_save_check(&mut self, _text: &mut MenuTextState, place: u8) -> u8 {
             if place == 1 { 0 } else { 1 }
         }
-        fn saved_common_write(&mut self) {
+        fn saved_common_write(&mut self, _text: &MenuTextState) {
             self.writes += 1;
         }
         fn menu_update_party(&mut self, game: &mut Game, _text: &mut MenuTextState) {
