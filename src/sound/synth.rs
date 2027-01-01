@@ -888,6 +888,234 @@ impl Synth {
     }
 }
 
+impl Synth {
+    pub(crate) fn encode_state(&self, w: &mut super::state_codec::Writer) {
+        for voice in self.voices.iter() {
+            encode_voice(w, voice);
+        }
+        for &on in self.group_sounds.iter() {
+            w.bool(on);
+        }
+        w.f32(self.main_volume);
+        w.bool(self.held);
+        w.f32(self.open);
+        for noise in self.noises.iter() {
+            encode_noise(w, noise);
+        }
+        for frame in self.echo_line.iter() {
+            for part in frame.iter() {
+                w.f32(part[0]);
+                w.f32(part[1]);
+            }
+        }
+        w.u32(self.echo_frames);
+        w.u32(self.echo_at);
+        for frame in self.echo_heard.iter() {
+            for part in frame.iter() {
+                w.f32(part[0]);
+                w.f32(part[1]);
+            }
+        }
+        w.usize_u32(self.echo_newest);
+        for tap in self.echo_taps.iter() {
+            w.f32(*tap);
+        }
+        w.f32(self.echo_volume);
+        w.f32(self.echo_feedback);
+        for &group in self.sounding.iter() {
+            w.u16(group);
+        }
+    }
+
+    pub(crate) fn decode_state(r: &mut super::state_codec::Reader<'_>) -> Option<Self> {
+        let mut voices = Vec::with_capacity(SYNTH_VOICES);
+        for _ in 0..SYNTH_VOICES {
+            voices.push(decode_voice(r)?);
+        }
+        let mut group_sounds = Vec::with_capacity(SYNTH_GROUPS);
+        for _ in 0..SYNTH_GROUPS {
+            group_sounds.push(r.bool()?);
+        }
+        let main_volume = r.f32()?;
+        let held = r.bool()?;
+        let open = r.f32()?;
+        let mut noises = Vec::with_capacity(SYNTH_GROUPS);
+        for _ in 0..SYNTH_GROUPS {
+            noises.push(decode_noise(r)?);
+        }
+        let mut echo_line = Vec::with_capacity(ECHO_ROOM);
+        for _ in 0..ECHO_ROOM {
+            let mut frame = [[0.0f32; 2]; SYNTH_FINE];
+            for part in &mut frame {
+                part[0] = r.f32()?;
+                part[1] = r.f32()?;
+            }
+            echo_line.push(frame);
+        }
+        let echo_frames = r.u32()?;
+        let echo_at = r.u32()?;
+        let mut echo_heard = Vec::with_capacity(ECHO_TAPPED);
+        for _ in 0..ECHO_TAPPED {
+            let mut frame = [[0.0f32; 2]; SYNTH_FINE];
+            for part in &mut frame {
+                part[0] = r.f32()?;
+                part[1] = r.f32()?;
+            }
+            echo_heard.push(frame);
+        }
+        let echo_newest = r.usize_u32()?;
+        let mut echo_taps = [0.0f32; ECHO_TAPPED];
+        for tap in &mut echo_taps {
+            *tap = r.f32()?;
+        }
+        let echo_volume = r.f32()?;
+        let echo_feedback = r.f32()?;
+        let mut sounding = Vec::with_capacity(SYNTH_GROUPS);
+        for _ in 0..SYNTH_GROUPS {
+            sounding.push(r.u16()?);
+        }
+        Some(Synth {
+            voices: voices.into_boxed_slice(),
+            group_sounds: group_sounds.into_boxed_slice(),
+            main_volume,
+            held,
+            open,
+            noises: noises.into_boxed_slice(),
+            echo_line: echo_line.into_boxed_slice(),
+            echo_frames,
+            echo_at,
+            echo_heard: echo_heard.into_boxed_slice(),
+            echo_newest,
+            echo_taps,
+            echo_volume,
+            echo_feedback,
+            sounding: sounding.into_boxed_slice(),
+        })
+    }
+}
+
+fn encode_voice(w: &mut super::state_codec::Writer, voice: &SynthVoice) {
+    match voice.sample.source {
+        SampleSource::None => w.u8(0),
+        SampleSource::Tables { start } => {
+            w.u8(1);
+            w.u32(start as u32);
+        }
+        SampleSource::Pulse => w.u8(2),
+    }
+    w.u32(voice.sample.length);
+    w.u32(voice.sample.loop_at);
+    w.u32(voice.at);
+    w.f32(voice.between);
+    w.bool(voice.looped);
+    w.f32(voice.ahead);
+    w.f32(voice.rate);
+    w.f32(voice.next_rate);
+    w.u32(voice.rate_after);
+    w.f32(voice.volume[0]);
+    w.f32(voice.volume[1]);
+    w.f32(voice.envelope.rise);
+    w.f32(voice.envelope.fall);
+    w.f32(voice.envelope.sustain);
+    w.f32(voice.envelope.held_fall);
+    w.f32(voice.level);
+    w.u8(match voice.stage {
+        Stage::Silent => 0,
+        Stage::Rising => 1,
+        Stage::Falling => 2,
+        Stage::Sustained => 3,
+        Stage::LetGo => 4,
+    });
+    w.bool(voice.noise);
+    w.bool(voice.echo);
+    w.bool(voice.bent);
+}
+
+fn decode_voice(r: &mut super::state_codec::Reader<'_>) -> Option<SynthVoice> {
+    let source = match r.u8()? {
+        0 => SampleSource::None,
+        1 => SampleSource::Tables {
+            start: r.usize_u32()?,
+        },
+        2 => SampleSource::Pulse,
+        _ => return None,
+    };
+    let sample = SynthSample {
+        source,
+        length: r.u32()?,
+        loop_at: r.u32()?,
+    };
+    let at = r.u32()?;
+    let between = r.f32()?;
+    let looped = r.bool()?;
+    let ahead = r.f32()?;
+    let rate = r.f32()?;
+    let next_rate = r.f32()?;
+    let rate_after = r.u32()?;
+    let left = r.f32()?;
+    let right = r.f32()?;
+    let envelope = SynthEnvelope {
+        rise: r.f32()?,
+        fall: r.f32()?,
+        sustain: r.f32()?,
+        held_fall: r.f32()?,
+    };
+    let level = r.f32()?;
+    let stage = match r.u8()? {
+        0 => Stage::Silent,
+        1 => Stage::Rising,
+        2 => Stage::Falling,
+        3 => Stage::Sustained,
+        4 => Stage::LetGo,
+        _ => return None,
+    };
+    Some(SynthVoice {
+        sample,
+        at,
+        between,
+        looped,
+        ahead,
+        rate,
+        next_rate,
+        rate_after,
+        volume: [left, right],
+        envelope,
+        level,
+        stage,
+        noise: r.bool()?,
+        echo: r.bool()?,
+        bent: r.bool()?,
+    })
+}
+
+fn encode_noise(w: &mut super::state_codec::Writer, noise: &Noise) {
+    w.u32(noise.bits);
+    w.f32(noise.step);
+    w.f32(noise.due);
+    for value in noise.past.iter() {
+        w.f32(*value);
+    }
+    w.usize_u32(noise.newest);
+}
+
+fn decode_noise(r: &mut super::state_codec::Reader<'_>) -> Option<Noise> {
+    let bits = r.u32()?;
+    let step = r.f32()?;
+    let due = r.f32()?;
+    let mut past = [0.0f32; 2 * AROUND];
+    for value in &mut past {
+        *value = r.f32()?;
+    }
+    let newest = r.usize_u32()?;
+    Some(Noise {
+        bits,
+        step,
+        due,
+        past,
+        newest,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

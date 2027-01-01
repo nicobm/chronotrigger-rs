@@ -123,13 +123,13 @@ impl SoundDriver {
             SoundMessageKind::Pause => {
                 self.pause_sounds(message.on);
                 if message.on {
-                    sound_state::sound_state_hold(message.number);
+                    sound_state::sound_state_hold(self, message.number);
                 }
             }
             SoundMessageKind::Fast => self.set_fast_forward(message.on),
             SoundMessageKind::EchoLength => self.set_echo_delay(message.value),
             SoundMessageKind::TakeUp => {
-                sound_state::sound_state_take_up();
+                sound_state::sound_state_take_up(self);
                 self.synth.synth_shut();
             }
         }

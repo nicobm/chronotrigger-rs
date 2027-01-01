@@ -184,7 +184,7 @@ native/ct/src/btlgfx/last_battle_scene.c	src/btlgfx/last_battle_scene.rs	verifie
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
-native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
+native/ct/src/system/game.c	src/system/game.rs;src/state.rs	verified	All globals owned by GameState with member helpers, play-time clock and owned AppState snapshot tests
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
 native/ct/src/field/sprite_palettes.c	src/field/sprite_palettes.rs	verified	Place/window palette loads, object palette numbering/loading/release, reached-number fade rules and colour change/turn/set/put helpers ported with tests
 native/ct/src/field/colour_fades.c	src/field/colour_fades.rs	verified	Dark/light level fades and endless dark/light waves over colour runs ported with tests
@@ -386,12 +386,12 @@ native/ct/src/menu/tile_blocks.c	src/menu/tile_blocks.rs	verified	Menu page fill
 native/ct/src/menu/window_commands.c	src/menu/window_commands.rs	verified	Window frame/inside drawing, design colours, window command setup and command-list dispatch ported with tests
 native/ct/src/system/language.c	src/system/language.rs	verified	Language wanted/selection/names, next-language cycling and language change/update dispatch ported with tests
 native/ct/src/system/main.c	src/startup.rs;src/platform/window.rs;src/platform/audio.rs;src/system/main_loop.rs	verified	Startup diagnostics/failure log, platform probes and hooks, and the full init/restart/frame/update/run-ahead/draw/mix loop order ported with a SystemMainHost boundary and tests
-native/ct/src/system/print.c	src/system/print.rs	partial	data/quick-save FNV-1a print ported with tests; platform program-code print is not needed by the Rust executable
+native/ct/src/system/print.c	src/system/print.rs	verified	Byte and ELF executable-segment FNV-1a prints ported without unsafe code; program print parses /proc/self/exe
 native/ct/src/system/settings.c	src/system/settings.rs	verified	48-byte settings record, validation, save/load, full screen and CRT flag ported with tests
 native/ct/src/sound/song_play.c	src/sound/song_play.rs;src/sound/sound_request.rs	verified	Song request/keep/second-part semantics covered by sound_request tests
 native/ct/src/sound/sound_request.c	src/sound/sound_request.rs	verified	Game-side request dispatch, short-song table, outlook answers and effect sets ported with tests
 native/ct/src/sound/sound_start.c	src/sound/sound_start.rs	ported	Power-on sound start request with message queue
-native/ct/src/sound/sound_state.c	src/sound/sound_state.rs	partial	Pause bookkeeping (held_for/waits) ported; full quick-save snapshot serialization deferred
+native/ct/src/sound/sound_state.c	src/sound/sound_state.rs	verified	Pause hold/take-up bookkeeping, outlook record, copy/unpack/take quick-save handshake and full typed driver+synthesizer snapshot codec ported with round-trip tests
 native/ct/src/sound/synth.c	src/sound/synth.rs;src/sound/curve.rs	verified	Synth voices, envelopes, loops, noise, echo, hold fade, bent pitch and sample curves ported with tests
 native/ct/src/sound/driver/commands.c	src/sound/driver/commands.rs;src/sound/driver/main.rs	verified	Driver message commands covered by driver tests
 native/ct/src/sound/driver/echo_delay.c	src/sound/driver/echo_delay.rs;src/sound/driver/main.rs	verified	Echo delay setter covered by driver tests

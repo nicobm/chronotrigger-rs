@@ -5,7 +5,7 @@
 //! The module layout mirrors the reference:
 //! - `message`: `message.h` (messages, answers and the outlook)
 //! - `sound_start`, `song_play`, `sound_request`: the game-side API
-//! - `sound_state`: pause bookkeeping (full quick-save snapshots deferred)
+//! - `sound_state`: pause bookkeeping and typed quick-save snapshots of the driver and synth
 //! - `synth` and `curve`: the synthesizer and its sample curves
 //! - `driver`: the music and effects rules (`driver/*.c`)
 
@@ -21,6 +21,7 @@ pub mod sound_request;
 pub mod sound_start;
 pub mod sound_state;
 pub mod synth;
+mod state_codec;
 
 pub use message::{
     ALL_LAYERS, LAYER_EFFECTS, LAYER_LOWER_EFFECTS, LAYER_SONG, SoundAnswer, SoundBus,

@@ -70,7 +70,7 @@ snapshot and the Rust module ledger.
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
 | Rust implementation present (verified + ported + partial) | 2639836 / 2828628 | 78314 / 83606 | 93.33% |
-| Rust verified by module tests | 2530190 / 2828628 | 75352 / 83606 | 89.45% |
+| Rust verified by module tests | 2534984 / 2828628 | 75518 / 83606 | 89.62% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
@@ -83,8 +83,8 @@ snapshot and the Rust module ledger.
 | movie | 94803 | 52003 |
 | pause | 47507 | 47507 |
 | scene | 228725 | 220836 |
-| sound | 102990 | 100217 |
-| system | 48225 | 35042 |
+| sound | 102990 | 102636 |
+| system | 48225 | 37417 |
 | video | 81816 | 53347 |
 | world | 292053 | 287362 |
 <!-- PORT-LEDGER:END -->

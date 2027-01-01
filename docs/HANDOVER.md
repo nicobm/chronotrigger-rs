@@ -34,11 +34,13 @@ is committed.
 
 ## Current state (main branch)
 
-- 754 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 760 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 93.33% reference C bytes present, 89.45% verified;
-  every reference C file now has a row (two movie GPU-bound pieces and the
-  scene routine alias boundary are marked `partial`, phone touch excluded)
+- Translation ledger: 93.33% reference C bytes present, 89.62% verified;
+  every reference C file now has a row. Remaining partials are the raw-memory
+  game-state byte bridge, recursive scene script dispatch, movie GPU
+  nets/shader sampling, touch-excluded input rows and logical-resolution video
+  geometry; phone touch modules are excluded by platform
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -51,7 +53,8 @@ is committed.
 - Ported and merged into `main`:
   - system: types, game structs/helpers, playing clock, flow with cloneable
     safe records, settings.sav record, language selection/names, window
-    shapes/wipe/RNG, print FNV-1a, frame ownership state, and the full
+    shapes/wipe/RNG, byte and ELF executable-segment print FNV-1a, all
+    game.c globals owned by `GameState`, frame ownership state, and the full
     init/restart/frame/update/run-ahead/draw/mix loop order with a
     `SystemMainHost` boundary
   - input: controls, bindings, pads, menu pad layout/reading, typing; phone
@@ -67,16 +70,17 @@ is committed.
     ground/figures and window shapes are sampled at logical resolution
     (documented partial phase/render-resolution gap vs the reference GPU path).
   - sound: complete safe-Rust sound stack (`src/sound`): message bus/outlook,
-    requests, driver, synth, sample curves; `SoundDriver` implements
-    `platform::audio::AudioSource`
+    requests, driver, synth, sample curves, and full typed quick-save sound
+    snapshots (outlook + driver + synth codec with pause hold/take-up
+    handshake); `SoundDriver` implements `platform::audio::AudioSource`
   - world: complete world-map engine under `src/world` — map load/draw/keep,
     scripts/routines, objects/sprites, frame work, walker/follower/leader travel and
     boarding, craft/Dactyl flight, Epoch dial/era map/tilted ground, lines
     and shapes, text program, music and place-name banner. `GameState` now
-    owns `world: WorldState` and `text: TextState` for snapshots. Remaining
-    gaps: `frame_interrupt.c` (`WorldFrameWork` pad wiring), menu/era-map/dial
-    flow in `main_loop.c` wait for the app loop/menu; `world_touch.c` excluded
-    for the desktop target.
+    owns `world: WorldState` and `text: TextState` for snapshots. The full
+    `WorldRun` enter/leave/menu/era-map/dial flow, quick-save note and frame
+    work are ported with a `WorldRunHost` menu boundary; remaining world work
+    is app-loop wiring. `world_touch.c` is excluded for the desktop target.
   - platform: pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit`
     on `wayland-backend`'s `rs` backend, `calloop` event loop), `wayland-keyboard`
     pure-Rust XKB keymap handling, `wl_shm` framebuffer presentation, headless
