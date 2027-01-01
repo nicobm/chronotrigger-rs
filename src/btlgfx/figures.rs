@@ -4,6 +4,7 @@
 
 use crate::btlgfx::ways::{Facing, FigureShifts, MOVER_FIGURES, MOVER_SPRITES, Point};
 use crate::data::tables::field::{FigureLook, LOOK_SPRITES_MOST};
+use crate::video::lines::Cell;
 use crate::video::picture::Sprite;
 
 pub const ENEMY_FRAMES: usize = 8;
@@ -304,4 +305,65 @@ pub struct FigureMotionState {
     pub sprites_held: bool,
     pub pointer_step: u8,
     pub blink_countdown: u8,
+}
+
+/// Where `battle_text_put` writes a cell of the battle's windows.
+pub trait BattleTextMapHost {
+    fn field_layer3_put(&mut self, column: usize, row: usize, cell: Cell);
+    fn effect_layer_put(&mut self, column: usize, row: usize, cell: Cell);
+}
+
+/// `battle_text_put`: a cell of the windows' text, in both maps that layer 3
+/// can have.
+pub fn battle_text_put(
+    host: &mut dyn BattleTextMapHost,
+    row: usize,
+    column: usize,
+    cell: Cell,
+) {
+    host.field_layer3_put(
+        column,
+        crate::btlgfx::menus::FIELD_BATTLE_ROWS + row,
+        cell,
+    );
+    host.effect_layer_put(
+        column,
+        crate::btlgfx::art::EFFECT_PICTURE_ROWS as usize + row,
+        cell,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Maps {
+        field: Vec<(usize, usize, Cell)>,
+        effect: Vec<(usize, usize, Cell)>,
+    }
+
+    impl BattleTextMapHost for Maps {
+        fn field_layer3_put(&mut self, column: usize, row: usize, cell: Cell) {
+            self.field.push((column, row, cell));
+        }
+        fn effect_layer_put(&mut self, column: usize, row: usize, cell: Cell) {
+            self.effect.push((column, row, cell));
+        }
+    }
+
+    #[test]
+    fn battle_text_put_writes_both_layer_maps() {
+        let cell = Cell {
+            tile: 9,
+            palette: 2,
+            priority: 1,
+            hflip: 0,
+            vflip: 0,
+        };
+        let mut maps = Maps::default();
+        battle_text_put(&mut maps, 3, 7, cell);
+        assert_eq!(maps.field, vec![(7, 163, cell)]);
+        assert_eq!(maps.effect, vec![(7, 67, cell)]);
+    }
 }

@@ -4,6 +4,7 @@
 //! point.
 
 use crate::btlgfx::figures::{ENEMIES, FIGHTERS, FIGHTER_NONE, MEMBERS};
+use crate::btlgfx::menus::BattleItem;
 use crate::data::tables::items::Abilities;
 
 pub const CHARACTERS: usize = 7;
@@ -171,6 +172,8 @@ pub struct FightersState {
     pub defeat_shown: bool,
     pub battle_frames: u32,
     pub area_found: [u8; FIGHTERS + 1],
+    pub item_won_waits: [bool; MEMBERS],
+    pub items_won: [BattleItem; MEMBERS],
 }
 
 impl Default for FightersState {
@@ -199,6 +202,8 @@ impl Default for FightersState {
             defeat_shown: false,
             battle_frames: 0,
             area_found: [FIGHTER_NONE; FIGHTERS + 1],
+            item_won_waits: [false; MEMBERS],
+            items_won: [BattleItem::default(); MEMBERS],
         }
     }
 }

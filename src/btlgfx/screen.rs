@@ -169,6 +169,45 @@ pub struct BattleBounds {
     pub last_column: i32,
 }
 
+/// `WindowPlaces`: where the battle's command windows and message band
+/// stand on the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowPlaces {
+    pub windows: i16,
+    pub band: i16,
+}
+
+/// `battle_window_places`: where the windows and the band stand from the
+/// picture bounds and the field's cut.
+#[must_use]
+pub fn battle_window_places(
+    screen: &BattleScreen,
+    bounds: BattleBounds,
+    cut_top: i32,
+    cut_foot: i32,
+) -> WindowPlaces {
+    const HEAD: i32 = 8;
+    const FOOT: i32 = 208;
+    const SCREEN_LINES: i32 = crate::video::picture::SCREEN_LINES as i32;
+    const WINDOW_LINES: i32 = crate::btlgfx::battle_state::WINDOW_LINES as i32;
+    const BAND_WINDOW_LINES: i32 = 24;
+    let top = bounds.first_line.max(cut_top);
+    let last = bounds.last_line.min(cut_foot);
+    let head = HEAD + top;
+    let foot = FOOT + last - (SCREEN_LINES - 1);
+    if screen.windows_low {
+        WindowPlaces {
+            windows: (foot - WINDOW_LINES) as i16,
+            band: head as i16,
+        }
+    } else {
+        WindowPlaces {
+            windows: head as i16,
+            band: (foot - BAND_WINDOW_LINES) as i16,
+        }
+    }
+}
+
 /// `WAVE_LINES`: the living background's waves.
 pub const WAVE_LINES: usize = 32;
 
@@ -446,6 +485,49 @@ impl BattleWindows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn look_bytes_and_window_places_follow_reference_calculations() {
+        let mut look = BattleLook::default();
+        look_take_control(&mut look, 0xE2);
+        assert!(look.with_sub);
+        assert_eq!(look.unmixed, ColourRegion::from_i32(2));
+        assert_eq!(look.black, ColourRegion::from_i32(3));
+        look_take_math(&mut look, 0xD5);
+        assert_eq!(look.math_layers, 0x15);
+        assert!(look.half);
+        assert!(look.subtract);
+        look_take_tint(&mut look, 0xE3);
+        assert_eq!(look.tint.parts, 7);
+        assert_eq!(look.tint.strength, 3);
+        look_take_windows(&mut look, 1, 0x9A);
+        assert_eq!(look.window_use[1] & 0x0F, 5);
+        assert_eq!(look.window_use[2] & 0x0F, 6);
+        let bounds = BattleBounds {
+            first_line: 0,
+            last_line: 223,
+            ..BattleBounds::default()
+        };
+        let screen = BattleScreen::default();
+        assert_eq!(
+            battle_window_places(&screen, bounds, -8, 231),
+            WindowPlaces {
+                windows: 8,
+                band: 184
+            }
+        );
+        let low = BattleScreen {
+            windows_low: true,
+            ..BattleScreen::default()
+        };
+        assert_eq!(
+            battle_window_places(&low, bounds, -8, 231),
+            WindowPlaces {
+                windows: 160,
+                band: 8
+            }
+        );
+    }
 
     #[test]
     fn rows_fill_clamp_to_bounds_and_note_copies() {

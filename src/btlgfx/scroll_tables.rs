@@ -44,6 +44,8 @@ pub struct FieldScroll {
     pub half_speed: [bool; FIELD_LAYERS],
     pub slide_x: i16,
     pub slide_y: i16,
+    pub cut_top: i32,
+    pub cut_foot: i32,
 }
 
 impl Default for FieldScroll {
@@ -62,6 +64,8 @@ impl Default for FieldScroll {
             half_speed: [false; FIELD_LAYERS],
             slide_x: 0,
             slide_y: 0,
+            cut_top: crate::video::lines::LINES_FIRST,
+            cut_foot: crate::video::lines::LINES_LAST,
         }
     }
 }

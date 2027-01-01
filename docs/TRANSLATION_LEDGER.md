@@ -19,20 +19,20 @@ real-data checks.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 1416491 / 2828628 | 42019 / 83606 | 50.08% |
-| Rust verified by module tests | 1316071 / 2828628 | 38999 / 83606 | 46.53% |
+| Rust implementation present (verified + ported + partial) | 1477618 / 2828628 | 43644 / 83606 | 52.24% |
+| Rust verified by module tests | 1414863 / 2828628 | 41654 / 83606 | 50.02% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
-| btlgfx | 515425 | 486437 |
+| btlgfx | 575775 | 575775 |
 | data | 66490 | 66490 |
 | input | 57949 | 3863 |
-| menu | 4807 | 0 |
+| menu | 4807 | 4807 |
 | movie | 49352 | 49352 |
 | pause | 47507 | 47507 |
 | scene | 212671 | 212671 |
 | sound | 102990 | 100217 |
-| system | 30453 | 20169 |
+| system | 30453 | 24039 |
 | video | 81816 | 53347 |
-| world | 291276 | 276018 |
+| world | 292053 | 276795 |
 <!-- PORT-LEDGER:END -->

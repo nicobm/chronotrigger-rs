@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 496 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 506 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 50.08% reference C bytes present, 46.53% verified
+- Translation ledger: 52.24% reference C bytes present, 50.02% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -66,7 +66,7 @@ is committed.
     requests, driver, synth, sample curves; `SoundDriver` implements
     `platform::audio::AudioSource`
   - world: complete world-map engine under `src/world` — map load/draw/keep,
-    scripts/routines, objects/sprites, walker/follower/leader travel and
+    scripts/routines, objects/sprites, frame work, walker/follower/leader travel and
     boarding, craft/Dactyl flight, Epoch dial/era map/tilted ground, lines
     and shapes, text program, music and place-name banner. `GameState` now
     owns `world: WorldState` and `text: TextState` for snapshots. Remaining
@@ -151,9 +151,10 @@ is committed.
     states/animation, enemy wandering, battle menu turns/input, message band
     effect wait flows, battle start VRAM/sprites/records, window map
     transfers, scroll tables, sprite list, battle open/close, frame services,
-    action start/show flows, party poses, enemy dissolve, battle screen end
-    and the last battle scene (486,437 bytes verified; screen, figure and
-    effect map state partial).
+    action start/show flows, party poses, enemy dissolve, battle screen end,
+    the last battle scene, full screen/figure/effect-map state, screen script
+    and effect-start flows, battle frame work, script parts and screen frame
+    (all verified).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

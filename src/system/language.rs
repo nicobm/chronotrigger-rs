@@ -1,9 +1,24 @@
 //! `native/ct/src/system/language.c`: the game's language and its names.
 
 use crate::data::{self, DataError};
+use crate::system::frame::FrameWorkId;
 use crate::system::game::{Game, NAMES, NAME_LETTERS};
 use crate::system::settings::SettingsState;
 use crate::system::types::{Language, LanguageState};
+
+/// What the language update/change asks of the frame's owner and the
+/// screens that show text.
+pub trait LanguageHost {
+    fn movie_shows(&self) -> bool;
+    fn scene_title_shows(&self) -> bool;
+    fn frame_work(&self) -> Option<FrameWorkId>;
+    fn system_restart(&mut self);
+    fn menu_forget_cursors(&mut self);
+    fn battle_forget_cursors(&mut self);
+    fn field_language_changed(&mut self);
+    fn world_language_changed(&mut self);
+    fn battle_language(&mut self);
+}
 
 fn next_language(of: Language) -> Language {
     match of {
@@ -142,6 +157,59 @@ pub fn language_name_given(game: &mut Game, number: usize) {
     }
 }
 
+/// `language_change`: installs the chosen language, converts the names and
+/// forgets the cursor places that were measured in the other language.
+pub fn language_change(
+    state: &mut LanguageState,
+    settings: &SettingsState,
+    game: &mut Game,
+    first_names: &[[u8; NAME_LETTERS]; NAMES],
+    host: &mut dyn LanguageHost,
+) {
+    let _ = language_show(state, language_wanted(settings));
+    language_names_fit(state, game, first_names);
+    host.menu_forget_cursors();
+    host.battle_forget_cursors();
+}
+
+/// `language_update`: checks the chosen language once in a real game frame
+/// and tells the screen that owns the frame.
+pub fn language_update(
+    state: &mut LanguageState,
+    settings: &SettingsState,
+    game: &mut Game,
+    first_names: &[[u8; NAME_LETTERS]; NAMES],
+    own_frame: &mut bool,
+    host: &mut dyn LanguageHost,
+) {
+    *own_frame = true;
+    if !language_waits(state, settings) || host.movie_shows() {
+        return;
+    }
+    if host.scene_title_shows() {
+        language_change(state, settings, game, first_names, host);
+        host.system_restart();
+    } else {
+        match host.frame_work() {
+            Some(FrameWorkId::Field) => {
+                language_change(state, settings, game, first_names, host);
+                host.field_language_changed();
+            }
+            Some(FrameWorkId::World) => {
+                language_change(state, settings, game, first_names, host);
+                host.world_language_changed();
+            }
+            Some(FrameWorkId::BattleGfx) => host.battle_language(),
+            _ => {}
+        }
+    }
+}
+
+/// `language_update_ends`: no game frame is under way any more.
+pub fn language_update_ends(own_frame: &mut bool) {
+    *own_frame = false;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +252,91 @@ mod tests {
         assert_eq!(next_language(Language::Restored), Language::English);
         assert_eq!(next_language(Language::English), Language::Japanese);
         assert_eq!(next_language(Language::Japanese), Language::Restored);
+    }
+
+    #[derive(Default)]
+    struct Host {
+        movie: bool,
+        title: bool,
+        frame_work: Option<FrameWorkId>,
+        calls: Vec<&'static str>,
+    }
+
+    impl LanguageHost for Host {
+        fn movie_shows(&self) -> bool {
+            self.movie
+        }
+        fn scene_title_shows(&self) -> bool {
+            self.title
+        }
+        fn frame_work(&self) -> Option<FrameWorkId> {
+            self.frame_work
+        }
+        fn system_restart(&mut self) {
+            self.calls.push("restart");
+        }
+        fn menu_forget_cursors(&mut self) {
+            self.calls.push("menu-cursors");
+        }
+        fn battle_forget_cursors(&mut self) {
+            self.calls.push("battle-cursors");
+        }
+        fn field_language_changed(&mut self) {
+            self.calls.push("field");
+        }
+        fn world_language_changed(&mut self) {
+            self.calls.push("world");
+        }
+        fn battle_language(&mut self) {
+            self.calls.push("battle");
+        }
+    }
+
+    #[test]
+    fn update_dispatches_by_frame_owner_and_ends_own_frame() {
+        let settings = SettingsState::default();
+        let mut state = LanguageState {
+            now: Language::Japanese,
+            japanese: true,
+        };
+        let mut game = Game::default();
+        let first = names();
+        let mut own = false;
+        let mut host = Host {
+            frame_work: Some(FrameWorkId::BattleGfx),
+            ..Host::default()
+        };
+        language_update(&mut state, &settings, &mut game, &first, &mut own, &mut host);
+        assert!(own);
+        assert_eq!(host.calls, vec!["battle"]);
+        assert_eq!(state.now, Language::Japanese);
+        language_update_ends(&mut own);
+        assert!(!own);
+
+        host.calls.clear();
+        host.frame_work = Some(FrameWorkId::Field);
+        state.now = Language::Japanese;
+        own = false;
+        language_update(&mut state, &settings, &mut game, &first, &mut own, &mut host);
+        assert_eq!(
+            host.calls,
+            vec!["menu-cursors", "battle-cursors", "field"]
+        );
+
+        host.calls.clear();
+        host.title = true;
+        state.now = Language::Japanese;
+        language_update(&mut state, &settings, &mut game, &first, &mut own, &mut host);
+        assert_eq!(
+            host.calls,
+            vec!["menu-cursors", "battle-cursors", "restart"]
+        );
+
+        host.calls.clear();
+        host.title = false;
+        host.movie = true;
+        state.now = Language::Japanese;
+        language_update(&mut state, &settings, &mut game, &first, &mut own, &mut host);
+        assert!(host.calls.is_empty());
     }
 }

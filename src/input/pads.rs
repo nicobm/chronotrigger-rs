@@ -239,6 +239,25 @@ impl MenuPadState {
             self.leave_button_held = true;
         }
     }
+
+    /// `MenuFrameWork`: what the menus do before their tasks have their turns:
+    /// the pad, the playing clock and the effect pause count.
+    pub fn frame_work(
+        &mut self,
+        pads: &PadsState,
+        layout: &[u8; 8],
+        buttons: &mut PadButtons,
+        game: &mut crate::system::game::Game,
+        play_time_stopped: bool,
+        effect_pause: &mut u8,
+    ) {
+        self.frame_count = self.frame_count.wrapping_add(1);
+        self.frame_input(pads, layout, buttons);
+        crate::system::game::play_time_goes_on(game, play_time_stopped);
+        if *effect_pause != 0 {
+            *effect_pause -= 1;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -274,5 +293,40 @@ mod tests {
     fn action_button_table_matches_pads_h() {
         assert_eq!(action_button(Action::Up), BUTTON_UP);
         assert_eq!(action_button(Action::Pause), 0);
+    }
+
+    #[test]
+    fn menu_frame_work_counts_frame_clock_and_effect_pause() {
+        let mut state = MenuPadState::new();
+        let pads = PadsState::default();
+        let mut buttons = PadButtons::default();
+        let mut game = crate::system::game::Game::default();
+        game.time.frames = 59;
+        let mut pause = 2;
+        state.frame_work(
+            &pads,
+            &FIRST_LAYOUT,
+            &mut buttons,
+            &mut game,
+            false,
+            &mut pause,
+        );
+        assert_eq!(state.frame_count, 1);
+        assert_eq!(game.time.frames, 0);
+        assert_eq!(game.time.seconds, 1);
+        assert_eq!(pause, 1);
+        state.repeat_afresh = true;
+        state.frame_work(
+            &pads,
+            &FIRST_LAYOUT,
+            &mut buttons,
+            &mut game,
+            true,
+            &mut pause,
+        );
+        assert_eq!(state.frame_count, 2);
+        assert_eq!(game.time.frames, 0);
+        assert_eq!(state.button_repeat_wait, 1);
+        assert_eq!(pause, 0);
     }
 }

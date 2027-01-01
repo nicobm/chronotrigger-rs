@@ -89,7 +89,7 @@ native/ct/src/btlgfx/battle_numbers.c	src/btlgfx/numbers.rs	verified	Battle numb
 native/ct/src/btlgfx/effect_arithmetic.c	src/btlgfx/effect_arithmetic.rs	verified	Effect sine/cosine, point turning, half sine and squeezed sine ported with tests
 native/ct/src/btlgfx/way_measures.c	src/btlgfx/way_measures.rs	verified	Way quarter, step measure and high-leap peak ported with tests
 native/ct/src/btlgfx/path_homing.c	src/btlgfx/path_homing.rs	verified	Curved homing movers for figures and effect sprites ported with tests
-native/ct/src/btlgfx/btlgfx_screen_state.c	src/btlgfx/screen.rs	partial	Battle window row tables, note copy/fill, living scene, screen script/circle, shake/effect state and BattleLook/look_take_* helpers ported with tests; line scrolls and remaining screen helpers pending
+native/ct/src/btlgfx/btlgfx_screen_state.c	src/btlgfx/screen.rs;src/btlgfx/screen_script_jumps.rs	verified	Battle window row tables, living scene, screen/circle/script-jump state, shake/effect state and BattleLook/window-place helpers ported with tests
 native/ct/src/btlgfx/window_shapes.c	src/btlgfx/window_shapes.rs	verified	Hull filling and beam-corner shape drawing ported with tests
 native/ct/src/btlgfx/window_triangles.c	src/btlgfx/window_triangles.rs	verified	Triangle and falling-beam windows and slope calculation ported with tests
 native/ct/src/btlgfx/window_line.c	src/btlgfx/window_line.rs	verified	Slanting-line window cuts ported with tests
@@ -99,7 +99,7 @@ native/ct/src/btlgfx/screen_tables.c	src/btlgfx/screen_tables.rs	verified	Living
 native/ct/src/btlgfx/effect_tiles.c	src/btlgfx/effect_tiles.rs	verified	Screen effect tile sets, empty-cell clears and action sprite set loading ported with tests
 native/ct/src/btlgfx/path_lines.c	src/btlgfx/path_lines.rs	verified	Straight line and leap paths, high leaps, figure shifts and effect sprite leap placement ported with tests
 native/ct/src/btlgfx/path_circles.c	src/btlgfx/path_circles.rs	verified	Walking, circles, ovals, orbits and figure shaking ported with tests
-native/ct/src/btlgfx/btlgfx_figures_state.c	src/btlgfx/figures.rs	partial	Figure shifts, shakes, marks, body/number/trail/play/flicker fields, colour round, special enemy, enemy motion and effect-sprite play/order state ported with tests; full battle figure/sprite state pending
+native/ct/src/btlgfx/btlgfx_figures_state.c	src/btlgfx/figures.rs	verified	Figure shifts, shakes, marks, body/number/trail/play/flicker fields, colour round, special enemy, enemy motion, effect-sprite play/order and battle text map helpers ported with tests
 native/ct/src/btlgfx/path_stepper.c	src/btlgfx/path_stepper.rs	verified	Per-frame mover stepping, motion dispatch and enemy walking between actions ported with tests
 native/ct/src/btlgfx/battle_palettes.c	src/btlgfx/battle_palettes.rs	verified	Sprite palette swap, white lines, scene palette moves/loads and palette animation hold ported with tests
 native/ct/src/btlgfx/fighter_pictures.c	src/btlgfx/fighter_pictures.rs	verified	Figure pose tile/sprite building, room toggling, huge-figure first picture and forget_picture ported with tests
@@ -111,7 +111,7 @@ native/ct/src/btlgfx/fighter_boxes.c	src/btlgfx/fighter_boxes.rs	verified	Fighte
 native/ct/src/btlgfx/script_points.c	src/btlgfx/script_points.rs	verified	Script point numbers, wide-picture place conversion and script facing lookup ported with tests
 native/ct/src/btlgfx/script_headings.c	src/btlgfx/script_headings.rs	verified	Script turn, head-as, head-along, head-aside and head commands ported with tests
 native/ct/src/btlgfx/script_numbers.c	src/btlgfx/script_numbers.rs	verified	Bouncing hit/cure number command, digit placement and miss digits ported with tests
-native/ct/src/btlgfx/fighter_records.c	src/btlgfx/fighter_records.rs	partial	BattleGfxNumberTiles ported with tests; item hand-back and fallen-enemy dissolve flow pending
+native/ct/src/btlgfx/fighter_records.c	src/btlgfx/fighter_records.rs	verified	BattleGfxNumberTiles, item hand-back and fallen-enemy dissolve record flow ported with tests
 native/ct/src/btlgfx/script_places.c	src/btlgfx/script_places.rs	verified	Script put-at/mark commands, mark helpers, sprite follow and effect point commands ported with tests
 native/ct/src/btlgfx/script_straight_ways.c	src/btlgfx/script_straight_ways.rs	verified	Straight ways, way_at_speed, begin/over states and GoTo commands ported with tests
 native/ct/src/btlgfx/script_curved_ways.c	src/btlgfx/script_curved_ways.rs	verified	Curve start/shorter-turn logic and CurveTo commands ported with tests
@@ -126,9 +126,12 @@ native/ct/src/btlgfx/action_actors.c	src/btlgfx/action_actors.rs	verified	Action
 native/ct/src/btlgfx/script_sounds.c	src/btlgfx/script_sounds.rs	verified	Script sound/weapon/point sound and shake-screen commands ported with tests
 native/ct/src/btlgfx/effect_waits.c	src/btlgfx/effect_waits.rs	verified	Battle sound request/asked-sound helpers plus menu-step frame and nested wait-frames flows ported with tests
 native/ct/src/btlgfx/screen_shake_start.c	src/btlgfx/screen_shake_start.rs	verified	Screen shake directions/layers, colour flash orders and stop/order dispatch ported with tests
+native/ct/src/btlgfx/screen_effect_start.c	src/btlgfx/screen_effect_start.rs	verified	Screen effect load/start/play/restore and screen-work flows ported with tests
 native/ct/src/btlgfx/screen_script_jumps.c	src/btlgfx/screen_script_jumps.rs	verified	Screen script jumps, loops, calls, returns and wait-back opcodes ported with tests
+native/ct/src/btlgfx/screen_script.c	src/btlgfx/screen_script.rs	verified	Screen script runner, opcode dispatch and built-in script opcode helpers ported with tests
 native/ct/src/btlgfx/fighter_questions.c	src/btlgfx/fighter_questions.rs	verified	Fighter distance/nearest/farthest questions, region checks and closed-way obstacle tests ported with tests
 native/ct/src/btlgfx/screen_line_waves.c	src/btlgfx/screen_line_waves.rs	verified	Smear lines, line/whole waves, window edge bending, layer jitter and sway-down ported with tests
+native/ct/src/btlgfx/screen_frame.c	src/btlgfx/screen_frame.rs	verified	Battle screen frame: button repeat/layout choice, scene-colour count, look/window/band drawing and frame-by-kind dispatch ported with tests
 native/ct/src/btlgfx/screen_script_layers.c	src/btlgfx/screen_script_layers.rs	verified	Screen layer/colour/mixing/mosaic/window-use/window-join opcodes ported with tests
 native/ct/src/btlgfx/screen_script_beams.c	src/btlgfx/screen_script_beams.rs	verified	Beam/pair point keeping, cone/beam drawing and turning-line opcodes ported with tests
 native/ct/src/btlgfx/screen_script_circle.c	src/btlgfx/screen_script_circle.rs	verified	Circle/oval/square screen-script opcodes, styles, growth and window cuts ported with tests
@@ -137,7 +140,7 @@ native/ct/src/btlgfx/btlgfx_menus_state.c	src/btlgfx/menus.rs	verified	Battle me
 native/ct/src/btlgfx/walk_paths.c	src/btlgfx/walk_paths.rs	verified	Path search, aim attacker, walk-round commands and next-hop logic ported with tests
 native/ct/src/btlgfx/target_shapes.c	src/btlgfx/target_shapes.rs	verified	Row, line, circle and triangle target area searches ported with tests
 native/ct/src/btlgfx/target_groups.c	src/btlgfx/target_groups.rs	verified	Target list gap/middle helpers, reach-based lists, area taking and group search ported with tests
-native/ct/src/btlgfx/effect_tile_maps.c	src/btlgfx/effect_tile_maps.rs	partial	BattleGfxLoadEffectColours ported with tests; effect map spreading, picture loading and clearing pending field maps/resources
+native/ct/src/btlgfx/effect_tile_maps.c	src/btlgfx/effect_tile_maps.rs	verified	BattleGfxLoadEffectColours, effect map spreading and clearing, picture loading and side geometry ported with tests
 native/ct/src/btlgfx/screen_script_scroll.c	src/btlgfx/screen_script_scroll.rs	verified	Screen layer movement, target/triangle pins, winding paths, waves, ripple, split lines and shake opcodes ported with tests
 native/ct/src/btlgfx/screen_script_triangle.c	src/btlgfx/screen_script_triangle.rs	verified	Screen triangle drawing, scaling, corners, planar/spatial moves, models, rock/turn/save-load opcodes ported with tests
 native/ct/src/btlgfx/screen_specials.c	src/btlgfx/screen_specials.rs	verified	All 29 screen special effects: colour bands, cones, triangles, curves, drifts, waves, colours and counters ported with tests
@@ -154,6 +157,8 @@ native/ct/src/btlgfx/menu_turns.c	src/btlgfx/menu_turns.rs	verified	Menu queue/o
 native/ct/src/btlgfx/menu_input.c	src/btlgfx/menu_input.rs	verified	Command/technique/item/target button handling, list navigation, helper taking and giving orders ported with tests
 native/ct/src/btlgfx/battle_messages.c	src/btlgfx/battle_messages.rs	verified	Band canvas clear/text preparation, message/speech flows, timed help messages, enemy/technique explanations and time step ported with tests
 native/ct/src/btlgfx/battle_blank_transfers.c	src/btlgfx/battle_blank_transfers.rs	verified	Window text page and frame cell transfers into map host ported with tests
+native/ct/src/btlgfx/battle_frame_work.c	src/btlgfx/battle_frame_work.rs	verified	Battle frame self-running work: frame counts, glow colours, colour round, escape hold, figure hops, effect carry, trails, number bounces and formation ported with tests
+native/ct/src/btlgfx/script_parts.c	src/btlgfx/script_parts.rs	verified	Battle script part runner, wait/call/return/end/conditional opcodes and frame dispatch ported with tests
 native/ct/src/btlgfx/battle_start_vram.c	src/btlgfx/battle_start_vram.rs	verified	Battle font/letter loading, common sprite VRAM loading and clear-windows/band setup ported with tests
 native/ct/src/btlgfx/battle_start_sprites.c	src/btlgfx/battle_start_sprites.rs	verified	Own palette setup, enemy-life accessory detection and picture sprite tile configuration ported with tests
 native/ct/src/btlgfx/battle_start_records.c	src/btlgfx/battle_start_records.rs	verified	Battle setup records: menu/figures/ground/members/weapon colours/technique lists/recalled hands/party-enemy placement/names/special enemies ported with tests
@@ -174,8 +179,8 @@ native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
-native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs	partial	MenuReadPad/MenuReadJoypad/menu layout translation and play_time_goes_on ported with tests; MenuFrameWork/effects pause waits for the menu area port
-native/ct/src/system/language.c	src/system/language.rs	partial	Language wanted/selection/names and next-language cycling ported with tests; screen-specific update/change hooks wait for field/world/battle modules
+native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
+native/ct/src/system/language.c	src/system/language.rs	verified	Language wanted/selection/names, next-language cycling and language change/update dispatch ported with tests
 native/ct/src/system/main.c	src/startup.rs;src/platform/window.rs;src/platform/audio.rs	partial	Startup subsystem diagnostics, bounded failure log, probe/status hooks and frame-work handoff ported with tests; full game loop, pause/movie integration and run-ahead wiring wait for field/menu/scene
 native/ct/src/system/print.c	src/system/print.rs	partial	data/quick-save FNV-1a print ported with tests; platform program-code print is not needed by the Rust executable
 native/ct/src/system/settings.c	src/system/settings.rs	verified	48-byte settings record, validation, save/load, full screen and CRT flag ported with tests
@@ -222,6 +227,7 @@ native/ct/src/world/epoch_signs.c	src/world/epoch.rs	verified	Era sign lighting 
 native/ct/src/world/epoch_travel.c	src/world/epoch.rs	verified	Epoch places, time travel, landing checks, reach and song ported with tests
 native/ct/src/world/era_map.c	src/world/epoch.rs;src/world/effects.rs	verified	Era map plane, sea filter, era name, backdrop and flow ported with tests
 native/ct/src/world/era_map_objects.c	src/world/epoch.rs	verified	Era map turn sizing, party/craft/name marks ported with tests
+native/ct/src/world/frame_interrupt.c	src/world/main_loop.rs	verified	WorldFrameWork frame ordering with pad, clock, object, fade, line, layer and sprite steps ported with tests
 native/ct/src/world/follower_boarding.c	src/world/people.rs	verified	Follower boarding and leaving ported with tests
 native/ct/src/world/follower_path.c	src/world/people.rs	verified	Follower path planning and blocked-leg fallback ported with tests
 native/ct/src/world/follower_walk.c	src/world/people.rs	verified	Follower trail walking, idle and script states ported with tests
@@ -229,7 +235,7 @@ native/ct/src/world/geometry.c	src/world/geometry.rs	verified	Sines, direction, 
 native/ct/src/world/leader_boarding.c	src/world/people.rs	verified	Leader boarding and leaving craft ported with tests
 native/ct/src/world/leader_place_triggers.c	src/world/people.rs	verified	Exit, event and mark triggers ported with tests
 native/ct/src/world/leader_walk.c	src/world/people.rs	verified	Leader pad and script walking states ported with tests
-native/ct/src/world/main_loop.c	src/world/main_loop.rs	partial	WorldGoTo, quick-save check, language reload, music and banner ported; WorldRun menu/era-map/dial flow and quick-save note wait for menu/app-loop integration
+native/ct/src/world/main_loop.c	src/world/main_loop.rs	partial	WorldGoTo, quick-save check, language reload, music, banner and WorldFrameWork ported; WorldRun menu/era-map/dial flow and quick-save note wait for menu/app-loop integration
 native/ct/src/world/map_draw.c	src/world/map.rs	verified	Big-tile writes, layer drawing and whole-world plane ported with tests
 native/ct/src/world/map_keep.c	src/world/map.rs	verified	World keep/restore records and screen state ported with tests
 native/ct/src/world/map_load.c	src/world/map.rs	verified	World tiles, colours, maps, places, party graphics and loading ported with tests

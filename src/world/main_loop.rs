@@ -317,6 +317,29 @@ pub fn world_place_name_run(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
     }
 }
 
+/// `WorldFrameWork`: the whole work of a world frame: the buttons, every
+/// object's turn, and the picture that comes of it.
+pub fn world_frame_work(
+    ctx: &mut WorldCtx<'_, '_>,
+    menu_pad: &mut crate::input::pads::MenuPadState,
+    pads: &crate::input::pads::PadsState,
+    layout: &[u8; 8],
+    pad_buttons: &mut crate::input::pads::PadButtons,
+    play_time_stopped: bool,
+) {
+    menu_pad.read_joypad(pads, layout, pad_buttons);
+    ctx.buttons = *pad_buttons;
+    crate::system::game::play_time_goes_on(ctx.game, play_time_stopped);
+    crate::world::objects::world_clear_sprites(ctx);
+    crate::world::objects::world_run_objects(ctx);
+    crate::world::effects::world_run_fades(ctx);
+    crate::world::lines::world_show_lines(ctx);
+    if ctx.world.world_shown == WorldShown::World {
+        crate::world::map::world_show_layers(ctx);
+    }
+    crate::world::objects::world_lay_out_sprites(ctx);
+}
+
 /// `WorldLanguageChanged`.
 pub fn world_language_changed(ctx: &mut WorldCtx<'_, '_>) {
     if ctx.world.world_shown != WorldShown::World {
@@ -365,6 +388,28 @@ mod tests {
         assert_eq!(ctx.game.entered.facing, 2);
         assert_eq!(ctx.world.world_map.main_state, WorldMainState::Leaves);
         assert!(!world_may_quick_save(&ctx));
+    }
+
+    #[test]
+    fn world_frame_work_reads_pad_counts_clock_and_runs_world_steps() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        ctx.game.time.frames = 59;
+        let mut menu_pad = crate::input::pads::MenuPadState::new();
+        let pads = crate::input::pads::PadsState::default();
+        let mut buttons = crate::input::pads::PadButtons::default();
+        world_frame_work(
+            &mut ctx,
+            &mut menu_pad,
+            &pads,
+            &crate::input::pads::FIRST_LAYOUT,
+            &mut buttons,
+            false,
+        );
+        assert_eq!(ctx.game.time.frames, 0);
+        assert_eq!(ctx.game.time.seconds, 1);
+        assert_eq!(ctx.world.world_shown, WorldShown::World);
     }
 
     #[test]
