@@ -36,12 +36,15 @@ is committed.
 
 - 792 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 93.37% reference C bytes present, 93.37% verified;
-  every non-excluded reference C file has a row and all are verified. Phone
-  touch overlay modules are excluded because the game is played with
-  keyboard/gamepad only; the `data` area (66,490 bytes) and `pause`/`movie`
-  cores are 100% verified (`cargo run --bin port-ledger -- --check` and
-  `cargo run --bin verify-ledger -- --check`).
+- Translation ledger: **100.00% of the desktop/non-excluded reference C
+  source** is present and verified (2,640,979 / 2,640,979 bytes, 78,352 /
+  78,352 lines). The raw reference total is 93.37% because 187,649 bytes
+  (6.63%, 5,254 lines) are excluded phone/tablet touch overlay modules
+  (`touch.c`, `menu_touch.c`, battle/field/scene touch code); the Linux
+  desktop target is keyboard/gamepad only. `port-ledger --check` now reports
+  both the raw total and the desktop non-excluded scope. The ledger measures
+  translated source, not runtime/playability parity (`cargo run --bin
+  verify-ledger -- --check`).
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB

@@ -159,17 +159,25 @@ fn target_has_test(path: &str) -> Result<bool, String> {
     Ok(text.contains("#[test]") || text.contains("#[cfg(test)]"))
 }
 
-fn validate(
-    reference: &[RefFile],
-    ledger: &[LedgerRow],
-) -> Result<(u64, u64, u64, Vec<String>), String> {
+#[derive(Default)]
+struct Totals {
+    total_bytes: u64,
+    total_lines: u64,
+    excluded_bytes: u64,
+    excluded_lines: u64,
+    included_bytes: u64,
+    included_lines: u64,
+    present_bytes: u64,
+    verified_bytes: u64,
+    verified_lines: u64,
+    warnings: Vec<String>,
+}
+
+fn validate(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<Totals, String> {
     let ref_map: BTreeMap<&str, &RefFile> =
         reference.iter().map(|file| (file.module.as_str(), file)).collect();
     let mut seen = HashSet::new();
-    let mut total_bytes = 0u64;
-    let mut present_bytes = 0u64;
-    let mut verified_bytes = 0u64;
-    let mut warnings = Vec::new();
+    let mut totals = Totals::default();
     for row in ledger {
         let Some(file) = ref_map.get(row.module.as_str()) else {
             return Err(format!("ledger module not in reference: {}", row.module));
@@ -198,11 +206,12 @@ fn validate(
                     ));
                 }
                 if row.status == "partial" && row.notes.is_empty() {
-                    warnings.push(format!("{}: partial without notes", row.module));
+                    totals.warnings.push(format!("{}: partial without notes", row.module));
                 }
-                present_bytes += file.bytes;
+                totals.present_bytes += file.bytes;
                 if row.status == "verified" {
-                    verified_bytes += file.bytes;
+                    totals.verified_bytes += file.bytes;
+                    totals.verified_lines += file.lines;
                 }
             }
             "excluded" => {
@@ -212,14 +221,19 @@ fn validate(
                 if row.notes.is_empty() {
                     return Err(format!("{}: excluded needs a reason in notes", row.module));
                 }
+                totals.excluded_bytes += file.bytes;
+                totals.excluded_lines += file.lines;
             }
             other => return Err(format!("{}: unknown status {other}", row.module)),
         }
     }
     for file in reference {
-        total_bytes += file.bytes;
+        totals.total_bytes += file.bytes;
+        totals.total_lines += file.lines;
     }
-    Ok((total_bytes, present_bytes, verified_bytes, warnings))
+    totals.included_bytes = totals.total_bytes - totals.excluded_bytes;
+    totals.included_lines = totals.total_lines - totals.excluded_lines;
+    Ok(totals)
 }
 
 fn percent(part: u64, total: u64) -> f64 {
@@ -231,10 +245,11 @@ fn percent(part: u64, total: u64) -> f64 {
 }
 
 fn render_marker(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<String, String> {
-    let (total_bytes, present_bytes, verified_bytes, warnings) = validate(reference, ledger)?;
-    let total_lines: u64 = reference.iter().map(|f| f.lines).sum();
+    let totals = validate(reference, ledger)?;
+    let total_bytes = totals.total_bytes;
+    let total_lines = totals.total_lines;
     let mut mapped_lines = 0u64;
-    let mut verified_lines = 0u64;
+    let verified_lines = totals.verified_lines;
     let ref_map: BTreeMap<&str, &RefFile> =
         reference.iter().map(|file| (file.module.as_str(), file)).collect();
     let mut by_area: BTreeMap<String, (u64, u64)> = BTreeMap::new();
@@ -251,7 +266,6 @@ fn render_marker(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<String, 
             if row.status == "verified" || row.status == "ported" || row.status == "partial" {
                 mapped_lines += file.lines;
                 if row.status == "verified" {
-                    verified_lines += file.lines;
                     entry.1 += file.bytes;
                 }
             }
@@ -268,14 +282,44 @@ fn render_marker(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<String, 
     .map_err(|e| e.to_string())?;
     writeln!(
         text,
-        "| Rust implementation present (verified + ported + partial) | {present_bytes} / {total_bytes} | {mapped_lines} / {total_lines} | {:.2}% |",
-        percent(present_bytes, total_bytes)
+        "| Rust implementation present (verified + ported + partial) | {} / {total_bytes} | {mapped_lines} / {total_lines} | {:.2}% |",
+        totals.present_bytes,
+        percent(totals.present_bytes, total_bytes)
     )
     .map_err(|e| e.to_string())?;
     writeln!(
         text,
-        "| Rust verified by module tests | {verified_bytes} / {total_bytes} | {verified_lines} / {total_lines} | {:.2}% |",
-        percent(verified_bytes, total_bytes)
+        "| Rust verified by module tests (raw reference total, including excluded touch modules) | {} / {total_bytes} | {verified_lines} / {total_lines} | {:.2}% |",
+        totals.verified_bytes,
+        percent(totals.verified_bytes, total_bytes)
+    )
+    .map_err(|e| e.to_string())?;
+    writeln!(
+        text,
+        "| Excluded phone/tablet touch modules (Linux desktop target has no touch overlay) | {} / {total_bytes} | {} / {total_lines} | {:.2}% |",
+        totals.excluded_bytes,
+        totals.excluded_lines,
+        percent(totals.excluded_bytes, total_bytes)
+    )
+    .map_err(|e| e.to_string())?;
+    writeln!(
+        text,
+        "| Rust verified, desktop scope (all non-excluded reference C) | {} / {} | {verified_lines} / {} | {:.2}% |",
+        totals.verified_bytes,
+        totals.included_bytes,
+        totals.included_lines,
+        percent(totals.verified_bytes, totals.included_bytes)
+    )
+    .map_err(|e| e.to_string())?;
+    writeln!(
+        text,
+        "\n> Scope: {} bytes ({} lines) are deliberately excluded phone/tablet touch modules. Excluding them, Rust verified coverage is {:.2}% ({}/{} bytes); the {:.2}% raw total includes those excluded bytes. The ledger measures translated reference source, not full runtime/playability parity.",
+        totals.excluded_bytes,
+        totals.excluded_lines,
+        percent(totals.verified_bytes, totals.included_bytes),
+        totals.verified_bytes,
+        totals.included_bytes,
+        percent(totals.verified_bytes, total_bytes)
     )
     .map_err(|e| e.to_string())?;
     if !by_area.is_empty() {
@@ -286,7 +330,7 @@ fn render_marker(reference: &[RefFile], ledger: &[LedgerRow]) -> Result<String, 
             writeln!(text, "| {area} | {bytes} | {verified} |").map_err(|e| e.to_string())?;
         }
     }
-    for warning in warnings {
+    for warning in &totals.warnings {
         writeln!(text, "\n> Warning: {warning}").map_err(|e| e.to_string())?;
     }
     writeln!(text, "{END}").map_err(|e| e.to_string())?;
@@ -423,7 +467,7 @@ fn run() -> Result<(), String> {
             );
         }
         _ => {
-            let (total, present, verified, _) = validate(&reference, &ledger)?;
+            let totals = validate(&reference, &ledger)?;
             if differs(&doc_path, &marker)? {
                 return Err(format!("{} is stale; run port-ledger --write", doc_path.display()));
             }
@@ -431,12 +475,17 @@ fn run() -> Result<(), String> {
                 return Err(format!("{} is stale; run port-ledger --write", readme_path.display()));
             }
             println!(
-                "port-ledger: {} / {} bytes present ({:.2}%), {} verified ({:.2}%)",
-                present,
-                total,
-                percent(present, total),
-                verified,
-                percent(verified, total)
+                "port-ledger: raw {} / {} bytes present ({:.2}%), {} verified ({:.2}%); desktop non-excluded {} / {} verified ({:.2}%); excluded touch {} bytes ({:.2}%)",
+                totals.present_bytes,
+                totals.total_bytes,
+                percent(totals.present_bytes, totals.total_bytes),
+                totals.verified_bytes,
+                percent(totals.verified_bytes, totals.total_bytes),
+                totals.verified_bytes,
+                totals.included_bytes,
+                percent(totals.verified_bytes, totals.included_bytes),
+                totals.excluded_bytes,
+                percent(totals.excluded_bytes, totals.total_bytes)
             );
         }
     }
