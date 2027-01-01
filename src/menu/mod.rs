@@ -15,6 +15,7 @@ use crate::video::picture::{
 
 pub mod bag_items;
 pub mod field_jobs;
+pub mod figure_slots;
 pub mod healing;
 pub mod help_text;
 pub mod item_list;
@@ -82,8 +83,11 @@ pub const FRONT_EXCHANGE: u16 = FRONT_NOTICE + 128;
 pub const MENU_FRONT_TILES: usize = FRONT_EXCHANGE as usize + EXCHANGE_TILES;
 pub const LOADED_SPRITE_TILES: u16 = crate::data::tables::menus::LOADED_SPRITE_TILES as u16;
 pub const MENU_FIGURES: usize = 9;
+pub const SPRITES_FIGURES: u16 = 80;
+pub const FIGURE_SPRITES: usize = 24;
 pub const FIGURE_TILES: usize = 256;
 pub const FIGURE_PALETTE: u8 = 8;
+pub const FIGURE_SHOP: usize = 7;
 pub const FIGURE_ALONE: usize = 8;
 pub const FIGURES_CHARACTERS: u8 = 0;
 pub const FIGURES_PERSONS: u8 = 1;
