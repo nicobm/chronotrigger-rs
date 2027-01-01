@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 682 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 691 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 82.12% reference C bytes present, 79.91% verified
+- Translation ledger: 83.36% reference C bytes present, 80.76% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -153,7 +153,7 @@ is committed.
     is ported; remaining menu work is app-loop/task wiring and the desktop
     touch overlay (touch overlay stays excluded by design).
   - field: colour layer, screen effects, tile animation, map scrolling/limits/block copy, walk pad, object movement/heading/ahead/rows/poses and event waits/sound/branches/switches/dialogue/facing/placement/animation/player-control/party-formation/party/variables/functions/conditions/map-change/belongings/values/layers/characters/palettes/start/screen-colour/object-jump/object-walk commands, party pictures, map layer setup/load/tile changes, walk ground/walls/scroll frame, party trail following, talk/chest search, event memory mapping, command tables, script runner, map tile/side/room drawing, field view/video, tile graphics loading, dialogue window maps/pointer/flow, credits lines, screen lines, object showing and sprite lists, special scene effects, frame interrupts, tunnel picture/scene, screen shapes, battle handover/return, place requests, menu trip, shared FieldState and field music/sound routing under `src/field/`, ported with tests (field_touch.c excluded for the desktop target). Place setup, menu trip, place requests and the main field loop are ported too; every non-touch field module is now verified, with host traits ready for app-loop wiring. Remaining field work: wire those host traits to the real app loop/assets and keep the phone touch overlay excluded.
-  - battle: item/money bag services under `src/battle/item_and_money_services.rs` (has/add/take item, can-pay/add-money/pay), ported with tests; rest of battle still unported.
+  - battle: typed rules baseline (`src/battle/state.rs`, shared FightersState from btlgfx), item/money services, deterministic draws, clocks/waits, state clearing/giving, near-death/state marks and hit rolls ported with tests; rest of battle still unported. Phone touch menu/battle/input artwork and controls marked excluded for the desktop target; `system/state.c` mapped partially to owned `AppState` snapshots.
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,
     proximity and curved homing, battle window rows, shapes, triangles,
