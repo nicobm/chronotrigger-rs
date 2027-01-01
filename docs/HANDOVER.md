@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 767 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 769 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 90.50% verified;
   every reference C file now has a row. Remaining partials are the raw-memory
@@ -60,7 +60,10 @@ is committed.
   - input: controls, bindings, pads, menu pad layout/reading, typing. The
     keyboard is always active; a gamepad contributes only while connected
     (`ControllerInput.on`, ignored while disconnected, connection holds await
-    release). No touch controls are used on the desktop target
+    release). `platform/gamepad.rs` discovers Linux joydev devices
+    (`/dev/input/js*`), reads their `js_event` streams on pure-Rust threads,
+    maps buttons/sticks/hats and marks the slot disconnected on unplug/hot-unplug.
+    No touch controls are used on the desktop target
   - data: CTDATA container reader/writer, sound tables, all typed non-sound
     game tables (`src/data/tables/*`) with `GameTables` + `AppState::tables`;
     `touch_texts.rs` rewrites dialogue/menu notices with the touch-control

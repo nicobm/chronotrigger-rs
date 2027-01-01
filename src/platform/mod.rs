@@ -4,6 +4,7 @@
 //! game's system and input modules.
 
 pub mod audio;
+pub mod gamepad;
 pub mod input;
 pub mod saves;
 

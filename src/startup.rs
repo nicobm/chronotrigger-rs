@@ -410,6 +410,9 @@ pub fn run_startup(assets_dir: Option<&Path>) -> StartupReport {
     let gamepads = if std::env::var_os("CT_NO_GAMEPAD").is_some() {
         None
     } else {
+        if std::env::var_os("CT_HEADLESS").is_none() {
+            platform::gamepad::start();
+        }
         Some(platform::input::connected_controller_count())
     };
     if let Some(error) = &input_error {

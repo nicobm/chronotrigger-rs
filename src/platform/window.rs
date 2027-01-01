@@ -1149,6 +1149,7 @@ mod backend {
     delegate_registry!(Handler);
 
     pub fn run(app: impl App + 'static) -> Result<(), String> {
+        crate::platform::gamepad::start();
         let conn = Connection::connect_to_env().map_err(|e| format!("Wayland connect: {e}"))?;
         let (globals, event_queue) =
             registry_queue_init(&conn).map_err(|e| format!("Wayland registry: {e}"))?;
