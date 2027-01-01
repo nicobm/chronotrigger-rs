@@ -180,6 +180,9 @@ native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records 
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
+native/ct/src/menu/button_setting.c	src/menu/button_setting.rs	verified	Button letters/layout writing, layout change/swaps/shoulders, next-button cycle and button step ported with tests
+native/ct/src/menu/settings_choices.c	src/menu/settings_choices.rs	verified	Setting line navigation/changes, marks, number/gauge choice marks, explanations and window tile/colour load ported with tests
+native/ct/src/menu/settings_screen.c	src/menu/settings_screen.rs	verified	Settings hand places, draw/open/close, redraw on controls change and line/buttons/gauge step flows ported with tests
 native/ct/src/menu/figure_slots.c	src/menu/figure_slots.rs	verified	Menu figure colours/load/start/hide/clear, animation stepping, pose tile sending and figure drawing/task ported with tests
 native/ct/src/menu/shop_lists.c	src/menu/shop_lists.rs	verified	Shop opening wares/prices/members/figures/colours and buy/sell list drawing/movement helpers ported with tests
 native/ct/src/menu/shop_members.c	src/menu/shop_members.rs	verified	Shop member values/indicators, member hand open/close/lighting, equipment open/close/list/turn and try-on comparison ported with tests

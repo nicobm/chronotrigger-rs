@@ -14,6 +14,7 @@ use crate::video::picture::{
 };
 
 pub mod bag_items;
+pub mod button_setting;
 pub mod field_jobs;
 pub mod figure_slots;
 pub mod healing;
@@ -31,6 +32,8 @@ pub mod picture_transfers;
 pub mod pictures_made;
 pub mod screen_loading;
 pub mod second_hand;
+pub mod settings_choices;
+pub mod settings_screen;
 pub mod shop_count;
 pub mod shop_lists;
 pub mod shop_members;
@@ -297,6 +300,8 @@ pub struct MenuState {
     pub menu_step: u8,
     pub shop: shop_lists::MenuShopState,
     pub shop_sums: shop_sums::ShopSumState,
+    pub settings: settings_screen::MenuSettingsState,
+    pub pad_new: u16,
 }
 
 impl MenuState {
@@ -343,6 +348,8 @@ impl MenuState {
             menu_step: 0,
             shop: shop_lists::MenuShopState::default(),
             shop_sums: shop_sums::ShopSumState::default(),
+            settings: settings_screen::MenuSettingsState::default(),
+            pad_new: 0,
         }
     }
 
