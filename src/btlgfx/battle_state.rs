@@ -17,8 +17,12 @@ pub const MAGUS: u8 = 6;
 
 pub const STATE_ROWS: usize = 5;
 pub const ROW_FALLEN: usize = 0;
+pub const ROW_AILMENTS: usize = 1;
 pub const ROW_HELP: usize = 3;
 pub const STATE_FALLEN: u8 = 0x80;
+pub const STATE_ASLEEP: u8 = 0x02;
+pub const MARK_NEAR_DEATH: u8 = 0x01;
+pub const WHO_NONE: u8 = 0xFF;
 pub const GUARD_ROWS: usize = 3;
 pub const GEAR_ROWS: usize = 2;
 

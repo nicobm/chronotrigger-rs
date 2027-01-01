@@ -147,6 +147,9 @@ native/ct/src/btlgfx/menu_draw.c	src/btlgfx/menu_draw.rs	verified	Command panel 
 native/ct/src/btlgfx/menu_hands.c	src/btlgfx/menu_hands.rs	verified	Active marker, combined-technique hands, item hand/arrows, target naming and window make-way ported with tests
 native/ct/src/btlgfx/party_panel.c	src/btlgfx/party_panel.rs	verified	Panel headings, member names/points/gauges, enemy names, panel drawing and refreshing ported with tests
 native/ct/src/btlgfx/tech_list.c	src/btlgfx/tech_list.rs	verified	Technique list lines/headings, hand stops, usability checks and colours ported with tests
+native/ct/src/btlgfx/fighter_states.c	src/btlgfx/fighter_states.rs	verified	Facing, pose lookup, state marks/glows/colours and per-fighter state checks ported with tests
+native/ct/src/btlgfx/fighter_animation.c	src/btlgfx/fighter_animation.rs	verified	Member/enemy animation groups, pose timing, enemy move/facing picture selection and building ported with tests
+native/ct/src/btlgfx/enemy_wander.c	src/btlgfx/enemy_wander.rs	verified	Enemy stand/approach/charge/abreast/distance/orbit/pace/straight/middle wander routines and timing ported with tests
 native/ct/src/system/circle_window.c	src/system/circle_window.rs	verified	Round/flat/long window spans, radii and edge drawing ported with tests
 native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records and depth bookkeeping ported with nested-wait tests
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests

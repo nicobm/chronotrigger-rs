@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 472 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 475 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: about 44.24% reference C bytes present, 40.63% verified
+- Translation ledger: about 45.31% reference C bytes present, 41.69% verified
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -147,8 +147,9 @@ is committed.
     line script opcodes, circle/oval/square opcodes, screen service/scroll/
     wave/shake/specials/triangle opcodes, effect colour loading, battle menu
     state, target shape/group searches, walk-round paths, command windows,
-    party panel, technique/item lists, menu drawing and menu hands (319,502
-    bytes verified; screen, figure, effect-wait and effect map state partial).
+    party panel, technique/item lists, menu drawing, menu hands, fighter
+    states/animation and enemy wandering (349,404 bytes verified; screen,
+    figure, effect-wait and effect map state partial).
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

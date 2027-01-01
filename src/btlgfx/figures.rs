@@ -254,6 +254,16 @@ pub struct SpecialEnemy {
     pub first_colour: u8,
 }
 
+/// The mark beside a fighter that shows one of his states.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FigureMark {
+    pub on: bool,
+    pub kind: u8,
+    pub picture: u8,
+    pub countdown: u8,
+    pub delay: u8,
+}
+
 /// The figure/effect-sprite state used by the motion paths.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FigureMotionState {
@@ -274,4 +284,22 @@ pub struct FigureMotionState {
     pub colour_round: ColourRound,
     pub special_enemy: SpecialEnemy,
     pub palettes_swapped: bool,
+    pub look_wanted: [u8; FIGHTERS],
+    pub look_shown: [u8; FIGHTERS],
+    pub glows: [bool; FIGHTERS],
+    pub glow_step: [u8; FIGHTERS],
+    pub state_colours: [bool; FIGHTERS],
+    pub mark: [FigureMark; FIGHTERS],
+    pub sprite_priority: u8,
+    pub turn: u8,
+    pub turning_member: u8,
+    pub turning_asked: bool,
+    pub state_turn: u8,
+    pub states_round_done: bool,
+    pub leader_present: bool,
+    pub leader: u8,
+    pub battle_over: bool,
+    pub sprites_held: bool,
+    pub pointer_step: u8,
+    pub blink_countdown: u8,
 }
