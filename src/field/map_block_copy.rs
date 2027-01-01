@@ -101,10 +101,17 @@ fn rows_of(copy: &MapCopy) -> i32 {
 }
 
 /// `MapDrawCopy`: draws the place that a block was copied to.
-pub fn map_draw_copy(copy: &MapCopy, layers: u8, host: &mut dyn MapHost) {
+pub fn map_draw_copy(
+    copy: &MapCopy,
+    layers: u8,
+    field_map: &FieldMap,
+    _field_screen: &crate::field::FieldScreen,
+    host: &mut dyn MapHost,
+) {
     for layer in 0..FIELD_LAYERS {
         if layers & (SHOW_1 << layer) != 0 {
             host.map_draw_tiles(
+                field_map,
                 layer,
                 i32::from(copy.to_column),
                 i32::from(copy.to_row),
@@ -114,13 +121,19 @@ pub fn map_draw_copy(copy: &MapCopy, layers: u8, host: &mut dyn MapHost) {
         }
     }
     if layers & SHOW_1 != 0 {
-        host.map_sides_follow(copy);
+        host.map_sides_follow(field_map, copy);
     }
 }
 
 /// `MapDrawCopyUnseen`: the same, but only as far as the place is not on the
 /// game's own screen.
-pub fn map_draw_copy_unseen(copy: &MapCopy, layers: u8, host: &mut dyn MapHost) {
+pub fn map_draw_copy_unseen(
+    copy: &MapCopy,
+    layers: u8,
+    field_map: &FieldMap,
+    field_screen: &crate::field::FieldScreen,
+    host: &mut dyn MapHost,
+) {
     for layer in 0..FIELD_LAYERS {
         if layers & (SHOW_1 << layer) != 0 {
             host.map_tiles_wait(
@@ -132,7 +145,7 @@ pub fn map_draw_copy_unseen(copy: &MapCopy, layers: u8, host: &mut dyn MapHost) 
             );
         }
     }
-    host.map_draw_waiting();
+    host.map_draw_waiting(field_map, field_screen);
 }
 
 #[cfg(test)]
@@ -146,15 +159,15 @@ mod tests {
         follow: usize,
     }
     impl MapHost for Host {
-        fn field_screen_show(&mut self) {}
-        fn map_draw_waiting(&mut self) {
+        fn field_screen_show(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen, _shown: &[u16; 256]) {}
+        fn map_draw_waiting(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen) {
             self.wait += 1;
         }
-        fn map_draw_tiles(&mut self, layer: usize, c: i32, r: i32, _cs: i32, _rs: i32) {
+        fn map_draw_tiles(&mut self, _field_map: &crate::field::FieldMap, layer: usize, c: i32, r: i32, _cs: i32, _rs: i32) {
             self.tiles.push((layer, c, r));
         }
         fn map_tiles_wait(&mut self, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
-        fn map_sides_follow(&mut self, _copy: &MapCopy) {
+        fn map_sides_follow(&mut self, _field_map: &crate::field::FieldMap, _copy: &MapCopy) {
             self.follow += 1;
         }
     }
@@ -198,10 +211,10 @@ mod tests {
             wait: 0,
             follow: 0,
         };
-        map_draw_copy(&copy, 3, &mut host);
+        map_draw_copy(&copy, 3, &map, &crate::field::FieldScreen::default(), &mut host);
         assert_eq!(host.tiles, vec![(0, 4, 3), (1, 4, 3)]);
         assert_eq!(host.follow, 1);
-        map_draw_copy_unseen(&copy, 1, &mut host);
+        map_draw_copy_unseen(&copy, 1, &map, &crate::field::FieldScreen::default(), &mut host);
         assert_eq!(host.wait, 1);
     }
 }

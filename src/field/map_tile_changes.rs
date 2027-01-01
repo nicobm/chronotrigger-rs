@@ -62,6 +62,7 @@ fn map_set_tile(
         *row = number;
     }
     host.map_draw_tiles(
+        field_map,
         layer,
         i32::from(tile.column),
         i32::from(tile.row),
@@ -154,15 +155,15 @@ mod tests {
         drawn: Vec<(usize, i32, i32)>,
     }
     impl MapHost for Host {
-        fn field_screen_show(&mut self) {}
-        fn map_draw_waiting(&mut self) {}
-        fn map_draw_tiles(&mut self, layer: usize, column: i32, row: i32, columns: i32, rows: i32) {
+        fn field_screen_show(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen, _shown: &[u16; 256]) {}
+        fn map_draw_waiting(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen) {}
+        fn map_draw_tiles(&mut self, _field_map: &crate::field::FieldMap, layer: usize, column: i32, row: i32, columns: i32, rows: i32) {
             if columns == 1 && rows == 1 {
                 self.drawn.push((layer, column, row));
             }
         }
         fn map_tiles_wait(&mut self, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
-        fn map_sides_follow(&mut self, _copy: &MapCopy) {}
+        fn map_sides_follow(&mut self, _field_map: &crate::field::FieldMap, _copy: &MapCopy) {}
     }
 
     #[test]

@@ -12,6 +12,8 @@ use crate::field::event_conditions::FieldTouchAsksHost;
 use crate::field::event_dialogue::FieldDialogueHost;
 use crate::field::event_functions::FieldEventFunctionsHost;
 use crate::field::event_layers::FieldLayerHost;
+use crate::field::event_special_scenes::FieldSaveMarkHost;
+use crate::field::MapHost;
 use crate::field::event_memory::FieldMemorySoundHost;
 use crate::field::event_party::FieldPartyHost;
 use crate::field::event_party_formation::FieldPartyFormationHost;
@@ -41,9 +43,6 @@ pub struct FieldHost<'a> {
     pub field_video: &'a mut FieldVideo,
     pub place: PlaceRecord,
     pub place_index: usize,
-    pub screen_colours: &'a mut [u16; 256],
-    pub shown_colours: &'a mut [u16; 256],
-    pub walk_step: &'a WalkStep,
     pub menu: &'a mut MenuState,
 }
 
@@ -82,28 +81,33 @@ impl FieldJobsHost for FieldHost<'_> {
         saved_common_write(&mut self.menu.save_files, text, &mut store);
     }
 
-    fn menu_update_party(&mut self, game: &mut Game, text: &mut MenuTextState) {
+    fn menu_update_party(
+        &mut self,
+        game: &mut Game,
+        text: &mut MenuTextState,
+        screen_colours: &mut [u16; 256],
+    ) {
         crate::menu::menu_open::menu_update_party(
             game,
             text,
             &mut self.menu.tech,
             &self.tables.game_tables.technique_groups,
             &self.tables.game_tables.weapon_colours,
-            self.screen_colours,
+            screen_colours,
         );
     }
 }
 
 impl FieldCharacterHost for FieldHost<'_> {
-    fn object_load_colours(&mut self, state: &mut FieldState, object: usize) {
+    fn object_load_colours(
+        &mut self,
+        state: &mut FieldState,
+        screen_colours: &mut [u16; 256],
+        shown_colours: &mut [u16; 256],
+        object: usize,
+    ) {
         let colours = colours_of(self.tables);
-        object_load_colours(
-            state,
-            self.screen_colours,
-            self.shown_colours,
-            &colours,
-            object,
-        );
+        object_load_colours(state, screen_colours, shown_colours, &colours, object);
     }
 
     fn object_pose_make(&mut self, state: &mut FieldState, object: usize) {
@@ -148,6 +152,17 @@ impl FieldEventFunctionsHost for FieldHost<'_> {
     }
 }
 
+impl FieldSaveMarkHost for FieldHost<'_> {
+    fn event_mark_save_memory(
+        &mut self,
+        state: &mut FieldState,
+        text: &mut MenuTextState,
+        at: u16,
+    ) -> crate::field::EventNext {
+        crate::field::event_belongings::event_mark_save_memory(state, text, self, at)
+    }
+}
+
 impl FieldLayerHost for FieldHost<'_> {
     fn map_load_other_layer3_tiles(&mut self) {
         crate::field::tile_graphics_load::map_load_other_layer3_tiles(
@@ -164,6 +179,90 @@ impl FieldLayerHost for FieldHost<'_> {
             self.resources,
             &tables,
             layer,
+        );
+    }
+}
+
+impl MapHost for FieldHost<'_> {
+    fn field_screen_show(
+        &mut self,
+        field_map: &crate::field::FieldMap,
+        field_screen: &crate::field::FieldScreen,
+        shown_colours: &[u16; 256],
+    ) {
+        let tables = map_tables_of(self.tables, &self.place, self.place_index);
+        crate::field::field_video::field_screen_show(
+            self.field_video,
+            self.resources,
+            self.picture,
+            self.view,
+            field_map,
+            field_screen,
+            &tables,
+            shown_colours,
+        );
+    }
+
+    fn map_draw_waiting(&mut self, field_map: &crate::field::FieldMap, field_screen: &crate::field::FieldScreen) {
+        let tables = map_tables_of(self.tables, &self.place, self.place_index);
+        crate::field::map_tiles_draw::map_draw_waiting(
+            self.field_video,
+            self.resources,
+            field_map,
+            field_screen,
+            &tables,
+        );
+    }
+
+    fn map_draw_tiles(
+        &mut self,
+        field_map: &crate::field::FieldMap,
+        layer: usize,
+        column: i32,
+        row: i32,
+        columns: i32,
+        rows: i32,
+    ) {
+        let tables = map_tables_of(self.tables, &self.place, self.place_index);
+        crate::field::map_tiles_draw::map_draw_tiles(
+            self.field_video,
+            self.resources,
+            field_map,
+            &tables,
+            layer,
+            column,
+            row,
+            columns,
+            rows,
+        );
+    }
+
+    fn map_tiles_wait(
+        &mut self,
+        layer: usize,
+        column: i32,
+        row: i32,
+        columns: i32,
+        rows: i32,
+    ) {
+        crate::field::map_tiles_draw::map_tiles_wait(
+            &mut self.field_video.waiting,
+            layer,
+            column,
+            row,
+            columns,
+            rows,
+        );
+    }
+
+    fn map_sides_follow(&mut self, field_map: &crate::field::FieldMap, copy: &crate::field::MapCopy) {
+        let tables = map_tables_of(self.tables, &self.place, self.place_index);
+        crate::field::map_sides::map_sides_follow(
+            self.field_video,
+            self.resources,
+            field_map,
+            &tables,
+            copy,
         );
     }
 }
@@ -193,12 +292,24 @@ impl FieldPartyHost for FieldHost<'_> {
         crate::field::party_follow::party_trail_restart(state);
     }
 
-    fn menu_join(&mut self, game: &mut Game, text: &mut MenuTextState, character: u8) {
-        crate::menu::field_jobs::menu_join(game, text, character, self);
+    fn menu_join(
+        &mut self,
+        game: &mut Game,
+        text: &mut MenuTextState,
+        character: u8,
+        screen_colours: &mut [u16; 256],
+    ) {
+        crate::menu::field_jobs::menu_join(game, text, screen_colours, character, self);
     }
 
-    fn menu_go_away(&mut self, game: &mut Game, text: &mut MenuTextState, character: u8) {
-        crate::menu::field_jobs::menu_go_away(game, text, character, self);
+    fn menu_go_away(
+        &mut self,
+        game: &mut Game,
+        text: &mut MenuTextState,
+        character: u8,
+        screen_colours: &mut [u16; 256],
+    ) {
+        crate::menu::field_jobs::menu_go_away(game, text, screen_colours, character, self);
     }
 
     fn menu_put_in_party(
@@ -206,8 +317,9 @@ impl FieldPartyHost for FieldHost<'_> {
         game: &mut Game,
         text: &mut MenuTextState,
         character: u8,
+        screen_colours: &mut [u16; 256],
     ) {
-        crate::menu::field_jobs::menu_put_in_party(game, text, character, self);
+        crate::menu::field_jobs::menu_put_in_party(game, text, screen_colours, character, self);
     }
 
     fn menu_take_from_party(
@@ -215,8 +327,9 @@ impl FieldPartyHost for FieldHost<'_> {
         game: &mut Game,
         text: &mut MenuTextState,
         character: u8,
+        screen_colours: &mut [u16; 256],
     ) {
-        crate::menu::field_jobs::menu_take_from_party(game, text, character, self);
+        crate::menu::field_jobs::menu_take_from_party(game, text, screen_colours, character, self);
     }
 
     fn menu_equip_for_field(
@@ -225,8 +338,16 @@ impl FieldPartyHost for FieldHost<'_> {
         text: &mut MenuTextState,
         item: u8,
         character: u8,
+        screen_colours: &mut [u16; 256],
     ) {
-        crate::menu::field_jobs::menu_equip_for_field(game, text, item, character, self);
+        crate::menu::field_jobs::menu_equip_for_field(
+            game,
+            text,
+            screen_colours,
+            item,
+            character,
+            self,
+        );
     }
 }
 
@@ -257,19 +378,24 @@ impl FieldPlayerControlHost for FieldHost<'_> {
         crate::field::event_run::event_begin_function(state, object, level, at);
     }
 
-    fn party_leader_step(&mut self, state: &mut FieldState) {
+    fn party_leader_step(&mut self, state: &mut FieldState, walk_step: &WalkStep) {
         crate::field::party_follow::party_leader_step(
             state,
-            self.walk_step,
+            walk_step,
             &self.tables.game_tables.random_numbers,
         );
     }
 
-    fn party_follower_step(&mut self, state: &mut FieldState, member: u8) {
+    fn party_follower_step(
+        &mut self,
+        state: &mut FieldState,
+        member: u8,
+        walk_step: &WalkStep,
+    ) {
         crate::field::party_follow::party_follower_step(
             state,
             usize::from(member),
-            self.walk_step,
+            walk_step,
             &self.tables.game_tables.random_numbers,
         );
     }
@@ -304,8 +430,9 @@ mod tests {
     use super::*;
     use crate::data::tables::game::GameTables;
     use crate::field::event_characters::FieldCharacterHost;
+    use crate::field::event_dispatch::FieldCommandHost;
     use crate::field::event_memory::FieldMemorySoundHost;
-    use crate::field::{FieldState, WalkStep};
+    use crate::field::FieldState;
     use crate::input::pads::Buttons;
     use crate::system::game::{Game, NOBODY};
     use crate::video::picture::{Picture, VideoResources};
@@ -317,9 +444,6 @@ mod tests {
         picture: Picture,
         view: View,
         field_video: FieldVideo,
-        walk_step: WalkStep,
-        screen_colours: [u16; 256],
-        shown_colours: [u16; 256],
         menu: MenuState,
     }
 
@@ -337,11 +461,15 @@ mod tests {
             picture: Picture::new(),
             view: View::default(),
             field_video,
-            walk_step: WalkStep::default(),
-            screen_colours: [0; 256],
-            shown_colours: [0; 256],
             menu,
         }
+    }
+
+    fn assert_command_host<T: FieldCommandHost>() {}
+
+    #[test]
+    fn field_host_provides_the_command_boundary() {
+        assert_command_host::<FieldHost<'static>>();
     }
 
     #[test]
@@ -355,19 +483,17 @@ mod tests {
             field_video: &mut f.field_video,
             place: PlaceRecord::default(),
             place_index: 0,
-            screen_colours: &mut f.screen_colours,
-            shown_colours: &mut f.shown_colours,
-            walk_step: &f.walk_step,
             menu: &mut f.menu,
         };
         let mut game = Game::default();
         game.march = [NOBODY; crate::system::game::MARCHERS];
         let mut text = MenuTextState::default();
-        FieldPartyHost::menu_put_in_party(&mut host, &mut game, &mut text, 0);
+        let mut screen = [0u16; 256];
+        FieldPartyHost::menu_put_in_party(&mut host, &mut game, &mut text, 0, &mut screen);
         assert_eq!(game.march[0], 0);
         game.characters[0].weapon = 0;
-        FieldJobsHost::menu_update_party(&mut host, &mut game, &mut text);
-        assert_eq!(&host.screen_colours[221..224], &[0x11, 0x22, 0x33]);
+        FieldJobsHost::menu_update_party(&mut host, &mut game, &mut text, &mut screen);
+        assert_eq!(&screen[221..224], &[0x11, 0x22, 0x33]);
     }
 
     #[test]
@@ -382,12 +508,11 @@ mod tests {
             field_video: &mut f.field_video,
             place: PlaceRecord::default(),
             place_index: 0,
-            screen_colours: &mut f.screen_colours,
-            shown_colours: &mut f.shown_colours,
-            walk_step: &f.walk_step,
             menu: &mut f.menu,
         };
-        host.object_load_colours(&mut state, 0);
+        let mut screen = [0u16; 256];
+        let mut shown = [0u16; 256];
+        host.object_load_colours(&mut state, &mut screen, &mut shown, 0);
         host.object_pose_make(&mut state, 0);
         host.map_load_other_layer3_tiles();
         host.map_clear_layer_picture(0);

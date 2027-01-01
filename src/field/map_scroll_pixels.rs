@@ -24,7 +24,7 @@ pub fn map_scroll_layers(
         field_screen.scroll_x[layer] = of.x_dots();
         field_screen.scroll_y[layer] = of.y_dots();
     }
-    host.map_draw_waiting();
+    host.map_draw_waiting(field_map, field_screen);
     let wave = i32::from(field_screen.wave_line)
         .wrapping_add(dots_y[LAYER_3].wrapping_mul(WAVE_LINES_A_DOT));
     field_screen.wave_line = wave as u8;
@@ -39,13 +39,13 @@ mod tests {
         waiting: usize,
     }
     impl MapHost for Host {
-        fn field_screen_show(&mut self) {}
-        fn map_draw_waiting(&mut self) {
+        fn field_screen_show(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen, _shown: &[u16; 256]) {}
+        fn map_draw_waiting(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen) {
             self.waiting += 1;
         }
-        fn map_draw_tiles(&mut self, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
+        fn map_draw_tiles(&mut self, _field_map: &crate::field::FieldMap, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
         fn map_tiles_wait(&mut self, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
-        fn map_sides_follow(&mut self, _copy: &MapCopy) {}
+        fn map_sides_follow(&mut self, _field_map: &crate::field::FieldMap, _copy: &MapCopy) {}
     }
 
     #[test]

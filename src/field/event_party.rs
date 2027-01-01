@@ -26,16 +26,41 @@ pub trait FieldPartyHost {
         at: u16,
     );
     fn party_trail_restart(&mut self, state: &mut FieldState);
-    fn menu_join(&mut self, game: &mut Game, text: &mut MenuTextState, character: u8);
-    fn menu_go_away(&mut self, game: &mut Game, text: &mut MenuTextState, character: u8);
-    fn menu_put_in_party(&mut self, game: &mut Game, text: &mut MenuTextState, character: u8);
-    fn menu_take_from_party(&mut self, game: &mut Game, text: &mut MenuTextState, character: u8);
+    fn menu_join(
+        &mut self,
+        game: &mut Game,
+        text: &mut MenuTextState,
+        character: u8,
+        screen_colours: &mut [u16; 256],
+    );
+    fn menu_go_away(
+        &mut self,
+        game: &mut Game,
+        text: &mut MenuTextState,
+        character: u8,
+        screen_colours: &mut [u16; 256],
+    );
+    fn menu_put_in_party(
+        &mut self,
+        game: &mut Game,
+        text: &mut MenuTextState,
+        character: u8,
+        screen_colours: &mut [u16; 256],
+    );
+    fn menu_take_from_party(
+        &mut self,
+        game: &mut Game,
+        text: &mut MenuTextState,
+        character: u8,
+        screen_colours: &mut [u16; 256],
+    );
     fn menu_equip_for_field(
         &mut self,
         game: &mut Game,
         text: &mut MenuTextState,
         item: u8,
         character: u8,
+        screen_colours: &mut [u16; 256],
     );
 }
 
@@ -55,11 +80,12 @@ pub fn event_make_available(
     state: &FieldState,
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldPartyHost,
     at: u16,
 ) -> EventNext {
     let character = event_byte(state, at.wrapping_add(1));
-    host.menu_join(game, text, character);
+    host.menu_join(game, text, character, screen_colours);
     event_stop(at.wrapping_add(2))
 }
 
@@ -68,11 +94,12 @@ pub fn event_make_unavailable(
     state: &FieldState,
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldPartyHost,
     at: u16,
 ) -> EventNext {
     let character = event_byte(state, at.wrapping_add(1));
-    host.menu_go_away(game, text, character);
+    host.menu_go_away(game, text, character, screen_colours);
     event_stop(at.wrapping_add(2))
 }
 
@@ -88,6 +115,7 @@ pub fn event_join_party(
     state: &mut FieldState,
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldPartyHost,
     at: u16,
 ) -> EventNext {
@@ -102,7 +130,7 @@ pub fn event_join_party(
     } else {
         NO_OBJECT
     };
-    host.menu_put_in_party(game, text, character);
+    host.menu_put_in_party(game, text, character, screen_colours);
     state.field_party.placed = 1;
     if object != NO_OBJECT {
         let place = if state.field_party.members[1] == NO_OBJECT {
@@ -273,7 +301,7 @@ pub fn event_leave_party(
     } else if state.field_party.members[1] == NO_OBJECT {
         move_up(state, 1, screen_colours, shown_colours, tables);
     }
-    host.menu_take_from_party(game, text, leaving);
+    host.menu_take_from_party(game, text, leaving, screen_colours);
     party_done(at.wrapping_add(2), goes_on)
 }
 
@@ -307,12 +335,13 @@ pub fn event_equip(
     state: &FieldState,
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldPartyHost,
     at: u16,
 ) -> EventNext {
     let item = event_byte(state, at.wrapping_add(2));
     let character = event_byte(state, at.wrapping_add(1));
-    host.menu_equip_for_field(game, text, item, character);
+    host.menu_equip_for_field(game, text, item, character, screen_colours);
     event_stop(at.wrapping_add(3))
 }
 
@@ -343,19 +372,50 @@ mod tests {
         fn party_trail_restart(&mut self, _s: &mut FieldState) {
             self.restarts += 1;
         }
-        fn menu_join(&mut self, _g: &mut Game, _t: &mut MenuTextState, c: u8) {
+        fn menu_join(
+            &mut self,
+            _g: &mut Game,
+            _t: &mut MenuTextState,
+            c: u8,
+            _screen: &mut [u16; 256],
+        ) {
             self.joined.push(c);
         }
-        fn menu_go_away(&mut self, _g: &mut Game, _t: &mut MenuTextState, c: u8) {
+        fn menu_go_away(
+            &mut self,
+            _g: &mut Game,
+            _t: &mut MenuTextState,
+            c: u8,
+            _screen: &mut [u16; 256],
+        ) {
             self.away.push(c);
         }
-        fn menu_put_in_party(&mut self, _g: &mut Game, _t: &mut MenuTextState, c: u8) {
+        fn menu_put_in_party(
+            &mut self,
+            _g: &mut Game,
+            _t: &mut MenuTextState,
+            c: u8,
+            _screen: &mut [u16; 256],
+        ) {
             self.put.push(c);
         }
-        fn menu_take_from_party(&mut self, _g: &mut Game, _t: &mut MenuTextState, c: u8) {
+        fn menu_take_from_party(
+            &mut self,
+            _g: &mut Game,
+            _t: &mut MenuTextState,
+            c: u8,
+            _screen: &mut [u16; 256],
+        ) {
             self.taken.push(c);
         }
-        fn menu_equip_for_field(&mut self, _g: &mut Game, _t: &mut MenuTextState, i: u8, c: u8) {
+        fn menu_equip_for_field(
+            &mut self,
+            _g: &mut Game,
+            _t: &mut MenuTextState,
+            i: u8,
+            c: u8,
+            _screen: &mut [u16; 256],
+        ) {
             self.equipped.push((i, c));
         }
     }
@@ -388,6 +448,7 @@ mod tests {
         let mut state = FieldState::default();
         let mut game = Game::default();
         let mut text = MenuTextState::default();
+        let mut screen = [0u16; 256];
         let mut host = host();
         state.field_party.members = [0, 1, NO_OBJECT];
         state.field_objects[0] = FieldObject {
@@ -404,22 +465,22 @@ mod tests {
         assert!(event_if_available(&state, &game, 0).more);
         state.script_data[1] = 1;
         assert!(event_if_in_party(&state, &game, 0).more);
-        let _ = event_make_available(&state, &mut game, &mut text, &mut host, 0);
-        let _ = event_make_unavailable(&state, &mut game, &mut text, &mut host, 0);
+        let _ = event_make_available(&state, &mut game, &mut text, &mut screen, &mut host, 0);
+        let _ = event_make_unavailable(&state, &mut game, &mut text, &mut screen, &mut host, 0);
         assert_eq!(host.joined, vec![1]);
         assert_eq!(host.away, vec![1]);
         state.script_data[1] = 2;
-        let _ = event_join_party(&mut state, &mut game, &mut text, &mut host, 0);
+        let _ = event_join_party(&mut state, &mut game, &mut text, &mut screen, &mut host, 0);
         assert_eq!(host.put, vec![2]);
         assert_eq!(state.field_party.placed, 1);
         state.field_party.characters[2] = 5;
-        let _ = event_join_party(&mut state, &mut game, &mut text, &mut host, 0);
+        let _ = event_join_party(&mut state, &mut game, &mut text, &mut screen, &mut host, 0);
         assert_eq!(state.field_party.members[2], 5);
         state.script_data[1] = 1;
         let _ = event_drop_from_party(&mut state, &mut game, &mut text, &mut host, 0);
         assert_eq!(state.field_objects[1].object_type, OBJECT_APART);
         assert_eq!(game.march[1], NOBODY);
-        let _ = event_equip(&state, &mut game, &mut text, &mut host, 0);
+        let _ = event_equip(&state, &mut game, &mut text, &mut screen, &mut host, 0);
         assert_eq!(host.equipped[0], (0, 1));
 
         let figures = vec![[0u16; 12]; 1];
@@ -427,7 +488,6 @@ mod tests {
         let window = vec![[0u16; 8]; 8];
         let moves = vec![[crate::data::tables::field::PlaceColourMove::default(); 6]; 1];
         let table = tables(&figures, &places, &window, &moves);
-        let mut screen = [0u16; 256];
         let mut shown = [0u16; 256];
         state.field_objects[0].palette_number = 5;
         state.field_objects[0].object_type = OBJECT_LEADER;

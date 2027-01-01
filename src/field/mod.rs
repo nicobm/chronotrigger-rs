@@ -472,10 +472,16 @@ pub struct MapCopy {
 
 /// The map operations that reach the picture.
 pub trait MapHost {
-    fn field_screen_show(&mut self);
-    fn map_draw_waiting(&mut self);
+    fn field_screen_show(
+        &mut self,
+        field_map: &FieldMap,
+        field_screen: &FieldScreen,
+        shown_colours: &[u16; 256],
+    );
+    fn map_draw_waiting(&mut self, field_map: &FieldMap, field_screen: &FieldScreen);
     fn map_draw_tiles(
         &mut self,
+        field_map: &FieldMap,
         layer: usize,
         column: i32,
         row: i32,
@@ -490,7 +496,7 @@ pub trait MapHost {
         columns: i32,
         rows: i32,
     );
-    fn map_sides_follow(&mut self, copy: &MapCopy);
+    fn map_sides_follow(&mut self, field_map: &FieldMap, copy: &MapCopy);
 }
 
 /// `TrailStep`: a step the leader has made, for the followers behind it.

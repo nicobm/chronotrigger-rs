@@ -26,12 +26,20 @@ pub(crate) const EFFECT_RESTS: u8 = 13;
 pub(crate) const EFFECT_TINT_ENDS: u8 = 14;
 
 /// What leaving the field for a scene asks of the frame and scenes.
-pub trait FieldLeaveSceneHost {
+pub trait FieldSaveMarkHost {
+    fn event_mark_save_memory(
+        &mut self,
+        state: &mut FieldState,
+        text: &mut crate::menu::text_codes::MenuTextState,
+        at: u16,
+    ) -> EventNext;
+}
+
+pub trait FieldLeaveSceneHost: FieldSaveMarkHost {
     fn darken(&mut self, state: &mut FieldState) -> bool;
     fn field_frame_ends(&mut self) -> Flow;
     fn field_tunnel(&mut self, kind: TunnelKind) -> Flow;
     fn scene_run(&mut self, scene_request: &mut SceneRequest) -> Flow;
-    fn event_mark_save_memory(&mut self, state: &mut FieldState, at: u16) -> EventNext;
 }
 
 /// `EventDrawPolygon`: command $FE.
@@ -268,9 +276,10 @@ pub fn event_allow_push(state: &mut FieldState, at: u16) -> EventNext {
 /// `EventSpecialScene`: command $FF.
 pub fn event_special_scene(
     state: &mut FieldState,
+    text: &mut crate::menu::text_codes::MenuTextState,
     scene_request: &mut SceneRequest,
     wipe: &mut WipeState,
-    host: &mut dyn FieldLeaveSceneHost,
+    host: &mut dyn FieldSaveMarkHost,
     at: u16,
 ) -> EventNext {
     const FIRST_COMMAND: u8 = 0x90;
@@ -300,7 +309,7 @@ pub fn event_special_scene(
         0x9C => event_end_tint(state, at),
         0x9D => event_allow_push(state, at),
         0x9E => event_run_effect12(state, at),
-        _ => host.event_mark_save_memory(state, at),
+        _ => host.event_mark_save_memory(state, text, at),
     };
     event_stop(next.at)
 }
@@ -338,7 +347,15 @@ mod tests {
         fn scene_run(&mut self, _scene_request: &mut SceneRequest) -> Flow {
             self.scene
         }
-        fn event_mark_save_memory(&mut self, _state: &mut FieldState, at: u16) -> EventNext {
+    }
+
+    impl FieldSaveMarkHost for Host {
+        fn event_mark_save_memory(
+            &mut self,
+            _state: &mut FieldState,
+            _text: &mut crate::menu::text_codes::MenuTextState,
+            at: u16,
+        ) -> EventNext {
             self.marked = Some(at);
             event_stop(at.wrapping_add(2))
         }
@@ -347,6 +364,7 @@ mod tests {
     #[test]
     fn polygon_scenes_gates_effects_and_leaving_work() {
         let mut state = FieldState::default();
+        let mut text = crate::menu::text_codes::MenuTextState::default();
         let mut wipe = WipeState::default();
         let mut scene_request = SceneRequest::default();
         let mut host = Host {
@@ -373,7 +391,7 @@ mod tests {
         assert_eq!(state.field_effect.corners[0].y, 768);
         assert_eq!(state.field_effect.corners[0].step_x, (512 - 256) / 2);
         assert_eq!(state.field_effect.corners[0].step_y, (1024 - 768) / 2);
-        let next = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 20);
+        let next = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 20);
         assert_eq!(next.at, 20);
         assert_eq!(state.field_leaves.way, WAY_SCENE);
         assert_eq!(state.field_leaves.number, 0);
@@ -381,49 +399,49 @@ mod tests {
         state.script_data[32] = 10;
         state.script_data[33] = 20;
         state.script_data[34] = 30;
-        let next = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 30);
+        let next = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 30);
         assert_eq!(next.at, 35);
         assert_eq!(state.field_effect.number, EFFECT_LIGHT_GROWS);
         assert_eq!(state.field_effect.circle_x, 10);
         assert_eq!(state.field_effect.last_radius, 30);
         state.field_effect.number = EFFECT_NONE;
         state.script_data[41] = 0x92;
-        let next = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 40);
+        let next = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 40);
         assert!(!next.more);
         assert_eq!(next.at, 40);
         assert_eq!(state.field_effect.number, EFFECT_GATE);
         assert_eq!(state.field_effect.gate_way, WipeWay::Covers as u8);
         state.field_effect.gate_way = WipeWay::Rests as u8;
-        let next = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 40);
+        let next = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 40);
         assert_eq!(next.at, 42);
         assert_eq!(state.field_effect.number, EFFECT_NONE);
         state.field_screen.brightness = 10;
         state.script_data[51] = 0x94;
-        let _ = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 50);
+        let _ = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 50);
         state.field_effect.gate_way = WipeWay::Rests as u8;
         state.field_effect.number = EFFECT_GATE;
         state.field_effect.gate_form = GateForm::OpensToBlack as u8;
-        let _ = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 50);
+        let _ = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 50);
         assert_eq!(state.field_screen.brightness, 0);
         state.script_data[61] = 0x9E;
         state.field_effect.number = EFFECT_NONE;
-        let next = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 60);
+        let next = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 60);
         assert!(!next.more);
         assert_eq!(state.field_effect.number, EFFECT_CIRCLE_SHOWS_LAYER);
         state.field_effect.number = EFFECT_RESTS;
-        let next = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 60);
+        let next = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 60);
         assert_eq!(next.at, 62);
         assert_eq!(host.marked, None);
         state.script_data[71] = 0x9F;
-        let next = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 70);
+        let next = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 70);
         assert_eq!(next.at, 72);
         assert_eq!(host.marked, Some(70));
         state.field_party.push_under_way = true;
         state.script_data[81] = 0x9D;
-        let _ = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 80);
+        let _ = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 80);
         assert!(!state.field_party.push_under_way);
         state.script_data[91] = 0x96;
-        let _ = event_special_scene(&mut state, &mut scene_request, &mut wipe, &mut host, 90);
+        let _ = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 90);
         assert_eq!(state.field_leaves.way, WAY_POWER_ON);
         let mut chain = FlowChain::new();
         let flow = event_leave_for_scene(

@@ -27,7 +27,12 @@ const SAVED_GAMES: u8 = 2;
 pub trait FieldJobsHost {
     fn menu_save_check(&mut self, text: &mut MenuTextState, place: u8) -> u8;
     fn saved_common_write(&mut self, text: &MenuTextState);
-    fn menu_update_party(&mut self, game: &mut Game, text: &mut MenuTextState);
+    fn menu_update_party(
+        &mut self,
+        game: &mut Game,
+        text: &mut MenuTextState,
+        screen_colours: &mut [u16; 256],
+    );
 }
 
 fn menu_find_in_order(game: &Game, character: u8, places: usize) -> usize {
@@ -84,6 +89,7 @@ fn put_with_waiting(game: &mut Game, mut character: u8) {
 pub fn menu_put_in_party(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     character: u8,
     host: &mut dyn FieldJobsHost,
 ) {
@@ -99,7 +105,7 @@ pub fn menu_put_in_party(
         game.march[PARTY - 1] = character;
         put_with_waiting(game, replaced);
     }
-    host.menu_update_party(game, text);
+    host.menu_update_party(game, text, screen_colours);
 }
 
 /// `MenuTakeFromParty`: takes a character out of the active three, to those
@@ -107,6 +113,7 @@ pub fn menu_put_in_party(
 pub fn menu_take_from_party(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     character: u8,
     host: &mut dyn FieldJobsHost,
 ) {
@@ -120,18 +127,19 @@ pub fn menu_take_from_party(
         game.march[PARTY - 1] |= NOBODY;
         put_with_waiting(game, character);
     }
-    host.menu_update_party(game, text);
+    host.menu_update_party(game, text, screen_colours);
 }
 
 /// `MenuPutWithWaiting`: puts a character before all who wait.
 pub fn menu_put_with_waiting(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     character: u8,
     host: &mut dyn FieldJobsHost,
 ) {
     put_with_waiting(game, character);
-    host.menu_update_party(game, text);
+    host.menu_update_party(game, text, screen_colours);
 }
 
 /// `MenuJoin`: lets a character join, on the first free place among those who
@@ -139,6 +147,7 @@ pub fn menu_put_with_waiting(
 pub fn menu_join(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     character: u8,
     host: &mut dyn FieldJobsHost,
 ) {
@@ -151,18 +160,19 @@ pub fn menu_join(
             menu_take_place(game, character, place);
         }
     }
-    host.menu_update_party(game, text);
+    host.menu_update_party(game, text, screen_colours);
 }
 
 /// `MenuGoAway`: has a character go away.
 pub fn menu_go_away(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     character: u8,
     host: &mut dyn FieldJobsHost,
 ) {
     leave_place(game, character);
-    host.menu_update_party(game, text);
+    host.menu_update_party(game, text, screen_colours);
 }
 
 /// `MenuFillHitPointsOne`: fills one character's hit points: his own most,
@@ -182,24 +192,26 @@ pub fn menu_fill_hit_points_one(of: &mut Character) {
 pub fn menu_fill_hit_points(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldJobsHost,
 ) {
     for character in &mut game.characters {
         menu_fill_hit_points_one(character);
     }
-    host.menu_update_party(game, text);
+    host.menu_update_party(game, text, screen_colours);
 }
 
 /// `MenuFillMagicPoints`: fills everybody's magic points.
 pub fn menu_fill_magic_points(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldJobsHost,
 ) {
     for character in &mut game.characters {
         character.mp = character.mp_most;
     }
-    host.menu_update_party(game, text);
+    host.menu_update_party(game, text, screen_colours);
 }
 
 /// `MenuSetSavedMark`: notes beside the saved games that a game was finished.
@@ -245,6 +257,7 @@ pub fn menu_look_for_saved_games(
 pub fn menu_equip_for_field(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     item: u8,
     character: u8,
     host: &mut dyn FieldJobsHost,
@@ -279,7 +292,7 @@ pub fn menu_equip_for_field(
         menu_fill_hit_points_one(&mut who);
         game.characters[who_index] = who;
     }
-    host.menu_update_party(game, text);
+    host.menu_update_party(game, text, screen_colours);
 }
 
 /// `MenuCountItem`: tells how many of an item are in the bag.
@@ -316,9 +329,15 @@ mod tests {
         fn saved_common_write(&mut self, _text: &MenuTextState) {
             self.writes += 1;
         }
-        fn menu_update_party(&mut self, game: &mut Game, _text: &mut MenuTextState) {
+        fn menu_update_party(
+            &mut self,
+            game: &mut Game,
+            _text: &mut MenuTextState,
+            screen_colours: &mut [u16; 256],
+        ) {
             self.updates += 1;
             game.accessories_worn[0] = 0x80;
+            screen_colours[0] = 0x1234;
         }
     }
 
@@ -326,6 +345,7 @@ mod tests {
     fn party_jobs_healing_and_equipment_work() {
         let mut game = Game::default();
         let mut text = MenuTextState::default();
+        let mut screen = [0u16; 256];
         let mut host = Host {
             updates: 0,
             writes: 0,
@@ -333,37 +353,37 @@ mod tests {
         game.march = [NOBODY; MARCHERS];
         game.characters[0].hp_most = 800;
         game.characters[0].accessory = ACCESSORY_HALF_MORE_LIFE;
-        menu_put_in_party(&mut game, &mut text, 0, &mut host);
+        menu_put_in_party(&mut game, &mut text, &mut screen, 0, &mut host);
         assert!(menu_is_in_party(&game, 0));
-        menu_put_in_party(&mut game, &mut text, 1, &mut host);
-        menu_put_in_party(&mut game, &mut text, 2, &mut host);
-        menu_put_in_party(&mut game, &mut text, 3, &mut host);
+        menu_put_in_party(&mut game, &mut text, &mut screen, 1, &mut host);
+        menu_put_in_party(&mut game, &mut text, &mut screen, 2, &mut host);
+        menu_put_in_party(&mut game, &mut text, &mut screen, 3, &mut host);
         assert_eq!(game.march[0], 0);
         assert_eq!(game.march[1], 1);
         assert_eq!(game.march[2], 3);
         assert_eq!(game.march[3], 2);
         assert!(menu_is_with_us(&game, 2));
-        menu_take_from_party(&mut game, &mut text, 1, &mut host);
+        menu_take_from_party(&mut game, &mut text, &mut screen, 1, &mut host);
         assert_eq!(game.march[0], 0);
         assert_eq!(game.march[1], 3);
         assert!(!menu_is_in_party(&game, 1));
-        menu_join(&mut game, &mut text, 1, &mut host);
-        menu_go_away(&mut game, &mut text, 3, &mut host);
+        menu_join(&mut game, &mut text, &mut screen, 1, &mut host);
+        menu_go_away(&mut game, &mut text, &mut screen, 3, &mut host);
         assert!(!menu_is_with_us(&game, 3));
-        menu_fill_hit_points(&mut game, &mut text, &mut host);
+        menu_fill_hit_points(&mut game, &mut text, &mut screen, &mut host);
         assert_eq!(game.characters[0].hp, 999);
         game.characters[0].mp_most = 12;
-        menu_fill_magic_points(&mut game, &mut text, &mut host);
+        menu_fill_magic_points(&mut game, &mut text, &mut screen, &mut host);
         assert_eq!(game.characters[0].mp, 12);
 
         game.bag_items[0] = 2;
         game.bag_counts[0] = 1;
         game.characters[0].weapon = 1;
-        menu_equip_for_field(&mut game, &mut text, 2, 0, &mut host);
+        menu_equip_for_field(&mut game, &mut text, &mut screen, 2, 0, &mut host);
         assert_eq!(game.bag_counts[0], 0);
         assert_eq!(menu_count_item(&game, 1), 1);
         assert_eq!(menu_count_item(&game, 2), 0);
-        menu_equip_for_field(&mut game, &mut text, 0, 0, &mut host);
+        menu_equip_for_field(&mut game, &mut text, &mut screen, 0, 0, &mut host);
         assert_eq!(game.characters[0].weapon, 0);
         menu_set_saved_mark(&mut text, &mut host);
         assert!(text.saved_new_game_plus);

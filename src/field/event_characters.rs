@@ -17,12 +17,20 @@ const BATTLE_PLACES: i32 = 8;
 
 /// What the character commands ask of the colours and poses.
 pub trait FieldCharacterHost {
-    fn object_load_colours(&mut self, state: &mut FieldState, object: usize);
+    fn object_load_colours(
+        &mut self,
+        state: &mut FieldState,
+        screen_colours: &mut [u16; 256],
+        shown_colours: &mut [u16; 256],
+        object: usize,
+    );
     fn object_pose_make(&mut self, state: &mut FieldState, object: usize);
 }
 
 fn make_object(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     host: &mut dyn FieldCharacterHost,
     object_type: u8,
     kind: u8,
@@ -42,7 +50,7 @@ fn make_object(
         object.facing = FACE_DOWN;
         object.solid = true;
     }
-    host.object_load_colours(state, current);
+    host.object_load_colours(state, screen_colours, shown_colours, current);
 }
 
 fn put_at_entrance(state: &mut FieldState, game: &Game) {
@@ -90,6 +98,8 @@ fn put_behind_leader(state: &mut FieldState, game: &Game) {
 
 fn place_character(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
@@ -112,7 +122,7 @@ fn place_character(
                 1 => OBJECT_SECOND,
                 _ => OBJECT_THIRD,
             };
-            make_object(state, host, object_type, character, look);
+            make_object(state, screen_colours, shown_colours, host, object_type, character, look);
             if let Some(object) = state.field_objects.get_mut(usize::from(current)) {
                 object.keeps_off_closed = false;
                 object.stops_for_objects = false;
@@ -136,111 +146,132 @@ fn place_character(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn load_named_character(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     character: CharacterNumber,
     at: u16,
 ) -> EventNext {
-    place_character(state, game, figures, host, character as u8);
+    place_character(state, screen_colours, shown_colours, game, figures, host, character as u8);
     event_go_on(at.wrapping_add(1))
 }
 
 /// `EventLoadCharacter0`: event command $57 (Crono).
 pub fn event_load_character0(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
-    load_named_character(state, game, figures, host, CharacterNumber::Crono, at)
+    load_named_character(state, screen_colours, shown_colours, game, figures, host, CharacterNumber::Crono, at)
 }
 
 /// `EventLoadCharacter1`: event command $5C (Marle).
 pub fn event_load_character1(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
-    load_named_character(state, game, figures, host, CharacterNumber::Marle, at)
+    load_named_character(state, screen_colours, shown_colours, game, figures, host, CharacterNumber::Marle, at)
 }
 
 /// `EventLoadCharacter2`: event command $62 (Lucca).
 pub fn event_load_character2(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
-    load_named_character(state, game, figures, host, CharacterNumber::Lucca, at)
+    load_named_character(state, screen_colours, shown_colours, game, figures, host, CharacterNumber::Lucca, at)
 }
 
 /// `EventLoadCharacter3`: event command $6A (Robo).
 pub fn event_load_character3(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
-    load_named_character(state, game, figures, host, CharacterNumber::Robo, at)
+    load_named_character(state, screen_colours, shown_colours, game, figures, host, CharacterNumber::Robo, at)
 }
 
 /// `EventLoadCharacter4`: event command $68 (Frog).
 pub fn event_load_character4(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
-    load_named_character(state, game, figures, host, CharacterNumber::Frog, at)
+    load_named_character(state, screen_colours, shown_colours, game, figures, host, CharacterNumber::Frog, at)
 }
 
 /// `EventLoadCharacter5`: event command $6C (Ayla).
 pub fn event_load_character5(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
-    load_named_character(state, game, figures, host, CharacterNumber::Ayla, at)
+    load_named_character(state, screen_colours, shown_colours, game, figures, host, CharacterNumber::Ayla, at)
 }
 
 /// `EventLoadCharacter6`: event command $6D (Magus).
 pub fn event_load_character6(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
-    load_named_character(state, game, figures, host, CharacterNumber::Magus, at)
+    load_named_character(state, screen_colours, shown_colours, game, figures, host, CharacterNumber::Magus, at)
 }
 
 /// `EventLoadCharacter`: event command $80.
 pub fn event_load_character(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     game: &Game,
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
     let character = event_byte(state, at.wrapping_add(1));
-    place_character(state, game, figures, host, character);
+    place_character(state, screen_colours, shown_colours, game, figures, host, character);
     event_go_on(at.wrapping_add(2))
 }
 
 /// `EventLoadCharacterApart`: event command $81.
 pub fn event_load_character_apart(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
@@ -249,7 +280,7 @@ pub fn event_load_character_apart(
     if usize::from(character) < CHARACTER_LOOKS
         && let Some(look) = figures.character_looks.get(usize::from(character))
     {
-        make_object(state, host, OBJECT_APART, character, *look);
+        make_object(state, screen_colours, shown_colours, host, OBJECT_APART, character, *look);
     }
     event_go_on(at.wrapping_add(2))
 }
@@ -257,13 +288,15 @@ pub fn event_load_character_apart(
 /// `EventLoadPerson`: event command $82.
 pub fn event_load_person(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
 ) -> EventNext {
     let person = event_byte(state, at.wrapping_add(1));
     if let Some(look) = figures.person_looks.get(usize::from(person)) {
-        make_object(state, host, OBJECT_PERSON, person, *look);
+        make_object(state, screen_colours, shown_colours, host, OBJECT_PERSON, person, *look);
     }
     event_go_on(at.wrapping_add(2))
 }
@@ -271,6 +304,8 @@ pub fn event_load_person(
 /// `EventLoadEnemy`: event command $83.
 pub fn event_load_enemy(
     state: &mut FieldState,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
     figures: &FieldFiguresTables<'_>,
     host: &mut dyn FieldCharacterHost,
     at: u16,
@@ -284,7 +319,7 @@ pub fn event_load_enemy(
         } else {
             OBJECT_ENEMY
         };
-        make_object(state, host, object_type, enemy, *look);
+        make_object(state, screen_colours, shown_colours, host, object_type, enemy, *look);
         let current = usize::from(state.current_object);
         if let Some(object) = state.field_objects.get_mut(current) {
             object.battle_place = if (0..BATTLE_PLACES).contains(&place) {
@@ -314,7 +349,13 @@ mod tests {
         posed: Vec<usize>,
     }
     impl FieldCharacterHost for Host {
-        fn object_load_colours(&mut self, _state: &mut FieldState, object: usize) {
+        fn object_load_colours(
+            &mut self,
+            _state: &mut FieldState,
+            _screen: &mut [u16; 256],
+            _shown: &mut [u16; 256],
+            object: usize,
+        ) {
             self.loaded.push(object);
         }
         fn object_pose_make(&mut self, _state: &mut FieldState, object: usize) {
@@ -351,6 +392,8 @@ mod tests {
     #[test]
     fn character_commands_place_party_person_and_enemy_objects() {
         let mut state = FieldState::default();
+        let mut screen = [0u16; 256];
+        let mut shown = [0u16; 256];
         let mut game = Game::default();
         let figures = tables();
         let mut host = Host {
@@ -363,7 +406,7 @@ mod tests {
         game.arrival.y = 3;
         game.arrival.facing = 0x80 | 0x04 | 0x08 | 1;
         state.current_object = 0;
-        let next = event_load_character0(&mut state, &game, &figures, &mut host, 0);
+        let next = event_load_character0(&mut state, &mut screen, &mut shown, &game, &figures, &mut host, 0);
         assert_eq!(next.at, 1);
         assert_eq!(state.field_objects[0].object_type, OBJECT_LEADER);
         assert_eq!(state.field_objects[0].kind, 0);
@@ -383,7 +426,7 @@ mod tests {
         state.field_party.placed = 1;
         state.current_object = 1;
         state.field_objects[1].pose_ticks = 5;
-        let next = event_load_character1(&mut state, &game, &figures, &mut host, 0);
+        let next = event_load_character1(&mut state, &mut screen, &mut shown, &game, &figures, &mut host, 0);
         assert_eq!(next.at, 1);
         assert_eq!(state.field_objects[1].object_type, OBJECT_SECOND);
         assert_eq!(state.field_objects[1].kind, 1);
@@ -395,32 +438,32 @@ mod tests {
         assert_eq!(state.field_objects[1].facing, FACE_DOWN);
         assert!(state.field_party.trail_places.iter().all(|&place| place == 0));
         state.current_object = 2;
-        let next = event_load_character2(&mut state, &game, &figures, &mut host, 0);
+        let next = event_load_character2(&mut state, &mut screen, &mut shown, &game, &figures, &mut host, 0);
         assert_eq!(next.at, 1);
         assert!(state.field_objects[2].out_of_play);
         assert_eq!(state.field_objects[2].kind, 2);
         state.current_object = 3;
         state.script_data[1] = 6;
-        let next = event_load_character_apart(&mut state, &figures, &mut host, 0);
+        let next = event_load_character_apart(&mut state, &mut screen, &mut shown, &figures, &mut host, 0);
         assert_eq!(next.at, 2);
         assert_eq!(state.field_objects[3].object_type, OBJECT_APART);
         assert_eq!(state.field_objects[3].kind, 6);
         assert_eq!(state.field_objects[3].look.figure, 7);
         state.script_data[11] = 0;
-        let next = event_load_person(&mut state, &figures, &mut host, 10);
+        let next = event_load_person(&mut state, &mut screen, &mut shown, &figures, &mut host, 10);
         assert_eq!(next.at, 12);
         assert_eq!(state.field_objects[3].object_type, OBJECT_PERSON);
         assert_eq!(state.field_objects[3].look.figure, 9);
         state.script_data[21] = 0;
         state.script_data[22] = 5;
-        let next = event_load_enemy(&mut state, &figures, &mut host, 20);
+        let next = event_load_enemy(&mut state, &mut screen, &mut shown, &figures, &mut host, 20);
         assert_eq!(next.at, 23);
         assert_eq!(state.field_objects[3].object_type, OBJECT_ENEMY);
         assert_eq!(state.field_objects[3].battle_place, 2);
         assert_eq!(state.field_objects[3].look.figure, 10);
         state.script_data[31] = 1;
         state.script_data[32] = 0x80;
-        let next = event_load_enemy(&mut state, &figures, &mut host, 30);
+        let next = event_load_enemy(&mut state, &mut screen, &mut shown, &figures, &mut host, 30);
         assert_eq!(next.at, 33);
         assert_eq!(state.field_objects[3].object_type, OBJECT_ENEMY_STAYS);
         assert_eq!(state.field_objects[3].battle_place, NO_OBJECT);

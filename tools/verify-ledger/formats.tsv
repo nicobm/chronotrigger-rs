@@ -32,3 +32,4 @@ pure-Rust repository guard	repo	test:tools/repo_guard.rs::repository_contains_on
 data-free repository guard	repo	test:tools/repo_guard.rs::no_game_data_or_rom_files_in_repo	No ROM/game.dat/save data or binary magic files committed
 startup diagnostics and failure log	core	test:src/startup.rs::failure_log_contains_report_and_is_capped_at_8kib	Seven-line startup report and 8 KiB-bounded failure log formatting
 field event command dispatch	core	test:src/field/event_dispatch.rs::commands_dispatch_through_the_context	All 231 EventCommand variants dispatch through FieldCommandContext; variables, memory, flags, sound, facing, waits and special scenes checked
+runtime field script execution	core	test:src/runtime/mod.rs::runtime_starts_a_place_script_through_its_objects	GameRuntime splits disjoint state borrows, executes real field commands with FieldHost, starts place objects and runs object queues

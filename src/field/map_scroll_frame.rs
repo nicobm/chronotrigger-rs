@@ -259,13 +259,13 @@ mod tests {
         waiting: usize,
     }
     impl MapHost for Host {
-        fn field_screen_show(&mut self) {}
-        fn map_draw_waiting(&mut self) {
+        fn field_screen_show(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen, _shown: &[u16; 256]) {}
+        fn map_draw_waiting(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen) {
             self.waiting += 1;
         }
-        fn map_draw_tiles(&mut self, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
+        fn map_draw_tiles(&mut self, _field_map: &crate::field::FieldMap, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
         fn map_tiles_wait(&mut self, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
-        fn map_sides_follow(&mut self, _copy: &MapCopy) {}
+        fn map_sides_follow(&mut self, _field_map: &crate::field::FieldMap, _copy: &MapCopy) {}
     }
 
     fn open_map() -> FieldMap {

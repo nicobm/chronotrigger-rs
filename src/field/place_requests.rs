@@ -238,6 +238,8 @@ fn change_map(
             map_draw_copy(
                 &copy,
                 state.field_requests.layers_to_redraw,
+                &*field_map,
+                &state.field_screen,
                 map_host,
             );
             state.field_requests.layers_to_redraw = 0;
@@ -428,12 +430,13 @@ mod tests {
     }
 
     impl MapHost for MapRec {
-        fn field_screen_show(&mut self) {}
-        fn map_draw_waiting(&mut self) {
+        fn field_screen_show(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen, _shown: &[u16; 256]) {}
+        fn map_draw_waiting(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen) {
             self.waits += 1;
         }
         fn map_draw_tiles(
             &mut self,
+            _field_map: &crate::field::FieldMap,
             layer: usize,
             column: i32,
             row: i32,
@@ -451,7 +454,7 @@ mod tests {
             _rows: i32,
         ) {
         }
-        fn map_sides_follow(&mut self, _copy: &MapCopy) {}
+        fn map_sides_follow(&mut self, _field_map: &crate::field::FieldMap, _copy: &MapCopy) {}
     }
 
     struct MusicRec {

@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 786 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 790 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 93.37% verified;
   every non-excluded reference C file has a row and all are verified. Phone
@@ -206,11 +206,16 @@ is committed.
     field/menu/scene/battle/pause/movie/quick-save states and video resources)
     and implements the movie `MovieHost`/`MovieQualityHost` boundaries;
     `src/runtime/field_host.rs` implements the real field callbacks (jobs,
-    characters, dialogue, functions, layer/map clearing, sound, party,
-    formation, player control) over shared runtime state. `FieldJobsHost` and
-    `MenuOpenHost` now pass mutable `Game` where the reference updates party
-    equipment/accessories. The map callback host and remaining subsystem hosts
-    are wired next.
+    characters, dialogue, functions, layer/map drawing, sound, party,
+    formation, player control, save mark) over shared runtime state, and
+    `src/runtime/field_run.rs` runs field place/object scripts through the
+    command dispatcher (`FieldEventRunner`, `FieldStartHost`,
+    `FieldEventRunHost`). Map callbacks now explicitly carry the `FieldMap`
+    and screen palette instead of relying on globals; palette/walk-step
+    arguments are passed through callbacks to keep runtime borrows disjoint.
+    `FieldJobsHost` and `MenuOpenHost` pass mutable `Game` where the reference
+    updates party equipment/accessories. Next: wire `FieldPlaceSetupHost` and
+    the field main-loop/requests/leave-scene hosts, then scenes and menus.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

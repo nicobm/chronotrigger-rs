@@ -101,11 +101,12 @@ pub fn event_restore_all(
     _state: &FieldState,
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldJobsHost,
     at: u16,
 ) -> EventNext {
-    menu_fill_hit_points(game, text, host);
-    menu_fill_magic_points(game, text, host);
+    menu_fill_hit_points(game, text, screen_colours, host);
+    menu_fill_magic_points(game, text, screen_colours, host);
     event_stop(at.wrapping_add(1))
 }
 
@@ -114,10 +115,11 @@ pub fn event_restore_hit_points(
     _state: &FieldState,
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldJobsHost,
     at: u16,
 ) -> EventNext {
-    menu_fill_hit_points(game, text, host);
+    menu_fill_hit_points(game, text, screen_colours, host);
     event_stop(at.wrapping_add(1))
 }
 
@@ -126,10 +128,11 @@ pub fn event_restore_magic_points(
     _state: &FieldState,
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     host: &mut dyn FieldJobsHost,
     at: u16,
 ) -> EventNext {
-    menu_fill_magic_points(game, text, host);
+    menu_fill_magic_points(game, text, screen_colours, host);
     event_stop(at.wrapping_add(1))
 }
 
@@ -158,7 +161,12 @@ mod tests {
         fn menu_save_check(&mut self, _text: &mut MenuTextState, _place: u8) -> u8 {
             0
         }
-        fn menu_update_party(&mut self, _game: &mut Game, _text: &mut MenuTextState) {
+        fn menu_update_party(
+            &mut self,
+            _game: &mut Game,
+            _text: &mut MenuTextState,
+            _screen_colours: &mut [u16; 256],
+        ) {
             self.updates += 1;
         }
         fn saved_common_write(&mut self, _text: &MenuTextState) {
@@ -171,6 +179,7 @@ mod tests {
         let mut state = FieldState::default();
         let mut game = Game::default();
         let mut text = MenuTextState::default();
+        let mut screen = [0u16; 256];
         let mut host = Host {
             updates: 0,
             marks: 0,
@@ -203,13 +212,13 @@ mod tests {
         game.characters[0].hp = 10;
         game.characters[0].mp_most = 20;
         game.characters[0].mp = 1;
-        let next = event_restore_all(&state, &mut game, &mut text, &mut host, 0);
+        let next = event_restore_all(&state, &mut game, &mut text, &mut screen, &mut host, 0);
         assert_eq!(next.at, 1);
         assert_eq!(game.characters[0].hp, 100);
         assert_eq!(game.characters[0].mp, 20);
         assert_eq!(host.updates, 2);
-        let _ = event_restore_hit_points(&state, &mut game, &mut text, &mut host, 0);
-        let _ = event_restore_magic_points(&state, &mut game, &mut text, &mut host, 0);
+        let _ = event_restore_hit_points(&state, &mut game, &mut text, &mut screen, &mut host, 0);
+        let _ = event_restore_magic_points(&state, &mut game, &mut text, &mut screen, &mut host, 0);
         assert_eq!(host.updates, 4);
         let _ = event_mark_save_memory(&state, &mut text, &mut host, 0);
         assert_eq!(host.marks, 1);

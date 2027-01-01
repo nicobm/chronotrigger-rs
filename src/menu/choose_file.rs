@@ -696,6 +696,7 @@ pub fn menu_file_finished_step(
         menu_save_read_new_game(
             &mut state.save_files,
             text,
+            &mut picture.colours,
             game,
             language,
             first_names,
@@ -816,7 +817,12 @@ mod tests {
             1
         }
         fn saved_common_write(&mut self, _text: &MenuTextState) {}
-        fn menu_update_party(&mut self, _game: &mut Game, _text: &mut MenuTextState) {}
+        fn menu_update_party(
+            &mut self,
+            _game: &mut Game,
+            _text: &mut MenuTextState,
+            _screen: &mut [u16; 256],
+        ) {}
     }
     impl ChooseFileHost for Host {
         fn menu_read_buttons(&mut self, state: &mut MenuState) {

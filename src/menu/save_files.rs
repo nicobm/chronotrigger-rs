@@ -708,6 +708,7 @@ pub fn menu_save_delete(
 fn put_on_first_gear(
     game: &mut Game,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     start_characters: &[Character],
     host: &mut dyn FieldJobsHost,
 ) {
@@ -726,7 +727,7 @@ fn put_on_first_gear(
         for &class in ORDER.iter().skip(from) {
             let item = worn_item(first, class);
             if item != 0 {
-                menu_equip_for_field(game, text, item, character, host);
+                menu_equip_for_field(game, text, screen_colours, item, character, host);
             }
         }
     }
@@ -738,6 +739,7 @@ fn put_on_first_gear(
 pub fn menu_save_read_new_game(
     state: &mut MenuSaveFilesState,
     text: &mut MenuTextState,
+    screen_colours: &mut [u16; 256],
     game: &mut Game,
     language: &LanguageState,
     first_names: &[[u8; NAME_LETTERS]; NAMES],
@@ -770,9 +772,9 @@ pub fn menu_save_read_new_game(
     ) {
         *to = *taught;
     }
-    put_on_first_gear(game, text, start_characters, host);
-    menu_fill_hit_points(game, text, host);
-    menu_fill_magic_points(game, text, host);
+    put_on_first_gear(game, text, screen_colours, start_characters, host);
+    menu_fill_hit_points(game, text, screen_colours, host);
+    menu_fill_magic_points(game, text, screen_colours, host);
     for place_in_bag in 0..BAG_PLACES {
         let item = game.bag_items[place_in_bag];
         if usize::from(item) < ITEMS
@@ -860,7 +862,12 @@ mod tests {
             SavedState::Never as u8
         }
         fn saved_common_write(&mut self, _text: &MenuTextState) {}
-        fn menu_update_party(&mut self, _game: &mut Game, _text: &mut MenuTextState) {}
+        fn menu_update_party(
+            &mut self,
+            _game: &mut Game,
+            _text: &mut MenuTextState,
+            _screen: &mut [u16; 256],
+        ) {}
     }
 
     fn filled_game() -> Game {
@@ -1089,9 +1096,11 @@ mod tests {
         let first_names = [[0u8; NAME_LETTERS]; NAMES];
         let mut game = Game::default();
         let mut host = Host;
+        let mut screen = [0u16; 256];
         menu_save_read_new_game(
             &mut state,
             &mut text,
+            &mut screen,
             &mut game,
             &language,
             &first_names,

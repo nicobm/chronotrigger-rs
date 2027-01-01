@@ -53,7 +53,7 @@ pub fn event_copy_map_piece(
 ) -> EventNext {
     let copy = copy_named(state, at);
     map_copy_block(field_map, &copy);
-    map_draw_copy_unseen(&copy, layers_changed(copy.parts), host);
+    map_draw_copy_unseen(&copy, layers_changed(copy.parts), &*field_map, &state.field_screen, host);
     event_stop(at.wrapping_add(8))
 }
 
@@ -194,13 +194,13 @@ mod tests {
         cleared: Vec<usize>,
     }
     impl MapHost for Host {
-        fn field_screen_show(&mut self) {}
-        fn map_draw_waiting(&mut self) {}
-        fn map_draw_tiles(&mut self, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
+        fn field_screen_show(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen, _shown: &[u16; 256]) {}
+        fn map_draw_waiting(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen) {}
+        fn map_draw_tiles(&mut self, _field_map: &crate::field::FieldMap, _l: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {}
         fn map_tiles_wait(&mut self, layer: usize, _c: i32, _r: i32, _cs: i32, _rs: i32) {
             self.wait.push(layer);
         }
-        fn map_sides_follow(&mut self, _copy: &MapCopy) {}
+        fn map_sides_follow(&mut self, _field_map: &crate::field::FieldMap, _copy: &MapCopy) {}
     }
     impl FieldLayerHost for Host {
         fn map_load_other_layer3_tiles(&mut self) {

@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 pub mod field_host;
+pub mod field_run;
 use std::time::Instant;
 
 use crate::battle::state::BattleState;
@@ -23,7 +24,8 @@ use crate::field::event_movies::FieldMoviesState;
 use crate::field::field_interrupts::FieldInterruptsState;
 use crate::field::field_video::FieldVideo;
 use crate::field::tile_animation::TileAnimationState;
-use crate::field::{FieldMap, FieldState, WalkStep};
+use crate::data::tables::field::PlaceRecord;
+use crate::field::{EventNext, FieldMap, FieldState, WalkStep};
 use crate::menu::text_codes::MenuTextState;
 use crate::menu::MenuState;
 use crate::movie::draw::MovieDrawer;
@@ -151,6 +153,9 @@ pub struct GameRuntime {
     pub tables: RuntimeTables,
     pub field_state: FieldState,
     pub field_map: FieldMap,
+    pub field_place: PlaceRecord,
+    pub field_place_index: usize,
+    pub first_names: [[u8; crate::system::game::NAME_LETTERS]; crate::system::game::NAMES],
     pub field_video: FieldVideo,
     pub field_interrupts: FieldInterruptsState,
     pub field_movies: FieldMoviesState,
@@ -180,6 +185,13 @@ impl GameRuntime {
     pub fn new(tables: RuntimeTables) -> Self {
         let mut state = AppState::new();
         state.tables = Some(tables.game_tables.clone());
+        let mut first_names = [[0u8; crate::system::game::NAME_LETTERS]; crate::system::game::NAMES];
+        for (slot, name) in first_names
+            .iter_mut()
+            .zip(tables.game_tables.first_names.iter())
+        {
+            *slot = *name;
+        }
         let mut resources = VideoResources::new();
         let field_video = FieldVideo::new(&mut resources);
         let scene_video = SceneVideo::new(&mut resources);
@@ -190,6 +202,9 @@ impl GameRuntime {
             tables,
             field_state: FieldState::default(),
             field_map: FieldMap::default(),
+            field_place: PlaceRecord::default(),
+            field_place_index: 0,
+            first_names,
             field_video,
             field_interrupts: FieldInterruptsState::default(),
             field_movies: FieldMoviesState::default(),
@@ -224,6 +239,12 @@ impl GameRuntime {
         let mut shown = self.movie_shown;
         movie_off(&mut shown, self);
         self.movie_shown = shown;
+    }
+
+    /// Runs one field event command over the runtime's state and shared
+    /// callbacks.
+    pub fn execute_field_command(&mut self, at: u16) -> EventNext {
+        crate::runtime::field_run::execute_command(self, at)
     }
 }
 
@@ -367,6 +388,89 @@ mod tests {
         assert!(!rt.movie_shows());
         assert_eq!(rt.tables.game_tables.place_records.len(), 0);
         assert_eq!(rt.tables.sides.side_set_of_place.len(), 0);
+    }
+
+    #[test]
+    fn runtime_executes_field_commands_with_real_hosts() {
+        let mut rt = runtime();
+        rt.state.run.controls.bindings = crate::input::controls::Bindings::default();
+        rt.field_state.script_data[0] = 0x4F; // EventSetByte
+        rt.field_state.script_data[1] = 0x34;
+        rt.field_state.script_data[2] = 7;
+        let next = rt.execute_field_command(0);
+        assert_eq!(next.at, 3);
+        assert_eq!(rt.field_state.event_variables[7] as u8, 0x34);
+
+        rt.field_state.script_data[10] = 0x50; // EventSetWord
+        rt.field_state.script_data[11] = 0x78;
+        rt.field_state.script_data[12] = 0x56;
+        rt.field_state.script_data[13] = 8;
+        assert_eq!(rt.execute_field_command(10).at, 14);
+        assert_eq!(rt.field_state.event_variables[8], 0x5678);
+
+        // A normal field command (face right) reaches the runtime object.
+        rt.field_state.current_object = 0;
+        rt.field_state.script_data[20] = 0x1D;
+        assert_eq!(rt.execute_field_command(20).at, 21);
+        assert_eq!(rt.field_state.field_objects[0].facing, 3);
+
+        // EventPlayMusic changes the game song and sends the sound request.
+        rt.field_state.script_data[30] = 0xEA;
+        rt.field_state.script_data[31] = 5;
+        assert_eq!(rt.execute_field_command(30).at, 32);
+        assert_eq!(rt.state.game.game.song, 5);
+    }
+
+    #[test]
+    fn runtime_starts_a_place_script_through_its_objects() {
+        use crate::data::format::BlockSet;
+        let mut tables = RuntimeTables::from_tables(GameTables::default());
+        let mut script = vec![0u8; 0x120];
+        script[0] = 1; // one object
+        script[1] = 0x00;
+        script[2] = 0x01; // object 0 function 0 -> 0x0100
+        script[3] = 0x08;
+        script[4] = 0x01; // object 0 function 1 (place script) -> 0x0108
+        script[0x101..0x105].copy_from_slice(&[0x4F, 0x01, 3, 0]);
+        script[0x109..0x10D].copy_from_slice(&[0x4F, 0x02, 2, 0]);
+        tables.scripts.place_scripts =
+            BlockSet::from_parts(vec![0, script.len() as u32], Box::leak(script.into_boxed_slice()));
+        let mut rt = GameRuntime::new(tables);
+        rt.start_field_place();
+        assert_eq!(rt.field_state.object_count, 1);
+        assert_eq!(rt.field_state.event_variables[3] as u8, 1);
+        assert_eq!(rt.field_state.event_variables[2] as u8, 2);
+    }
+
+    #[test]
+    fn runtime_runs_field_place_and_object_scripts() {
+        let mut rt = runtime();
+        // Object 0: function 0 at 0x100, function 1 (place script) at 0x110.
+        rt.field_state.script_data[0] = 0x00;
+        rt.field_state.script_data[1] = 0x01;
+        rt.field_state.script_data[2] = 0x10;
+        rt.field_state.script_data[3] = 0x01;
+        // Function 0: set byte 0x01 into variable 3, then end.
+        rt.field_state.script_data[0x100] = 0x4F;
+        rt.field_state.script_data[0x101] = 0x01;
+        rt.field_state.script_data[0x102] = 3;
+        rt.field_state.script_data[0x103] = 0;
+        // Main object turn: face right, then end.
+        rt.field_state.script_data[0x104] = 0x1D;
+        rt.field_state.script_data[0x105] = 0;
+        // Function 1: set byte 0x05 into variable 2, then end.
+        rt.field_state.script_data[0x110] = 0x4F;
+        rt.field_state.script_data[0x111] = 0x05;
+        rt.field_state.script_data[0x112] = 2;
+        rt.field_state.script_data[0x113] = 0;
+        rt.restart_field_object(0);
+        assert_eq!(rt.field_state.event_variables[3] as u8, 1);
+        rt.run_field_place_script();
+        assert_eq!(rt.field_state.event_variables[2] as u8, 5);
+        rt.field_state.object_count = 1;
+        rt.run_field_object_queue();
+        assert_eq!(rt.field_state.field_objects[0].facing, 3);
+        assert_eq!(rt.field_state.field_objects[0].script_at, 0x105);
     }
 
     #[test]

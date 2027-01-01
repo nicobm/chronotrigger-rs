@@ -4,7 +4,7 @@
 use crate::field::object_ahead::{object_column, object_row};
 use crate::field::object_move::object_is_party;
 use crate::field::{
-    event_function, event_stop, EventNext, FieldMap, FieldState, FACE_DOWN,
+    event_function, event_stop, EventNext, FieldMap, FieldState, WalkStep, FACE_DOWN,
     FACE_LEFT, FACE_RIGHT, FACE_UP, FACINGS, LAYER_1, NO_OBJECT, OBJECT_LEADER,
     OWN_SCRIPT_PUSH, OWN_SCRIPT_PUSH_TILE,
 };
@@ -19,8 +19,8 @@ pub trait FieldPlayerControlHost {
         level: u8,
         at: u16,
     );
-    fn party_leader_step(&mut self, state: &mut FieldState);
-    fn party_follower_step(&mut self, state: &mut FieldState, member: u8);
+    fn party_leader_step(&mut self, state: &mut FieldState, walk_step: &WalkStep);
+    fn party_follower_step(&mut self, state: &mut FieldState, member: u8, walk_step: &WalkStep);
 }
 
 fn push(
@@ -106,6 +106,7 @@ pub fn event_control(
     state: &mut FieldState,
     field_map: &FieldMap,
     field_view_align: u8,
+    walk_step: &WalkStep,
     host: &mut dyn FieldPlayerControlHost,
     at: u16,
 ) -> EventNext {
@@ -120,10 +121,10 @@ pub fn event_control(
         object.steps_left = 1;
     }
     if object.object_type != OBJECT_LEADER {
-        host.party_follower_step(state, object.object_type);
+        host.party_follower_step(state, object.object_type, walk_step);
         return event_stop(at);
     }
-    host.party_leader_step(state);
+    host.party_leader_step(state, walk_step);
     if state.field_party.talk != NO_OBJECT {
         touch(state, field_map, host, state.field_party.talk);
     }
@@ -135,10 +136,11 @@ pub fn event_control_once(
     state: &mut FieldState,
     field_map: &FieldMap,
     field_view_align: u8,
+    walk_step: &WalkStep,
     host: &mut dyn FieldPlayerControlHost,
     at: u16,
 ) -> EventNext {
-    let _ = event_control(state, field_map, field_view_align, host, at);
+    let _ = event_control(state, field_map, field_view_align, walk_step, host, at);
     event_stop(at.wrapping_add(1))
 }
 
@@ -166,10 +168,15 @@ mod tests {
         ) {
             self.begun.push((object, level, at));
         }
-        fn party_leader_step(&mut self, _state: &mut FieldState) {
+        fn party_leader_step(&mut self, _state: &mut FieldState, _walk_step: &WalkStep) {
             self.leader_steps += 1;
         }
-        fn party_follower_step(&mut self, _state: &mut FieldState, member: u8) {
+        fn party_follower_step(
+            &mut self,
+            _state: &mut FieldState,
+            member: u8,
+            _walk_step: &WalkStep,
+        ) {
             self.follower_steps.push(member);
         }
     }
@@ -210,7 +217,8 @@ mod tests {
             leader_steps: 0,
             follower_steps: Vec::new(),
         };
-        let next = event_control(&mut state, &map, 0, &mut host, 10);
+        let walk_step = WalkStep::default();
+        let next = event_control(&mut state, &map, 0, &walk_step, &mut host, 10);
         assert_eq!(next.at, 10);
         assert_eq!(state.field_objects[0].steps_left, 1);
         assert_eq!(host.leader_steps, 1);
@@ -218,7 +226,7 @@ mod tests {
         assert_eq!(state.script_data[usize::from(OWN_SCRIPT_PUSH_TILE) + 1], 1);
         assert!(!host.begun.is_empty());
         assert!(state.field_party.push_under_way);
-        let next = event_control_once(&mut state, &map, 0, &mut host, 10);
+        let next = event_control_once(&mut state, &map, 0, &walk_step, &mut host, 10);
         assert_eq!(next.at, 11);
     }
 }

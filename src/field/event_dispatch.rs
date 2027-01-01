@@ -144,7 +144,7 @@ use crate::field::event_party::FieldPartyHost;
 use crate::field::event_party_formation::FieldPartyFormationHost;
 use crate::field::event_player_control::FieldPlayerControlHost;
 use crate::field::event_sound::FieldSoundHost;
-use crate::field::event_special_scenes::FieldLeaveSceneHost;
+use crate::field::event_special_scenes::FieldSaveMarkHost;
 use crate::field::tile_animation::MovingTileState;
 use crate::state::SceneResult;
 use crate::system::game::{BattleRequest, Game, NAME_LETTERS, NAMES, SceneRequest};
@@ -165,7 +165,7 @@ pub trait FieldCommandHost:
     + FieldPartyFormationHost
     + FieldPlayerControlHost
     + FieldSoundHost
-    + FieldLeaveSceneHost
+    + FieldSaveMarkHost
 {
 }
 
@@ -182,7 +182,7 @@ impl<T> FieldCommandHost for T where
         + FieldPartyFormationHost
         + FieldPlayerControlHost
         + FieldSoundHost
-        + FieldLeaveSceneHost
+        + FieldSaveMarkHost
 {
 }
 
@@ -388,29 +388,29 @@ impl<'a, 't> FieldCommandContext<'a, 't> {
         EventCommand::EventGetFlagWord => { event_get_flag_word(self.state, &*self.game, at) }
         EventCommand::EventGetStory => { event_get_story(self.state, &*self.game, at) }
         EventCommand::EventSetFlagByte => { event_set_flag_byte(&*self.state, self.game, at) }
-        EventCommand::EventLoadCharacter0 => { event_load_character0(self.state, &*self.game, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacter0 => { event_load_character0(self.state, self.screen_colours, self.shown_colours, &*self.game, self.figures, &mut *self.host, at) }
         EventCommand::EventPutFlagByte => { event_put_flag_byte(self.state, self.game, at) }
         EventCommand::EventPutFlagWord => { event_put_flag_word(self.state, self.game, at) }
         EventCommand::EventSetStory => { event_set_story(&*self.state, self.game, at) }
         EventCommand::EventAddNumber => { event_add_number(self.state, at) }
-        EventCommand::EventLoadCharacter1 => { event_load_character1(self.state, &*self.game, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacter1 => { event_load_character1(self.state, self.screen_colours, self.shown_colours, &*self.game, self.figures, &mut *self.host, at) }
         EventCommand::EventAddByte => { event_add_byte(self.state, at) }
         EventCommand::EventAddWord => { event_add_word(self.state, at) }
         EventCommand::EventSubtractNumber => { event_subtract_number(self.state, at) }
         EventCommand::EventSubtractWord => { event_subtract_word(self.state, at) }
         EventCommand::EventSubtractByte => { event_subtract_byte(self.state, at) }
-        EventCommand::EventLoadCharacter2 => { event_load_character2(self.state, &*self.game, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacter2 => { event_load_character2(self.state, self.screen_colours, self.shown_colours, &*self.game, self.figures, &mut *self.host, at) }
         EventCommand::EventSetBit => { event_set_bit(self.state, at) }
         EventCommand::EventClearBit => { event_clear_bit(self.state, at) }
         EventCommand::EventSetFlag => { event_set_flag(&*self.state, self.game, at) }
         EventCommand::EventClearFlag => { event_clear_flag(&*self.state, self.game, at) }
         EventCommand::EventAndNumber => { event_and_number(self.state, at) }
-        EventCommand::EventLoadCharacter4 => { event_load_character4(self.state, &*self.game, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacter4 => { event_load_character4(self.state, self.screen_colours, self.shown_colours, &*self.game, self.figures, &mut *self.host, at) }
         EventCommand::EventOrNumber => { event_or_number(self.state, at) }
-        EventCommand::EventLoadCharacter3 => { event_load_character3(self.state, &*self.game, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacter3 => { event_load_character3(self.state, self.screen_colours, self.shown_colours, &*self.game, self.figures, &mut *self.host, at) }
         EventCommand::EventXorNumber => { event_xor_number(self.state, at) }
-        EventCommand::EventLoadCharacter5 => { event_load_character5(self.state, &*self.game, self.figures, &mut *self.host, at) }
-        EventCommand::EventLoadCharacter6 => { event_load_character6(self.state, &*self.game, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacter5 => { event_load_character5(self.state, self.screen_colours, self.shown_colours, &*self.game, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacter6 => { event_load_character6(self.state, self.screen_colours, self.shown_colours, &*self.game, self.figures, &mut *self.host, at) }
         EventCommand::EventShiftRight => { event_shift_right(self.state, at) }
         EventCommand::EventIncrementByte => { event_increment_byte(self.state, at) }
         EventCommand::EventIncrementWord => { event_increment_word(self.state, at) }
@@ -424,10 +424,10 @@ impl<'a, 't> FieldCommandContext<'a, 't> {
         EventCommand::EventHideOther => { event_hide_other(self.state, at) }
         EventCommand::EventHideObject80 => { event_hide_object80(self.state, at) }
         EventCommand::EventRandom => { event_random(self.state, &self.tables.random_numbers, at) }
-        EventCommand::EventLoadCharacter => { event_load_character(self.state, &*self.game, self.figures, &mut *self.host, at) }
-        EventCommand::EventLoadCharacterApart => { event_load_character_apart(self.state, self.figures, &mut *self.host, at) }
-        EventCommand::EventLoadPerson => { event_load_person(self.state, self.figures, &mut *self.host, at) }
-        EventCommand::EventLoadEnemy => { event_load_enemy(self.state, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacter => { event_load_character(self.state, self.screen_colours, self.shown_colours, &*self.game, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadCharacterApart => { event_load_character_apart(self.state, self.screen_colours, self.shown_colours, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadPerson => { event_load_person(self.state, self.screen_colours, self.shown_colours, self.figures, &mut *self.host, at) }
+        EventCommand::EventLoadEnemy => { event_load_enemy(self.state, self.screen_colours, self.shown_colours, self.figures, &mut *self.host, at) }
         EventCommand::EventSetSolidity => { event_set_solidity(self.state, at) }
         EventCommand::EventSetScriptSpeed => { event_set_script_speed(self.state, at) }
         EventCommand::EventObjectPaletteEffect => { let (figures, places, screen, moving) = (self.figures, self.places, self.screen_tables, self.moving_tables); let colours = colours_of(figures, places, screen, moving); event_object_palette_effect(self.state, self.screen_colours, self.shown_colours, &colours, at) }
@@ -463,8 +463,8 @@ impl<'a, 't> FieldCommandContext<'a, 't> {
         EventCommand::EventShowStillPicture => { event_show_still_picture(self.state, at) }
         EventCommand::EventWait => { event_wait(self.state, at) }
         EventCommand::EventResetAnimation => { event_reset_animation(self.state, at) }
-        EventCommand::EventControlOnce => { event_control_once(self.state, &*self.field_map, self.state.field_view_align, &mut *self.host, at) }
-        EventCommand::EventControl => { event_control(self.state, &*self.field_map, self.state.field_view_align, &mut *self.host, at) }
+        EventCommand::EventControlOnce => { event_control_once(self.state, &*self.field_map, self.state.field_view_align, &*self.walk_step, &mut *self.host, at) }
+        EventCommand::EventControl => { event_control(self.state, &*self.field_map, self.state.field_view_align, &*self.walk_step, &mut *self.host, at) }
         EventCommand::EventEndTurn => { event_end_turn(at) }
         EventCommand::EventStayHere => { event_stay_here(at) }
         EventCommand::EventLoopStanding => { event_loop_standing(self.state, at) }
@@ -492,12 +492,12 @@ impl<'a, 't> FieldCommandContext<'a, 't> {
         EventCommand::EventAddMoney => { event_add_money(&*self.state, self.game, at) }
         EventCommand::EventRemoveMoney => { event_remove_money(&*self.state, self.game, at) }
         EventCommand::EventIfAvailable => { event_if_available(&*self.state, &*self.game, at) }
-        EventCommand::EventMakeAvailable => { event_make_available(&*self.state, self.game, self.menu_text, &mut *self.host, at) }
-        EventCommand::EventMakeUnavailable => { event_make_unavailable(&*self.state, self.game, self.menu_text, &mut *self.host, at) }
+        EventCommand::EventMakeAvailable => { event_make_available(&*self.state, self.game, self.menu_text, self.screen_colours, &mut *self.host, at) }
+        EventCommand::EventMakeUnavailable => { event_make_unavailable(&*self.state, self.game, self.menu_text, self.screen_colours, &mut *self.host, at) }
         EventCommand::EventIfInParty => { event_if_in_party(&*self.state, &*self.game, at) }
-        EventCommand::EventJoinParty => { event_join_party(self.state, self.game, self.menu_text, &mut *self.host, at) }
+        EventCommand::EventJoinParty => { event_join_party(self.state, self.game, self.menu_text, self.screen_colours, &mut *self.host, at) }
         EventCommand::EventLeaveParty => { let (figures, places, screen, moving) = (self.figures, self.places, self.screen_tables, self.moving_tables); let colours = colours_of(figures, places, screen, moving); event_leave_party(self.state, self.game, self.menu_text, self.screen_colours, self.shown_colours, &colours, &mut *self.host, at) }
-        EventCommand::EventEquip => { event_equip(&*self.state, self.game, self.menu_text, &mut *self.host, at) }
+        EventCommand::EventEquip => { event_equip(&*self.state, self.game, self.menu_text, self.screen_colours, &mut *self.host, at) }
         EventCommand::EventDropFromParty => { event_drop_from_party(self.state, self.game, self.menu_text, &mut *self.host, at) }
         EventCommand::EventCountItem => { event_count_item(self.state, &*self.game, at) }
         EventCommand::EventBattle => { event_battle(self.state, self.battle_request, at) }
@@ -526,9 +526,9 @@ impl<'a, 't> FieldCommandContext<'a, 't> {
         EventCommand::EventWaitBrightness => { event_wait_brightness(&*self.state, at) }
         EventCommand::EventWaitTint => { event_wait_tint(&*self.state, at) }
         EventCommand::EventShakeScreen => { event_shake_screen(self.state, self.field_map, at) }
-        EventCommand::EventRestoreAll => { event_restore_all(&*self.state, self.game, self.menu_text, &mut *self.host, at) }
-        EventCommand::EventRestoreHitPoints => { event_restore_hit_points(&*self.state, self.game, self.menu_text, &mut *self.host, at) }
-        EventCommand::EventRestoreMagicPoints => { event_restore_magic_points(&*self.state, self.game, self.menu_text, &mut *self.host, at) }
+        EventCommand::EventRestoreAll => { event_restore_all(&*self.state, self.game, self.menu_text, self.screen_colours, &mut *self.host, at) }
+        EventCommand::EventRestoreHitPoints => { event_restore_hit_points(&*self.state, self.game, self.menu_text, self.screen_colours, &mut *self.host, at) }
+        EventCommand::EventRestoreMagicPoints => { event_restore_magic_points(&*self.state, self.game, self.menu_text, self.screen_colours, &mut *self.host, at) }
         EventCommand::EventDrawPolygon => { event_draw_polygon(self.state, at) }
         EventCommand::EventLightGrows => { event_light_grows(self.state, at) }
         EventCommand::EventLightShrinks => { event_light_shrinks(self.state, at) }
@@ -595,6 +595,7 @@ impl<'a, 't> FieldCommandContext<'a, 't> {
         }
         EventCommand::EventSpecialScene => event_special_scene(
             self.state,
+            self.menu_text,
             self.scene_request,
             self.wipe,
             &mut *self.host,
@@ -623,7 +624,6 @@ mod tests {
     use crate::menu::text_codes::MenuTextState;
     use crate::sound::SoundEffectSet;
     use crate::state::SceneResult;
-    use crate::system::flow::Flow;
     use crate::system::game::{BattleRequest, Game, SceneRequest};
     use crate::system::types::LanguageState;
     use crate::system::window_wipe::WipeState;
@@ -653,11 +653,22 @@ mod tests {
             0
         }
         fn saved_common_write(&mut self, _text: &MenuTextState) {}
-        fn menu_update_party(&mut self, _game: &mut Game, _text: &mut MenuTextState) {}
+        fn menu_update_party(
+            &mut self,
+            _game: &mut Game,
+            _text: &mut MenuTextState,
+            _screen: &mut [u16; 256],
+        ) {}
     }
 
     impl FieldCharacterHost for TestHost {
-        fn object_load_colours(&mut self, _state: &mut FieldState, _object: usize) {}
+        fn object_load_colours(
+            &mut self,
+            _state: &mut FieldState,
+            _screen: &mut [u16; 256],
+            _shown: &mut [u16; 256],
+            _object: usize,
+        ) {}
         fn object_pose_make(&mut self, _state: &mut FieldState, _object: usize) {}
     }
 
@@ -692,11 +703,11 @@ mod tests {
     }
 
     impl MapHost for TestHost {
-        fn field_screen_show(&mut self) {}
-        fn map_draw_waiting(&mut self) {}
-        fn map_draw_tiles(&mut self, _layer: usize, _column: i32, _row: i32, _columns: i32, _rows: i32) {}
+        fn field_screen_show(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen, _shown: &[u16; 256]) {}
+        fn map_draw_waiting(&mut self, _field_map: &crate::field::FieldMap, _field_screen: &crate::field::FieldScreen) {}
+        fn map_draw_tiles(&mut self, _field_map: &crate::field::FieldMap, _layer: usize, _column: i32, _row: i32, _columns: i32, _rows: i32) {}
         fn map_tiles_wait(&mut self, _layer: usize, _column: i32, _row: i32, _columns: i32, _rows: i32) {}
-        fn map_sides_follow(&mut self, _copy: &crate::field::MapCopy) {}
+        fn map_sides_follow(&mut self, _field_map: &crate::field::FieldMap, _copy: &crate::field::MapCopy) {}
     }
 
     impl FieldLayerHost for TestHost {
@@ -724,16 +735,17 @@ mod tests {
             crate::field::event_run::event_begin_function(state, object, level, at);
         }
         fn party_trail_restart(&mut self, _state: &mut FieldState) {}
-        fn menu_join(&mut self, _game: &mut Game, _text: &mut MenuTextState, _character: u8) {}
-        fn menu_go_away(&mut self, _game: &mut Game, _text: &mut MenuTextState, _character: u8) {}
-        fn menu_put_in_party(&mut self, _game: &mut Game, _text: &mut MenuTextState, _character: u8) {}
-        fn menu_take_from_party(&mut self, _game: &mut Game, _text: &mut MenuTextState, _character: u8) {}
+        fn menu_join(&mut self, _game: &mut Game, _text: &mut MenuTextState, _character: u8, _screen: &mut [u16; 256]) {}
+        fn menu_go_away(&mut self, _game: &mut Game, _text: &mut MenuTextState, _character: u8, _screen: &mut [u16; 256]) {}
+        fn menu_put_in_party(&mut self, _game: &mut Game, _text: &mut MenuTextState, _character: u8, _screen: &mut [u16; 256]) {}
+        fn menu_take_from_party(&mut self, _game: &mut Game, _text: &mut MenuTextState, _character: u8, _screen: &mut [u16; 256]) {}
         fn menu_equip_for_field(
             &mut self,
             _game: &mut Game,
             _text: &mut MenuTextState,
             _item: u8,
             _character: u8,
+            _screen: &mut [u16; 256],
         ) {}
     }
 
@@ -760,8 +772,13 @@ mod tests {
         ) {
             crate::field::event_run::event_begin_function(state, object, level, at);
         }
-        fn party_leader_step(&mut self, _state: &mut FieldState) {}
-        fn party_follower_step(&mut self, _state: &mut FieldState, _member: u8) {}
+        fn party_leader_step(&mut self, _state: &mut FieldState, _walk_step: &WalkStep) {}
+        fn party_follower_step(
+            &mut self,
+            _state: &mut FieldState,
+            _member: u8,
+            _walk_step: &WalkStep,
+        ) {}
     }
 
     impl FieldSoundHost for TestHost {
@@ -776,20 +793,13 @@ mod tests {
         }
     }
 
-    impl FieldLeaveSceneHost for TestHost {
-        fn darken(&mut self, _state: &mut FieldState) -> bool {
-            false
-        }
-        fn field_frame_ends(&mut self) -> Flow {
-            Flow::Waits
-        }
-        fn field_tunnel(&mut self, _kind: crate::field::TunnelKind) -> Flow {
-            Flow::Done
-        }
-        fn scene_run(&mut self, _scene_request: &mut SceneRequest) -> Flow {
-            Flow::Done
-        }
-        fn event_mark_save_memory(&mut self, _state: &mut FieldState, at: u16) -> EventNext {
+    impl FieldSaveMarkHost for TestHost {
+        fn event_mark_save_memory(
+            &mut self,
+            _state: &mut FieldState,
+            _text: &mut MenuTextState,
+            at: u16,
+        ) -> EventNext {
             self.save_marks.push(at);
             event_stop(at.wrapping_add(2))
         }
