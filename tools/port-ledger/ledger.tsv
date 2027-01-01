@@ -180,6 +180,8 @@ native/ct/src/system/flow.c	src/system/flow.rs	verified	Safe typed flow records 
 native/ct/src/system/four_corner_window.c	src/system/four_corner_window.rs	verified	Free-corner window rows and off-screen extension ported with tests
 native/ct/src/system/game.c	src/system/game.rs;src/state.rs	partial	Game/BattleRequest/SceneRequest/colour state types, member helpers, play-time clock and owned AppState snapshot scaffold ported
 native/ct/src/menu/frame_interrupt.c	src/input/pads.rs;src/system/game.rs;src/world/main_loop.rs	verified	MenuReadPad/MenuReadJoypad/menu layout translation, play_time_goes_on and WorldFrameWork world frame ordering ported with tests
+native/ct/src/menu/item_screen.c	src/menu/item_screen.rs	verified	Item screen panel/open/steps, bag swapping/sorting and facts/use flow ported with tests
+native/ct/src/menu/item_use.c	src/menu/item_use.rs	verified	Item use window/facts/strength, member selection, effect rolls, ability rises, consumption and use flow ported with tests
 native/ct/src/menu/item_list.c	src/menu/item_list.rs	verified	Bag list row drawing, cursor/place tracking, slide/glide scrolling and item-list movement ported with tests
 native/ct/src/menu/mode_choice.c	src/menu/mode_choice.rs	verified	New-game battle mode screen, heading tiles, mode explanation and active/waiting step ported with tests
 native/ct/src/menu/shop_count.c	src/menu/shop_count.rs	verified	Shop count window open/close, count movement, sum updates, facts command dispatch and explanation clearing ported with tests
