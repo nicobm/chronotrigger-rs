@@ -34,13 +34,13 @@ is committed.
 
 ## Current state (main branch)
 
-- 771 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 772 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 93.37% reference C bytes present, 90.50% verified;
-  every reference C file now has a row. Remaining partials are the raw-memory
-  game-state byte bridge, movie GPU nets/shader sampling and logical-resolution
-  video geometry; phone touch overlay modules are excluded because the game is
-  played with keyboard/gamepad only
+- Translation ledger: 93.37% reference C bytes present, 91.91% verified;
+  every reference C file now has a row. Remaining partials are the movie GPU
+  wide temporal net (`movie_net.c`) and the logical-resolution turned-ground
+  shader sampling (`picture_ground.c`); phone touch overlay modules are
+  excluded because the game is played with keyboard/gamepad only
   (`cargo run --bin port-ledger -- --check` and
   `cargo run --bin verify-ledger -- --check`); the `data` area (66,490 bytes)
   and `pause`/`movie` cores are 100% verified.
@@ -211,11 +211,10 @@ have been merged into `main`; their old worktrees can be pruned.
 
 1. All reference C files now have a ledger row. Remaining work is wiring the
    portable host traits into the real app loop (scene/field/battle/menu/movie/
-   pause), completing quick-save state/sound byte snapshots, and closing the
-   documented partial gaps (movie GPU wide net/shader sampling and
-   logical-resolution video geometry); phone touch code stays excluded because
-   the desktop target is keyboard/gamepad only (keyboard always active,
-   gamepad only while connected).
+   pause), the movie GPU wide temporal net and turned-ground shader sampling
+   partials, and a concrete game-state quick-save host; phone touch code stays
+   excluded because the desktop target is keyboard/gamepad only (keyboard
+   always active, gamepad only while connected).
 2. Wire the real app loop (`system/main.c` equivalent): data load, settings,
    tables, sound start + audio thread, GameMain/flow, renderer draw, language
    reload, quick save snapshots, input/run-ahead snapshots (`AppState` clone),

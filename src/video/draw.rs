@@ -3457,6 +3457,41 @@ mod tests {
     }
 
     #[test]
+    fn picture_shapes_identify_cut_and_sloped_light_windows() {
+        let mut picture = picture_on();
+        picture.main = 1;
+        picture.window_main = 1;
+        picture.window_use[0] = 1;
+        picture.colours[0] = 0;
+        picture.window_edges(0);
+        let shapes = compute_shapes(&picture);
+        assert!(shapes.black);
+        assert!(shapes.cut);
+        assert_eq!(shapes.black_shape.window, 0);
+        assert!(!shapes.black_shape.outside);
+
+        let light = LightRow {
+            lit: Lit::Inside,
+            use_bits: 5,
+            window: [
+                WindowRow {
+                    upper: WindowEdge { left: 1.0, right: 8.0 },
+                    lower: WindowEdge { left: 3.0, right: 6.0 },
+                },
+                WindowRow {
+                    upper: WindowEdge { left: 10.0, right: 20.0 },
+                    lower: WindowEdge { left: 10.0, right: 20.0 },
+                },
+            ],
+            fine: true,
+        };
+        // At the logical row centre the sloped window edge is its upper/lower
+        // average: x=3 lies inside [2,7] and inside [10,20], so XNOR is true.
+        assert!(light_pixel_lit(&light, 3.0, 0));
+        assert!(!light_pixel_lit(&light, 8.0, 0));
+    }
+
+    #[test]
     fn windows_mask_layers() {
         let mut resources = VideoResources::new();
         let mut picture = picture_on();

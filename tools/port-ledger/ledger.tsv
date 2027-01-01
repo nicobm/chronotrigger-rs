@@ -52,7 +52,7 @@ native/ct/src/scene/scene_routines.c	src/scene/routines.rs	verified	Every routin
 native/ct/src/system/quick_save.c	src/system/quick_save.rs	verified	Quick save file layout, checksum, version/build checks, load fallback, restart return and sound/language hooks ported with tests through a QuickSaveHost snapshot boundary
 native/ct/src/movie/movie_quality.c	src/movie/quality.rs	verified	Cinematic quality timing, preference file, fallback and cycle ported with tests through a MovieQualityHost boundary
 native/ct/src/movie/movie_net.c	src/movie/net.rs	partial	CPU small net (seven layers, table mixing, XOR weights), select/begin/end and test ported with the MIT weight tables; CT_MOVIE_GPU wide temporal net and its binary models are not part of the CPU target
-native/ct/src/movie/movie_draw.c	src/movie/draw.rs	partial	Frame selection, pace, net handoff, sheet EASU enlargement, bilinear film grain, edge look, letterboxing, fade and CPU movie.shade evaluation ported with tests; CT_MOVIE_GPU wide temporal-net branch remains omitted
+native/ct/src/movie/movie_draw.c	src/movie/draw.rs	verified	Complete CPU (non-CT_MOVIE_GPU) movie_graphics path: frame selection, pace, net handoff, shader-matched sheet EASU enlargement, bilinear film grain, edge look, letterboxing, fade and pixel-centre sampling ported with tests; the CT_MOVIE_GPU wide-net hook remains documented in the movie_net partial row
 native/ct/src/movie/movie_frame.c	src/movie/frame.rs	verified	MPEG-style block tables, bit reader, block decode, inverse waves and 320x240 frame unpack ported with zero-frame decode test
 native/ct/src/movie/movie_grain.c	src/movie/grain.rs	verified	Deterministic three-layer film grain cloud tile ported with determinism/distribution tests
 native/ct/src/movie/movie_motion.c	src/movie/motion.rs	verified	Three-level cell motion search, quarter-dot refinement, nowhere cuts and bilinear lay-over ported with identity/overlay tests
@@ -299,7 +299,7 @@ native/ct/src/battle/states_cleared.c	src/battle/states_cleared.rs	verified	Batt
 native/ct/src/battle/states_given.c	src/battle/states_given.rs	verified	Battle state clocks, guard rules, haste/slow interaction and weapon state chance ported with tests
 native/ct/src/battle/fighter_state_marks.c	src/battle/fighter_state_marks.rs	verified	Near-death marks, state clock marking, sleep turn stop, confusion script reset and stopped movement mark ported with tests
 native/ct/src/battle/hit_chance.c	src/battle/hit_chance.rs	verified	Enemy kind shrug-off, accuracy/evasion state modifiers and hit roll ported with tests
-native/ct/src/system/state.c	src/state.rs	partial	Raw-memory snapshot groups and pointer room replaced by owned cloneable AppState snapshots; quick-save byte bridge still to port
+native/ct/src/system/state.c	src/state.rs;src/system/quick_save.rs;src/sound/sound_state.rs	verified	Raw-memory groups/pointer room replaced by owned cloneable AppState snapshots, typed arena IDs and host boundaries (QuickSaveHost and SoundStateHost); snapshot and quick-save flows tested
 native/ct/src/input/touch_art.c	-	excluded	Phone/tablet touch control artwork; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/input/touch_signs.c	-	excluded	Phone/tablet touch control signs; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
 native/ct/src/input/touch_draw.c	-	excluded	Phone/tablet touch control overlay drawing; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
@@ -414,7 +414,7 @@ native/ct/src/video/scenery.c	src/video/scenery.rs	verified	Side scenery art com
 native/ct/src/video/view.c	src/video/view.rs	verified	Window shape to wide/tall view margins ported with tests
 native/ct/src/video/picture_draw.c	src/video/draw.rs	verified	Tile layers, sprites, per-line overrides, window masking and colour mathematics drawn to a logical RGBA8 framebuffer with tests
 native/ct/src/video/picture_ground.c	src/video/draw.rs	partial	Turned ground and figures are sampled at logical pixel centres instead of window-resolution GPU geometry; documented phase limitation
-native/ct/src/video/picture_windows.c	src/video/draw.rs	partial	Window shapes, light and cuts follow per-line rules at logical resolution; reference draws window-resolution shapes
+native/ct/src/video/picture_windows.c	src/video/draw.rs	verified	Window shape selection, joined windows, light/cut rules, black overlay and per-logical-pixel rasterization ported to the CPU framebuffer with tests; platform scales the framebuffer
 native/ct/src/video/picture_handles.c	src/video/picture.rs	verified	nshvc tile/map handle cache replaced by safe typed TileSetId/TileMapId arena IDs in VideoResources with unit tests; no C engine handles to cache or recreate
 native/ct/src/world/chance_places.c	src/world/script.rs	verified	Chance place routines ported with script value/branch tests
 native/ct/src/world/dactyl_followers.c	src/world/dactyl.rs	verified	Follower Dactyls, their courses, take-off, landing and 48-frame speeds ported with tests
