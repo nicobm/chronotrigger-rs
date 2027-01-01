@@ -10,11 +10,12 @@ use crate::menu::tech_lists::{menu_triples_known, TRIPLES_WITH_STONES};
 use crate::menu::text_codes::MenuTextState;
 use crate::menu::MenuState;
 use crate::system::flow::{flow_done, flow_wait, Flow, FlowChain};
+use crate::system::types::LanguageState;
 use crate::system::game::story_byte;
 use crate::system::game::{
     member_of, member_there, Game, MARCHERS, PARTY,
 };
-use crate::video::picture::Picture;
+use crate::video::picture::{Picture, VideoResources};
 
 // MenuCode values
 const MENU_START: u8 = 0;
@@ -55,10 +56,30 @@ pub trait MenuOpenHost {
         state: &mut MenuState,
         text: &MenuTextState,
         picture: &mut Picture,
+        resources: &mut VideoResources,
     );
-    fn menu_load_pictures(&mut self, state: &mut MenuState, picture: &mut Picture);
-    fn menu_slots_read(&mut self, state: &mut MenuState, text: &mut MenuTextState);
-    fn menu_figures_start(&mut self, state: &mut MenuState, picture: &mut Picture);
+    fn menu_load_pictures(
+        &mut self,
+        state: &mut MenuState,
+        picture: &mut Picture,
+        resources: &mut VideoResources,
+        game: &Game,
+    );
+    fn menu_slots_read(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut MenuTextState,
+        language: &LanguageState,
+        game: &Game,
+        resources: &mut VideoResources,
+    );
+    fn menu_figures_start(
+        &mut self,
+        state: &mut MenuState,
+        picture: &mut Picture,
+        game: &Game,
+        resources: &mut VideoResources,
+    );
     fn menu_build_item_tables(
         &mut self,
         state: &mut MenuState,
@@ -70,15 +91,29 @@ pub trait MenuOpenHost {
         state: &mut MenuState,
         text: &mut MenuTextState,
         game: &mut Game,
+        language: &mut LanguageState,
     );
     fn language_may_change(&self, state: &MenuState) -> bool;
     fn menu_tasks_begin(&mut self, state: &mut MenuState);
-    fn menu_tasks_turn(&mut self, state: &mut MenuState);
+    fn menu_tasks_turn(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut MenuTextState,
+        game: &mut Game,
+        language: &mut LanguageState,
+        picture: &mut Picture,
+        resources: &mut VideoResources,
+    );
     fn menu_tasks_stop(&mut self, state: &mut MenuState, slots: u8);
     fn menu_touch_open(&mut self, state: &mut MenuState, open: bool);
     fn menu_frame_work_enter(&mut self, state: &mut MenuState);
     fn menu_frame_work_leave(&mut self, state: &mut MenuState);
-    fn menu_commit(&mut self, state: &mut MenuState, picture: &mut Picture);
+    fn menu_commit(
+        &mut self,
+        state: &mut MenuState,
+        picture: &mut Picture,
+        resources: &mut VideoResources,
+    );
     fn menu_fade_out(
         &mut self,
         chain: &mut FlowChain,
@@ -91,6 +126,7 @@ pub trait MenuOpenHost {
         state: &mut MenuState,
         text: &mut MenuTextState,
         game: &mut Game,
+        language: &mut LanguageState,
     );
     fn menu_frame_count(&self, state: &MenuState) -> u8;
     fn menu_update_party(
@@ -199,11 +235,13 @@ fn menu_set_up(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    language: &mut LanguageState,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn MenuOpenHost,
 ) {
     host.menu_sound_setup(state);
-    host.menu_transfers_reset(state, text, picture);
+    host.menu_transfers_reset(state, text, picture, resources);
     state.hand_places = [crate::data::tables::menus::HandPlace::default(); crate::menu::MENU_HANDS];
     state.hand_place_count = 0;
     state.cursor.menu_cursor = 0;
@@ -216,11 +254,11 @@ fn menu_set_up(
     state.open.menu_question_open = false;
     state.leave_button_held = false;
     state.cursor.buttons_asked = false;
-    host.menu_load_pictures(state, picture);
-    host.menu_slots_read(state, text);
+    host.menu_load_pictures(state, picture, resources, game);
+    host.menu_slots_read(state, text, language, game, resources);
     menu_hide_sprites(picture);
     menu_list_members(game, text);
-    host.menu_figures_start(state, picture);
+    host.menu_figures_start(state, picture, game, resources);
     menu_show_bag_again(game, text);
     host.menu_build_item_tables(state, text, game);
     menu_count_low_hit_points(game, text);
@@ -231,22 +269,27 @@ fn in_other_language(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    language: &mut LanguageState,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn MenuOpenHost,
 ) {
-    host.menu_language_change(state, text, game);
+    host.menu_language_change(state, text, game, language);
     if state.menu_screen <= SCREEN_SAVING {
         state.menu_screen = SCREEN_MAIN;
     }
-    menu_set_up(state, text, game, picture, host);
+    menu_set_up(state, text, game, language, picture, resources, host);
     host.menu_tasks_begin(state);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn open_screen(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    language: &mut LanguageState,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     code: u8,
     host: &mut dyn MenuOpenHost,
 ) {
@@ -262,7 +305,7 @@ fn open_screen(
         MENU_SAVE => SCREEN_SAVE_ALONE,
         _ => SCREEN_MAIN,
     };
-    menu_set_up(state, text, game, picture, host);
+    menu_set_up(state, text, game, language, picture, resources, host);
     host.menu_touch_open(state, true);
     host.menu_tasks_begin(state);
 }
@@ -271,10 +314,11 @@ fn begin_first_game(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    language: &mut LanguageState,
     host: &mut dyn MenuOpenHost,
 ) {
     const GAME_BEGUN: u8 = 1;
-    host.menu_new_game_memory(state, text, game);
+    host.menu_new_game_memory(state, text, game, language);
     game.story[story_byte::GAME] = GAME_BEGUN;
     text.saved_new_game_plus = false;
     text.saved_rounds = 0;
@@ -290,7 +334,9 @@ pub fn menu_open(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    language: &mut LanguageState,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     code: u8,
     argument: u8,
     answer: &mut u8,
@@ -301,21 +347,21 @@ pub fn menu_open(
     let (mut at, keep) = chain.enter::<()>();
     if at == BEGIN {
         if code == MENU_START && game.story[story_byte::GAME] == 0 {
-            begin_first_game(state, text, game, host);
+            begin_first_game(state, text, game, language, host);
             *answer = MENU_GAME_BEGINS;
             return chain.leave(at, keep, flow_done());
         }
         state.open.opened_for = argument;
-        open_screen(state, text, game, picture, code, host);
+        open_screen(state, text, game, language, picture, resources, code, host);
         at = OPEN;
     } else if state.cursor.buttons_asked
         && !state.open.menu_question_open
         && host.language_may_change(state)
     {
-        in_other_language(state, text, game, picture, host);
+        in_other_language(state, text, game, language, picture, resources, host);
     }
     state.cursor.buttons_asked = false;
-    host.menu_tasks_turn(state);
+    host.menu_tasks_turn(state, text, game, language, picture, resources);
     if state.open.menu_closed {
         *answer = state.open.closed_with;
         host.menu_touch_open(state, false);
@@ -323,7 +369,7 @@ pub fn menu_open(
         host.menu_frame_work_leave(state);
         return chain.leave(at, keep, flow_done());
     }
-    host.menu_commit(state, picture);
+    host.menu_commit(state, picture, resources);
     chain.leave(at, keep, flow_wait())
 }
 
@@ -399,23 +445,75 @@ mod tests {
     }
     impl MenuOpenHost for Host {
         fn menu_sound_setup(&mut self, _state: &mut MenuState) {}
-        fn menu_transfers_reset(&mut self, _state: &mut MenuState, _text: &MenuTextState, _picture: &mut Picture) {}
-        fn menu_load_pictures(&mut self, _state: &mut MenuState, _picture: &mut Picture) {}
-        fn menu_slots_read(&mut self, _state: &mut MenuState, _text: &mut MenuTextState) {}
-        fn menu_figures_start(&mut self, _state: &mut MenuState, _picture: &mut Picture) {}
+        fn menu_transfers_reset(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &MenuTextState,
+            _picture: &mut Picture,
+            _resources: &mut VideoResources,
+        ) {}
+        fn menu_load_pictures(
+            &mut self,
+            _state: &mut MenuState,
+            _picture: &mut Picture,
+            _resources: &mut VideoResources,
+            _game: &Game,
+        ) {}
+        fn menu_slots_read(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            _language: &LanguageState,
+            _game: &Game,
+            _resources: &mut VideoResources,
+        ) {}
+        fn menu_figures_start(
+            &mut self,
+            _state: &mut MenuState,
+            _picture: &mut Picture,
+            _game: &Game,
+            _resources: &mut VideoResources,
+        ) {}
         fn menu_build_item_tables(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game) {}
-        fn menu_language_change(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game) {}
+        fn menu_language_change(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            _game: &mut Game,
+            _language: &mut LanguageState,
+        ) {}
         fn language_may_change(&self, _state: &MenuState) -> bool { false }
         fn menu_tasks_begin(&mut self, _state: &mut MenuState) { self.tasks_begin += 1; }
-        fn menu_tasks_turn(&mut self, _state: &mut MenuState) { self.tasks_turn += 1; }
+        fn menu_tasks_turn(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            _game: &mut Game,
+            _language: &mut LanguageState,
+            _picture: &mut Picture,
+            _resources: &mut VideoResources,
+        ) {
+            self.tasks_turn += 1;
+        }
         fn menu_tasks_stop(&mut self, _state: &mut MenuState, _slots: u8) { self.tasks_stop += 1; }
         fn menu_touch_open(&mut self, _state: &mut MenuState, open: bool) { self.touch.push(open); }
         fn menu_frame_work_enter(&mut self, _state: &mut MenuState) {}
         fn menu_frame_work_leave(&mut self, _state: &mut MenuState) {}
-        fn menu_commit(&mut self, _state: &mut MenuState, _picture: &mut Picture) {}
+        fn menu_commit(
+            &mut self,
+            _state: &mut MenuState,
+            _picture: &mut Picture,
+            _resources: &mut VideoResources,
+        ) {}
         fn menu_fade_out(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _picture: &mut Picture) -> Flow { Flow::Done }
         fn saved_common_write(&mut self, _state: &mut MenuState, _text: &MenuTextState) {}
-        fn menu_new_game_memory(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game) {}
+        fn menu_new_game_memory(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            _game: &mut Game,
+            _language: &mut LanguageState,
+        ) {}
         fn menu_frame_count(&self, _state: &MenuState) -> u8 { 7 }
         fn menu_update_party(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &mut Game) {}
     }
@@ -443,6 +541,8 @@ mod tests {
             &mut colours,
         );
         let mut picture = Picture::new();
+        let mut resources = VideoResources::new();
+        let mut language = LanguageState::default();
         let mut host = Host {
             tasks_begin: 0,
             tasks_turn: 0,
@@ -456,7 +556,9 @@ mod tests {
             &mut state,
             &mut text,
             &mut game,
+            &mut language,
             &mut picture,
+            &mut resources,
             MENU_START,
             0,
             &mut answer,

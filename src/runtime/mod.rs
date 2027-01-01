@@ -11,10 +11,14 @@ use std::sync::Arc;
 
 use crate::runtime::audio::RuntimeAudio;
 
+pub mod app;
 pub mod audio;
 pub mod field_host;
+pub mod field_loop;
 pub mod field_run;
 pub mod field_place;
+pub mod menu;
+pub mod scene;
 use std::time::Instant;
 
 use crate::battle::state::BattleState;
@@ -28,9 +32,12 @@ use crate::field::event_movies::FieldMoviesState;
 use crate::field::field_interrupts::FieldInterruptsState;
 use crate::field::field_video::FieldVideo;
 use crate::field::tile_animation::TileAnimationState;
+use crate::field::tunnel_picture::TunnelPicture;
+use crate::field::tunnel_scene::TunnelSceneState;
 use crate::data::tables::field::PlaceRecord;
 use crate::field::{EventNext, FieldMap, FieldState, WalkStep};
 use crate::menu::text_codes::MenuTextState;
+use crate::menu::task_loop::MenuTasksState;
 use crate::menu::MenuState;
 use crate::movie::draw::MovieDrawer;
 use crate::movie::net::MovieNet;
@@ -161,6 +168,8 @@ pub struct GameRuntime {
     pub field_place_index: usize,
     pub first_names: [[u8; crate::system::game::NAME_LETTERS]; crate::system::game::NAMES],
     pub field_video: FieldVideo,
+    pub tunnel_picture: TunnelPicture,
+    pub tunnel_state: TunnelSceneState,
     pub field_interrupts: FieldInterruptsState,
     pub field_movies: FieldMoviesState,
     pub walk_step: WalkStep,
@@ -168,6 +177,7 @@ pub struct GameRuntime {
     pub scene: SceneState,
     pub scene_video: SceneVideo,
     pub menu: MenuState,
+    pub menu_tasks: MenuTasksState,
     pub menu_text: MenuTextState,
     pub battle: BattleState,
     pub pause: PauseState,
@@ -199,6 +209,7 @@ impl GameRuntime {
         }
         let mut resources = VideoResources::new();
         let field_video = FieldVideo::new(&mut resources);
+        let tunnel_picture = TunnelPicture::new(&mut resources);
         let scene_video = SceneVideo::new(&mut resources);
         let menu = MenuState::new(&mut resources);
         state.game.resources = resources;
@@ -211,6 +222,8 @@ impl GameRuntime {
             field_place_index: 0,
             first_names,
             field_video,
+            tunnel_picture,
+            tunnel_state: TunnelSceneState::default(),
             field_interrupts: FieldInterruptsState::default(),
             field_movies: FieldMoviesState::default(),
             walk_step: WalkStep::default(),
@@ -218,6 +231,7 @@ impl GameRuntime {
             scene: SceneState::default(),
             scene_video,
             menu,
+            menu_tasks: MenuTasksState::default(),
             menu_text: MenuTextState::default(),
             battle: BattleState::default(),
             pause: PauseState::new(),

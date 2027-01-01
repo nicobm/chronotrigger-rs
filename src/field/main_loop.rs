@@ -33,7 +33,7 @@ pub trait FieldMainLoopHost {
         field_map: &mut FieldMap,
         battle_request: &mut BattleRequest,
     );
-    fn field_take_screen(&mut self, state: &mut FieldState);
+    fn field_take_screen(&mut self, state: &mut FieldState, field_map: &FieldMap);
     fn field_load_place(
         &mut self,
         state: &mut FieldState,
@@ -41,22 +41,31 @@ pub trait FieldMainLoopHost {
         field_map: &mut FieldMap,
     );
     fn event_movies_forget(&mut self);
-    fn event_start_place(&mut self, state: &mut FieldState, game: &Game);
+    fn event_start_place(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
+    );
     fn field_show_place(
         &mut self,
         chain: &mut FlowChain,
         state: &mut FieldState,
-        game: &Game,
+        game: &mut Game,
         field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
     ) -> Flow;
+    #[allow(clippy::too_many_arguments)]
     fn field_check_menu_buttons(
         &mut self,
         chain: &mut FlowChain,
         state: &mut FieldState,
         game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
         buttons: &PadButtons,
         touch: TouchChoice,
-        play_time_stopped: &mut bool,
     ) -> Flow;
     fn field_do_requests(
         &mut self,
@@ -66,7 +75,12 @@ pub trait FieldMainLoopHost {
         battle_request: &mut BattleRequest,
         field_map: &mut FieldMap,
     ) -> Flow;
-    fn map_walk_and_scroll(&mut self, state: &mut FieldState, field_map: &mut FieldMap);
+    fn map_walk_and_scroll(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+    );
     fn field_move_colours(&mut self, state: &mut FieldState);
     fn field_check_talk_button(
         &mut self,
@@ -80,14 +94,26 @@ pub trait FieldMainLoopHost {
         &mut self,
         chain: &mut FlowChain,
         state: &mut FieldState,
+        game: &mut Game,
+        battle_request: &mut BattleRequest,
         field_map: &mut FieldMap,
     ) -> Flow;
     fn field_run_letter_lines(&mut self, state: &mut FieldState, field_map: &FieldMap);
-    fn field_run_objects(&mut self, state: &mut FieldState, field_map: &FieldMap);
+    fn field_run_objects(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
+    );
+    #[allow(clippy::too_many_arguments)]
     fn event_leave_for_scene(
         &mut self,
         chain: &mut FlowChain,
         state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &BattleRequest,
         number: u8,
         at_once: bool,
     ) -> Flow;
@@ -180,10 +206,11 @@ pub fn field_frame_ends(state: &mut FieldState) -> Flow {
 /// object moves.
 pub fn field_stand_still_frame(
     state: &mut FieldState,
+    game: &mut Game,
     field_map: &mut FieldMap,
     host: &mut dyn FieldMainLoopHost,
 ) -> Flow {
-    host.map_walk_and_scroll(state, field_map);
+    host.map_walk_and_scroll(state, game, field_map);
     host.field_move_colours(state);
     field_waves_step(&mut state.field_screen);
     field_frame_ends(state)
@@ -197,11 +224,11 @@ fn set_up(
     host: &mut dyn FieldMainLoopHost,
 ) {
     host.field_reset_state(state, game, field_map, battle_request);
-    host.field_take_screen(state);
+    host.field_take_screen(state, field_map);
     host.field_load_place(state, game, field_map);
     object_sprites_clear(state);
     host.event_movies_forget();
-    host.event_start_place(state, game);
+    host.event_start_place(state, game, field_map, battle_request);
     field_forget_doors(state);
 }
 
@@ -215,7 +242,6 @@ pub fn field_run_place(
     battle_request: &mut BattleRequest,
     buttons: &PadButtons,
     touch: TouchChoice,
-    play_time_stopped: &mut bool,
     host: &mut dyn FieldMainLoopHost,
 ) -> Flow {
     const ENTER: u16 = 0;
@@ -238,8 +264,13 @@ pub fn field_run_place(
                 let show_place = state.field_leaves.way == WAY_NONE
                     || state.field_leaves.way == WAY_MOVIE;
                 if show_place
-                    && host.field_show_place(chain, state, game, field_map)
-                        == Flow::Waits
+                    && host.field_show_place(
+                        chain,
+                        state,
+                        game,
+                        field_map,
+                        battle_request,
+                    ) == Flow::Waits
                 {
                     at = SHOW;
                     break Flow::Waits;
@@ -260,9 +291,10 @@ pub fn field_run_place(
                     chain,
                     state,
                     game,
+                    field_map,
+                    battle_request,
                     buttons,
                     touch,
-                    play_time_stopped,
                 ) == Flow::Waits
                 {
                     at = MENUS;
@@ -290,7 +322,7 @@ pub fn field_run_place(
                     at = LEAVE;
                     continue;
                 }
-                host.map_walk_and_scroll(state, field_map);
+                host.map_walk_and_scroll(state, game, field_map);
                 host.field_check_talk_button(
                     state,
                     game,
@@ -301,12 +333,12 @@ pub fn field_run_place(
                 at = EFFECT;
             }
             EFFECT => {
-                if host.field_step_effect(chain, state, field_map) == Flow::Waits {
+                if host.field_step_effect(chain, state, game, battle_request, field_map) == Flow::Waits {
                     at = EFFECT;
                     break Flow::Waits;
                 }
                 host.field_run_letter_lines(state, field_map);
-                host.field_run_objects(state, field_map);
+                host.field_run_objects(state, game, field_map, battle_request);
                 if state.field_leaves.way != WAY_NONE {
                     at = LEAVE;
                     continue;
@@ -344,8 +376,15 @@ pub fn field_run_place(
             _ => {
                 let at_once = state.field_leaves.way == WAY_SCENE_AT_ONCE;
                 let number = state.field_leaves.number;
-                if host.event_leave_for_scene(chain, state, number, at_once)
-                    == Flow::Waits
+                if host.event_leave_for_scene(
+                    chain,
+                    state,
+                    game,
+                    field_map,
+                    battle_request,
+                    number,
+                    at_once,
+                ) == Flow::Waits
                 {
                     at = SCENE_RUNS;
                     break Flow::Waits;
@@ -374,7 +413,6 @@ pub fn game_main(
     battle_request: &mut BattleRequest,
     buttons: &PadButtons,
     touch: TouchChoice,
-    play_time_stopped: &mut bool,
     host: &mut dyn FieldMainLoopHost,
 ) -> Flow {
     const START: u16 = 0;
@@ -410,7 +448,6 @@ pub fn game_main(
                     battle_request,
                     buttons,
                     touch,
-                    play_time_stopped,
                     host,
                 ) == Flow::Waits
                 {
@@ -487,7 +524,7 @@ mod tests {
                 game.arrival.place = place;
             }
         }
-        fn field_take_screen(&mut self, _state: &mut FieldState) {
+        fn field_take_screen(&mut self, _state: &mut FieldState, _field_map: &FieldMap) {
             self.calls.push("screen");
         }
         fn field_load_place(
@@ -501,15 +538,22 @@ mod tests {
         fn event_movies_forget(&mut self) {
             self.calls.push("movies_forget");
         }
-        fn event_start_place(&mut self, _state: &mut FieldState, _game: &Game) {
+        fn event_start_place(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
+        ) {
             self.calls.push("start_place");
         }
         fn field_show_place(
             &mut self,
             _chain: &mut FlowChain,
             _state: &mut FieldState,
-            _game: &Game,
+            _game: &mut Game,
             _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
         ) -> Flow {
             self.calls.push("show");
             self.show
@@ -519,9 +563,10 @@ mod tests {
             _chain: &mut FlowChain,
             _state: &mut FieldState,
             _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
             _buttons: &PadButtons,
             _touch: TouchChoice,
-            _play_time_stopped: &mut bool,
         ) -> Flow {
             self.calls.push("menus");
             self.menus
@@ -537,7 +582,12 @@ mod tests {
             self.calls.push("requests");
             self.requests
         }
-        fn map_walk_and_scroll(&mut self, _state: &mut FieldState, _field_map: &mut FieldMap) {
+        fn map_walk_and_scroll(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+        ) {
             self.calls.push("walk");
         }
         fn field_move_colours(&mut self, _state: &mut FieldState) {
@@ -559,6 +609,8 @@ mod tests {
             &mut self,
             _chain: &mut FlowChain,
             _state: &mut FieldState,
+            _game: &mut Game,
+            _battle_request: &mut BattleRequest,
             _field_map: &mut FieldMap,
         ) -> Flow {
             self.calls.push("effect");
@@ -567,13 +619,22 @@ mod tests {
         fn field_run_letter_lines(&mut self, _state: &mut FieldState, _field_map: &FieldMap) {
             self.calls.push("letter");
         }
-        fn field_run_objects(&mut self, _state: &mut FieldState, _field_map: &FieldMap) {
+        fn field_run_objects(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
+        ) {
             self.calls.push("objects");
         }
         fn event_leave_for_scene(
             &mut self,
             _chain: &mut FlowChain,
             _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &BattleRequest,
             number: u8,
             at_once: bool,
         ) -> Flow {
@@ -614,7 +675,8 @@ mod tests {
         state.field_screen.wave_line = 5;
         let mut map = FieldMap::default();
         let mut host = Host::new();
-        let flow = field_stand_still_frame(&mut state, &mut map, &mut host);
+        let mut game = Game::default();
+        let flow = field_stand_still_frame(&mut state, &mut game, &mut map, &mut host);
         assert_eq!(flow, Flow::Waits);
         assert_eq!(host.calls, vec!["walk", "colours"]);
         assert_eq!(state.field_screen.wave_line, 6);
@@ -632,7 +694,6 @@ mod tests {
             pressed: BUTTON_A,
             ..PadButtons::default()
         };
-        let mut stopped = false;
         let mut host = Host::new();
         host.show = Flow::Waits;
         let mut chain = FlowChain::new();
@@ -645,7 +706,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -666,7 +726,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -696,7 +755,6 @@ mod tests {
         let mut map = FieldMap::default();
         let mut request = BattleRequest::default();
         let buttons = PadButtons::default();
-        let mut stopped = false;
 
         let mut state = FieldState::default();
         state.field_leaves.leave(WAY_MOVIE, 2);
@@ -712,7 +770,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -728,7 +785,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -749,7 +805,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -765,7 +820,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -784,7 +838,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -805,7 +858,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -821,7 +873,6 @@ mod tests {
         let mut map = FieldMap::default();
         let mut request = BattleRequest::default();
         let buttons = PadButtons::default();
-        let mut stopped = false;
         let mut host = Host::new();
         host.reset_place = Some(FIRST_WORLD);
         host.world = Flow::Waits;
@@ -836,7 +887,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });
@@ -867,7 +917,6 @@ mod tests {
                 &mut request,
                 &buttons,
                 TouchChoice::default(),
-                &mut stopped,
                 &mut host,
             )
         });

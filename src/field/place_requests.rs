@@ -42,8 +42,7 @@ fn leave_place(state: &mut FieldState, game: &mut Game) {
 fn open_door(
     state: &mut FieldState,
     field_map: &mut FieldMap,
-    map_host: &mut dyn MapHost,
-    music_host: &mut dyn FieldMusicHost,
+    host: &mut dyn FieldRequestsAllHost,
 ) {
     let asked = state.field_doors.asked;
     let before = field_map
@@ -54,7 +53,7 @@ fn open_door(
         .copied()
         .unwrap_or(0);
     state.field_requests.door = false;
-    map_open_door(state, field_map, map_host, asked);
+    map_open_door(state, field_map, host, asked);
     let after = field_map
         .tiles
         .get(LAYER_1)
@@ -63,59 +62,111 @@ fn open_door(
         .copied()
         .unwrap_or(0);
     if after != before {
-        field_play_door_sound(state, music_host);
+        field_play_door_sound(state, host);
     }
 }
 
 fn open_chest(
     state: &mut FieldState,
     field_map: &mut FieldMap,
-    map_host: &mut dyn MapHost,
-    music_host: &mut dyn FieldMusicHost,
+    host: &mut dyn FieldRequestsAllHost,
 ) {
     state.field_requests.chest = false;
-    field_play_chest_sound(state, music_host);
+    field_play_chest_sound(state, host);
     let chest = state.field_doors.chest;
-    map_open_chest(field_map, map_host, chest);
+    map_open_chest(field_map, host, chest);
 }
 
 /// What the place requests ask of the rest of the field and menu code.
 pub trait FieldRequestsHost {
-    fn field_stand_still_frame(&mut self) -> Flow;
-    fn field_frame_ends(&mut self) -> Flow;
-    fn field_leave_for_menu(&mut self, state: &mut FieldState);
-    fn field_open_exchange(&mut self, state: &mut FieldState) -> Flow;
-    fn menu_open(
+    fn field_stand_still_frame(
         &mut self,
         state: &mut FieldState,
+        game: &Game,
+        field_map: &mut FieldMap,
+    ) -> Flow;
+    fn field_frame_ends(&mut self, state: &mut FieldState) -> Flow;
+    fn field_leave_for_menu(&mut self, state: &mut FieldState, game: &mut Game);
+    fn field_open_exchange(
+        &mut self,
+        chain: &mut FlowChain,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
+    ) -> Flow;
+    fn menu_open(
+        &mut self,
+        chain: &mut FlowChain,
+        state: &mut FieldState,
+        game: &mut Game,
         code: u8,
         argument: u8,
         answer: &mut u8,
     ) -> Flow;
-    fn field_come_back_from_menu(&mut self, state: &mut FieldState);
-    fn field_show_again(&mut self, state: &mut FieldState) -> Flow;
-    fn map_align_view_to_tile(&mut self, state: &mut FieldState, field_map: &mut FieldMap);
-    fn field_run_objects(&mut self, state: &mut FieldState);
+    fn field_come_back_from_menu(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
+    );
+    fn field_show_again(
+        &mut self,
+        chain: &mut FlowChain,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
+    ) -> Flow;
+    fn map_align_view_to_tile(
+        &mut self,
+        state: &mut FieldState,
+        game: &Game,
+        field_map: &mut FieldMap,
+    );
+    fn field_run_objects(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
+    );
     fn field_prepare_battle(
         &mut self,
         state: &mut FieldState,
         game: &mut Game,
         battle_request: &mut BattleRequest,
+        field_map: &FieldMap,
     ) -> bool;
     fn battle_run(&mut self) -> Flow;
     fn field_return_from_battle(
         &mut self,
         state: &mut FieldState,
         game: &mut Game,
-        battle_request: &BattleRequest,
+        battle_request: &mut BattleRequest,
         field_map: &mut FieldMap,
     ) -> Flow;
 }
 
-fn scroll_alone(host: &mut dyn FieldRequestsHost, state: &mut FieldState) -> Flow {
+/// The map, music and request callbacks together: one host object avoids
+/// holding three aliasing mutable references to the same runtime state.
+pub trait FieldRequestsAllHost:
+    FieldRequestsHost + MapHost + FieldMusicHost
+{
+}
+
+impl<T> FieldRequestsAllHost for T where T: FieldRequestsHost + MapHost + FieldMusicHost {}
+
+fn scroll_alone(
+    host: &mut dyn FieldRequestsHost,
+    state: &mut FieldState,
+    game: &Game,
+    field_map: &mut FieldMap,
+) -> Flow {
     let control = state.field_party.player_control;
     state.field_party.player_control = false;
-    let flow = host.field_stand_still_frame();
+    let flow = host.field_stand_still_frame(state, game, field_map);
     state.field_party.player_control = control;
     flow
 }
@@ -141,6 +192,9 @@ fn menu_of(asked: u8, argument: &mut u8) -> u8 {
 fn open_menu(
     chain: &mut FlowChain,
     state: &mut FieldState,
+    game: &mut Game,
+    battle_request: &mut BattleRequest,
+    field_map: &mut FieldMap,
     host: &mut dyn FieldRequestsHost,
 ) -> Flow {
     const DARKEN: u16 = 0;
@@ -160,9 +214,9 @@ fn open_menu(
                 if state.field_screen.brightness != 0 {
                     state.field_screen.brightness -= 1;
                     at = DARKEN;
-                    break scroll_alone(host, state);
+                    break scroll_alone(host, state, game, field_map);
                 }
-                host.field_leave_for_menu(state);
+                host.field_leave_for_menu(state, game);
                 at = if state.field_requests.menu_asked == 0 {
                     EXCHANGE
                 } else {
@@ -170,7 +224,14 @@ fn open_menu(
                 };
             }
             EXCHANGE => {
-                if host.field_open_exchange(state) == Flow::Waits {
+                if host.field_open_exchange(
+                    chain,
+                    state,
+                    game,
+                    field_map,
+                    battle_request,
+                ) == Flow::Waits
+                {
                     at = EXCHANGE;
                     break Flow::Waits;
                 }
@@ -180,7 +241,7 @@ fn open_menu(
                 break flow_done();
             }
             IN_MENU => {
-                if host.menu_open(state, menu, argument, &mut keep.answer) == Flow::Waits {
+                if host.menu_open(chain, state, game, menu, argument, &mut keep.answer) == Flow::Waits {
                     at = IN_MENU;
                     break Flow::Waits;
                 }
@@ -191,14 +252,26 @@ fn open_menu(
                     at = IN_MENU;
                     break flow_done();
                 }
-                host.field_come_back_from_menu(state);
+                host.field_come_back_from_menu(
+                    state,
+                    game,
+                    field_map,
+                    battle_request,
+                );
                 crate::field::object_shown::object_sprites_clear(state);
                 state.field_requests.menu = false;
                 state.field_requests.menu_done = true;
                 at = SHOW;
             }
             _ => {
-                if host.field_show_again(state) == Flow::Waits {
+                if host.field_show_again(
+                    chain,
+                    state,
+                    game,
+                    field_map,
+                    battle_request,
+                ) == Flow::Waits
+                {
                     at = SHOW;
                     break Flow::Waits;
                 }
@@ -213,9 +286,10 @@ fn open_menu(
 fn change_map(
     chain: &mut FlowChain,
     state: &mut FieldState,
+    game: &mut Game,
+    battle_request: &mut BattleRequest,
     field_map: &mut FieldMap,
-    map_host: &mut dyn MapHost,
-    host: &mut dyn FieldRequestsHost,
+    host: &mut dyn FieldRequestsAllHost,
 ) -> Flow {
     const BEGIN: u16 = 0;
     const ALIGN: u16 = 1;
@@ -226,8 +300,8 @@ fn change_map(
         at = ALIGN;
     }
     let flow = if at == ALIGN {
-        host.map_align_view_to_tile(state, field_map);
-        host.field_run_objects(state);
+        host.map_align_view_to_tile(state, game, field_map);
+        host.field_run_objects(state, game, field_map, battle_request);
         if state.field_leaves.way != WAY_NONE {
             state.field_view_align = 0;
             flow_done()
@@ -240,13 +314,13 @@ fn change_map(
                 state.field_requests.layers_to_redraw,
                 &*field_map,
                 &state.field_screen,
-                map_host,
+                host,
             );
             state.field_requests.layers_to_redraw = 0;
             at = CHANGED;
-            host.field_frame_ends()
+            host.field_frame_ends(state)
         } else {
-            host.field_frame_ends()
+            host.field_frame_ends(state)
         }
     } else {
         flow_done()
@@ -261,8 +335,7 @@ fn fight(
     game: &mut Game,
     battle_request: &mut BattleRequest,
     field_map: &mut FieldMap,
-    map_host: &mut dyn MapHost,
-    host: &mut dyn FieldRequestsHost,
+    host: &mut dyn FieldRequestsAllHost,
 ) -> Flow {
     const PREPARE: u16 = 0;
     const BATTLE: u16 = 1;
@@ -272,13 +345,13 @@ fn fight(
     let flow = loop {
         match at {
             PREPARE => {
-                if host.field_prepare_battle(state, game, battle_request) {
+                if host.field_prepare_battle(state, game, battle_request, field_map) {
                     at = BATTLE;
                 } else {
                     state.field_requests.battle = false;
                     state.field_requests.battle_done = true;
                     at = STANDS;
-                    break host.field_stand_still_frame();
+                    break host.field_stand_still_frame(state, game, field_map);
                 }
             }
             BATTLE => {
@@ -305,9 +378,9 @@ fn fight(
                     at = BACK;
                     break flow_done();
                 }
-                field_reopen_doors(state, field_map, map_host);
+                field_reopen_doors(state, field_map, host);
                 at = STANDS;
-                break host.field_stand_still_frame();
+                break host.field_stand_still_frame(state, game, field_map);
             }
             _ => {
                 at = STANDS;
@@ -327,9 +400,7 @@ pub fn field_do_requests(
     game: &mut Game,
     battle_request: &mut BattleRequest,
     field_map: &mut FieldMap,
-    map_host: &mut dyn MapHost,
-    music_host: &mut dyn FieldMusicHost,
-    host: &mut dyn FieldRequestsHost,
+    host: &mut dyn FieldRequestsAllHost,
 ) -> Flow {
     const LOOK: u16 = 0;
     const MENU: u16 = 1;
@@ -354,10 +425,10 @@ pub fn field_do_requests(
             at = MENU;
         } else {
             if state.field_requests.door {
-                open_door(state, field_map, map_host, music_host);
+                open_door(state, field_map, host);
             }
             if state.field_requests.chest {
-                open_chest(state, field_map, map_host, music_host);
+                open_chest(state, field_map, host);
             }
             if !state.field_requests.map_copy && !state.field_requests.battle {
                 return chain.leave(at, keep, flow_done());
@@ -370,15 +441,14 @@ pub fn field_do_requests(
         }
     }
     let flow = match at {
-        MENU => open_menu(chain, state, host),
-        MAP_COPY => change_map(chain, state, field_map, map_host, host),
+        MENU => open_menu(chain, state, game, battle_request, field_map, host),
+        MAP_COPY => change_map(chain, state, game, battle_request, field_map, host),
         _ => fight(
             chain,
             state,
             game,
             battle_request,
             field_map,
-            map_host,
             host,
         ),
     };
@@ -471,6 +541,185 @@ mod tests {
         }
     }
 
+    struct AllHost<'a> {
+        map: &'a mut MapRec,
+        music: &'a mut MusicRec,
+        req: &'a mut ReqHost,
+    }
+
+    impl MapHost for AllHost<'_> {
+        fn field_screen_show(
+            &mut self,
+            field_map: &crate::field::FieldMap,
+            field_screen: &crate::field::FieldScreen,
+            shown: &[u16; 256],
+        ) {
+            self.map.field_screen_show(field_map, field_screen, shown);
+        }
+        fn map_draw_waiting(
+            &mut self,
+            field_map: &crate::field::FieldMap,
+            field_screen: &crate::field::FieldScreen,
+        ) {
+            self.map.map_draw_waiting(field_map, field_screen);
+        }
+        fn map_draw_tiles(
+            &mut self,
+            field_map: &crate::field::FieldMap,
+            layer: usize,
+            column: i32,
+            row: i32,
+            columns: i32,
+            rows: i32,
+        ) {
+            self.map
+                .map_draw_tiles(field_map, layer, column, row, columns, rows);
+        }
+        fn map_tiles_wait(
+            &mut self,
+            layer: usize,
+            column: i32,
+            row: i32,
+            columns: i32,
+            rows: i32,
+        ) {
+            self.map.map_tiles_wait(layer, column, row, columns, rows);
+        }
+        fn map_sides_follow(&mut self, field_map: &crate::field::FieldMap, copy: &MapCopy) {
+            self.map.map_sides_follow(field_map, copy);
+        }
+    }
+
+    impl FieldMusicHost for AllHost<'_> {
+        fn sound_request(&mut self, command: u8, value_1: u8, value_2: u8, value_3: u8) {
+            self.music.sound_request(command, value_1, value_2, value_3);
+        }
+        fn sound_want_effect_set(&mut self, set: SoundEffectSet) {
+            self.music.sound_want_effect_set(set);
+        }
+    }
+
+    impl FieldRequestsHost for AllHost<'_> {
+        fn field_stand_still_frame(
+            &mut self,
+            state: &mut FieldState,
+            game: &Game,
+            field_map: &mut FieldMap,
+        ) -> Flow {
+            self.req.field_stand_still_frame(state, game, field_map)
+        }
+        fn field_frame_ends(&mut self, state: &mut FieldState) -> Flow {
+            self.req.field_frame_ends(state)
+        }
+        fn field_leave_for_menu(&mut self, state: &mut FieldState, game: &mut Game) {
+            self.req.field_leave_for_menu(state, game);
+        }
+        fn field_open_exchange(
+            &mut self,
+            chain: &mut FlowChain,
+            state: &mut FieldState,
+            game: &mut Game,
+            field_map: &mut FieldMap,
+            battle_request: &mut BattleRequest,
+        ) -> Flow {
+            self.req
+                .field_open_exchange(chain, state, game, field_map, battle_request)
+        }
+        fn menu_open(
+            &mut self,
+            chain: &mut FlowChain,
+            state: &mut FieldState,
+            game: &mut Game,
+            code: u8,
+            argument: u8,
+            answer: &mut u8,
+        ) -> Flow {
+            self.req
+                .menu_open(chain, state, game, code, argument, answer)
+        }
+        fn field_come_back_from_menu(
+            &mut self,
+            state: &mut FieldState,
+            game: &mut Game,
+            field_map: &mut FieldMap,
+            battle_request: &mut BattleRequest,
+        ) {
+            self.req
+                .field_come_back_from_menu(state, game, field_map, battle_request);
+        }
+        fn field_show_again(
+            &mut self,
+            chain: &mut FlowChain,
+            state: &mut FieldState,
+            game: &mut Game,
+            field_map: &mut FieldMap,
+            battle_request: &mut BattleRequest,
+        ) -> Flow {
+            self.req
+                .field_show_again(chain, state, game, field_map, battle_request)
+        }
+        fn map_align_view_to_tile(
+            &mut self,
+            state: &mut FieldState,
+            game: &Game,
+            field_map: &mut FieldMap,
+        ) {
+            self.req.map_align_view_to_tile(state, game, field_map);
+        }
+        fn field_run_objects(
+            &mut self,
+            state: &mut FieldState,
+            game: &mut Game,
+            field_map: &mut FieldMap,
+            battle_request: &mut BattleRequest,
+        ) {
+            self.req
+                .field_run_objects(state, game, field_map, battle_request);
+        }
+        fn field_prepare_battle(
+            &mut self,
+            state: &mut FieldState,
+            game: &mut Game,
+            battle_request: &mut BattleRequest,
+            field_map: &FieldMap,
+        ) -> bool {
+            self.req
+                .field_prepare_battle(state, game, battle_request, field_map)
+        }
+        fn battle_run(&mut self) -> Flow {
+            self.req.battle_run()
+        }
+        fn field_return_from_battle(
+            &mut self,
+            state: &mut FieldState,
+            game: &mut Game,
+            battle_request: &mut BattleRequest,
+            field_map: &mut FieldMap,
+        ) -> Flow {
+            self.req
+                .field_return_from_battle(state, game, battle_request, field_map)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_requests(
+        chain: &mut FlowChain,
+        state: &mut FieldState,
+        game: &mut Game,
+        request: &mut BattleRequest,
+        field_map: &mut FieldMap,
+        map_host: &mut MapRec,
+        music_host: &mut MusicRec,
+        host: &mut ReqHost,
+    ) -> Flow {
+        let mut all = AllHost {
+            map: map_host,
+            music: music_host,
+            req: host,
+        };
+        field_do_requests(chain, state, game, request, field_map, &mut all)
+    }
+
     struct ReqHost {
         calls: Vec<&'static str>,
         prepare: bool,
@@ -480,24 +729,38 @@ mod tests {
     }
 
     impl FieldRequestsHost for ReqHost {
-        fn field_stand_still_frame(&mut self) -> Flow {
+        fn field_stand_still_frame(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &Game,
+            _field_map: &mut FieldMap,
+        ) -> Flow {
             self.calls.push("still");
             Flow::Waits
         }
-        fn field_frame_ends(&mut self) -> Flow {
+        fn field_frame_ends(&mut self, _state: &mut FieldState) -> Flow {
             self.calls.push("ends");
             Flow::Waits
         }
-        fn field_leave_for_menu(&mut self, _state: &mut FieldState) {
+        fn field_leave_for_menu(&mut self, _state: &mut FieldState, _game: &mut Game) {
             self.calls.push("leave_menu");
         }
-        fn field_open_exchange(&mut self, _state: &mut FieldState) -> Flow {
+        fn field_open_exchange(
+            &mut self,
+            _chain: &mut FlowChain,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
+        ) -> Flow {
             self.calls.push("exchange");
             Flow::Done
         }
         fn menu_open(
             &mut self,
+            _chain: &mut FlowChain,
             _state: &mut FieldState,
+            _game: &mut Game,
             _code: u8,
             _argument: u8,
             answer: &mut u8,
@@ -506,10 +769,23 @@ mod tests {
             *answer = 0;
             Flow::Done
         }
-        fn field_come_back_from_menu(&mut self, _state: &mut FieldState) {
+        fn field_come_back_from_menu(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
+        ) {
             self.calls.push("come_back");
         }
-        fn field_show_again(&mut self, _state: &mut FieldState) -> Flow {
+        fn field_show_again(
+            &mut self,
+            _chain: &mut FlowChain,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
+        ) -> Flow {
             self.calls.push("show");
             self.show_runs += 1;
             if self.show_runs == 1 {
@@ -518,11 +794,22 @@ mod tests {
                 Flow::Done
             }
         }
-        fn map_align_view_to_tile(&mut self, state: &mut FieldState, _field_map: &mut FieldMap) {
+        fn map_align_view_to_tile(
+            &mut self,
+            state: &mut FieldState,
+            _game: &Game,
+            _field_map: &mut FieldMap,
+        ) {
             self.calls.push("align");
             state.field_view_align = 0;
         }
-        fn field_run_objects(&mut self, _state: &mut FieldState) {
+        fn field_run_objects(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
+        ) {
             self.calls.push("objects");
         }
         fn field_prepare_battle(
@@ -530,6 +817,7 @@ mod tests {
             _state: &mut FieldState,
             _game: &mut Game,
             _battle_request: &mut BattleRequest,
+            _field_map: &FieldMap,
         ) -> bool {
             self.calls.push("prepare");
             self.prepare
@@ -547,7 +835,7 @@ mod tests {
             &mut self,
             _state: &mut FieldState,
             _game: &mut Game,
-            _battle_request: &BattleRequest,
+            _battle_request: &mut BattleRequest,
             _field_map: &mut FieldMap,
         ) -> Flow {
             self.calls.push("return");
@@ -631,7 +919,8 @@ mod tests {
         let mut host = make_host(false);
         let mut request = BattleRequest::default();
         let mut chain = FlowChain::new();
-        let args = (
+        let flow = run_requests(
+            &mut chain,
             &mut state,
             &mut game,
             &mut request,
@@ -640,18 +929,6 @@ mod tests {
             &mut music_host,
             &mut host,
         );
-        let flow = chain.run(|chain| {
-            field_do_requests(
-                chain,
-                args.0,
-                args.1,
-                args.2,
-                args.3,
-                args.4,
-                args.5,
-                args.6,
-            )
-        });
         assert_eq!(flow, Flow::Done);
         assert_eq!(state.field_screen.brightness, 0);
         assert_eq!(game.arrival.place, 7);
@@ -665,7 +942,7 @@ mod tests {
         };
         let mut host = make_host(false);
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -720,7 +997,7 @@ mod tests {
         let mut request = BattleRequest::default();
         let mut chain = FlowChain::new();
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -746,7 +1023,7 @@ mod tests {
         map_host.draws.clear();
         music_host.requests.clear();
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -796,7 +1073,7 @@ mod tests {
         let mut request = BattleRequest::default();
         let mut chain = FlowChain::new();
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -816,7 +1093,7 @@ mod tests {
         assert_eq!(state.field_requests.layers_to_redraw, 0);
         assert_eq!(map_host.draws, vec![(0, 3, 3)]);
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -855,7 +1132,7 @@ mod tests {
         let mut request = BattleRequest::default();
         let mut chain = FlowChain::new();
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -871,7 +1148,7 @@ mod tests {
         assert!(state.field_requests.menu_done);
         assert_eq!(host.calls, vec!["leave_menu", "menu", "come_back", "show"]);
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -904,7 +1181,7 @@ mod tests {
         let mut request = BattleRequest::default();
         let mut chain = FlowChain::new();
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -920,7 +1197,7 @@ mod tests {
         assert!(state.field_requests.battle_done);
         assert_eq!(host.calls, vec!["prepare", "still"]);
         let flow = chain.run(|chain| {
-            field_do_requests(
+            run_requests(
                 chain,
                 &mut state,
                 &mut game,
@@ -939,7 +1216,7 @@ mod tests {
         let mut chain = FlowChain::new();
         for expected in [Flow::Waits, Flow::Waits, Flow::Waits, Flow::Done] {
             let flow = chain.run(|chain| {
-                field_do_requests(
+                run_requests(
                     chain,
                     &mut state,
                     &mut game,

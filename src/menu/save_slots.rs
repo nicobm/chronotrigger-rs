@@ -55,7 +55,12 @@ pub struct SaveSlotsTables<'a> {
 
 /// What drawing the saved-game slots asks of the window commands.
 pub trait SaveSlotsHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(
+        &mut self,
+        state: &mut MenuState,
+        text: &mut MenuTextState,
+        list: usize,
+    );
 }
 
 fn number_tiles(place: u8) -> u16 {
@@ -356,6 +361,7 @@ fn draw_numbers(
     text.text_slot_saves = saved.times_saved.min(MOST_SAVES);
     host.menu_commands_run(
         state,
+        text,
         crate::data::tables::enums::MenuList::SlotNumbers as usize,
     );
     let time_at = menu_at(0, TIME_COLUMN, TIME_ROW);
@@ -477,6 +483,7 @@ pub fn menu_slot_party(
         state.base = menu_at(0, 0, row);
         host.menu_commands_run(
             state,
+            text,
             crate::data::tables::enums::MenuList::SlotMember as usize,
         );
         let at = menu_at(0, PICTURE_COLUMN, row + 1);
@@ -515,7 +522,12 @@ mod tests {
         commands: usize,
     }
     impl SaveSlotsHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {
+        fn menu_commands_run(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            _list: usize,
+        ) {
             self.commands += 1;
         }
     }

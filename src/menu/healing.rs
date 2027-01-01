@@ -61,7 +61,7 @@ impl Default for MenuHealState {
 pub trait HealingHost {
     fn menu_task_start(&mut self, slot: u8, task: u8);
     fn menu_task_runs(&self, slot: u8) -> bool;
-    fn menu_sound_lower_voices(&mut self, effect: u8);
+    fn menu_sound_lower_voices(&mut self, state: &mut MenuState, effect: u8);
 }
 
 /// `MenuHealAmounts`: works out how much each of the three gets back, for
@@ -350,7 +350,7 @@ pub fn menu_numbers_task(
         } else {
             let kind = usize::from(keep.kind);
             if keep.frame == 0 {
-                host.menu_sound_lower_voices(SOUNDS[kind]);
+                host.menu_sound_lower_voices(state, SOUNDS[kind]);
             }
             let height = height_in_frame(kind, keep.frame, number_heights);
             let mut sprite = usize::from(SPRITES_NUMBERS);
@@ -409,7 +409,7 @@ mod tests {
         fn menu_task_runs(&self, _slot: u8) -> bool {
             self.runs
         }
-        fn menu_sound_lower_voices(&mut self, effect: u8) {
+        fn menu_sound_lower_voices(&mut self, _state: &mut MenuState, effect: u8) {
             self.sounds.push(effect);
         }
     }

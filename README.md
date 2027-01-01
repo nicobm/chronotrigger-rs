@@ -54,6 +54,15 @@ reports `[FAIL]`, it writes one 8 KiB-capped `startup-failure.log` in the
 current directory and prints its path. `CT_ASSETS_DIR` selects the directory
 containing `game.dat`; `CT_AUDIO_DEBUG=1` logs audio diagnostics to stderr.
 
+`chronotrigger-rs --original` launches the SNES-original runtime in a fixed
+1024x768 windowed 4:3 display after the startup checks pass. The original
+runtime loads data, settings, language, sound and the 256x224 picture, runs the
+title scenes, field places/scripts, menu screens, scene flows and world flow,
+and presents through the Wayland `wl_shm` window. The battle rules/display host
+composition is the remaining core runtime wiring step; a scripted battle stops
+the field flow with a diagnostic until that host is wired rather than skipping
+the fight.
+
 `build.rs` checks for a Vulkan loader and ICD JSON on the host and warns with
 the pure-GL command when the default Vulkan-only build is requested on a
 machine without Vulkan.

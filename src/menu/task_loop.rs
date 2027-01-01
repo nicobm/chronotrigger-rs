@@ -12,7 +12,19 @@ pub const MENU_SLOTS: usize = 8;
 /// ported into this module.
 pub trait TaskLoopHost {
     fn run_task(&mut self, state: &mut MenuState, chain: &mut FlowChain, task: u8) -> Flow;
-    fn run_screen_step(&mut self, state: &mut MenuState, screen: u8, step: u8) -> Flow;
+    fn run_screen_step(
+        &mut self,
+        state: &mut MenuState,
+        chain: &mut FlowChain,
+        screen: u8,
+        step: u8,
+    ) -> Flow;
+}
+
+/// A task host that owns the menu task slots, so a task may start or stop
+/// another slot (or its own) while it runs.
+pub trait OwnedTaskLoopHost: TaskLoopHost {
+    fn tasks_mut(&mut self) -> &mut MenuTasksState;
 }
 
 #[derive(Clone, Debug)]
@@ -155,6 +167,45 @@ pub fn menu_tasks_turn(
     }
 }
 
+/// `MenuTasksTurn` for a host owning the task slots. The running slot's chain
+/// is moved out for the duration of its turn so callbacks can change any slot
+/// through the same host without aliasing.
+pub fn menu_tasks_turn_owned(state: &mut MenuState, host: &mut dyn OwnedTaskLoopHost) {
+    for slot_index in 0..MENU_SLOTS {
+        let Some(slot) = host.tasks_mut().slots.get(slot_index) else {
+            continue;
+        };
+        let task = slot.task;
+        if task == TASK_NONE || slot.held {
+            continue;
+        }
+        if slot.begins
+            && let Some(slot) = host.tasks_mut().slots.get_mut(slot_index)
+        {
+            slot.begins = false;
+            slot.chain.restart();
+        }
+        let mut chain = {
+            let Some(slot) = host.tasks_mut().slots.get_mut(slot_index) else {
+                continue;
+            };
+            std::mem::replace(&mut slot.chain, FlowChain::new())
+        };
+        let result = host.run_task(state, &mut chain, task);
+        let Some(slot) = host.tasks_mut().slots.get_mut(slot_index) else {
+            continue;
+        };
+        slot.chain = chain;
+        if result == Flow::Waits {
+            if !slot.begins {
+                slot.task = task;
+            }
+        } else if !slot.begins && slot.task == task {
+            slot.task = TASK_NONE;
+        }
+    }
+}
+
 /// `MenuTasksBegin`: sets the menus' tasks going: the main task, and the
 /// hand's.
 pub fn menu_tasks_begin(state: &mut MenuState, tasks: &mut MenuTasksState) {
@@ -185,7 +236,7 @@ pub fn menu_main_task(
         keep.step = state.menu_step;
         at = IN_STEP;
     }
-    if host.run_screen_step(state, keep.screen, keep.step) == Flow::Waits {
+    if host.run_screen_step(state, chain, keep.screen, keep.step) == Flow::Waits {
         return chain.leave(at, keep, flow_wait());
     }
     at = NEXT_STEP;
@@ -208,7 +259,13 @@ mod tests {
             self.tasks.push(task);
             self.task_result
         }
-        fn run_screen_step(&mut self, _state: &mut MenuState, screen: u8, step: u8) -> Flow {
+        fn run_screen_step(
+            &mut self,
+            _state: &mut MenuState,
+            _chain: &mut FlowChain,
+            screen: u8,
+            step: u8,
+        ) -> Flow {
             self.screens.push((screen, step));
             self.task_result
         }

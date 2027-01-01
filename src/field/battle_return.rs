@@ -21,24 +21,31 @@ use crate::system::game::{
 /// picture.
 pub trait BattleReturnHost {
     fn object_pose_restore(&mut self, state: &mut FieldState, object_index: usize);
-    fn sprite_list_build(&mut self, state: &mut FieldState);
-    fn field_take_screen(&mut self, state: &mut FieldState);
-    fn map_layers_load(&mut self, state: &mut FieldState, field_map: &mut FieldMap);
+    fn sprite_list_build(&mut self, state: &mut FieldState, field_map: &FieldMap);
+    fn field_take_screen(&mut self, state: &mut FieldState, field_map: &FieldMap);
+    fn map_layers_load(&mut self, state: &mut FieldState, field_map: &mut FieldMap, game: &Game);
     fn field_make_window_frame(&mut self, state: &mut FieldState);
-    fn window_load_frame_tiles(&mut self, state: &mut FieldState);
-    fn event_load_script(&mut self, state: &mut FieldState);
-    fn event_run_place_script(&mut self, state: &mut FieldState);
-    fn map_treasures_plane(&mut self, state: &mut FieldState, field_map: &mut FieldMap);
+    fn window_load_frame_tiles(&mut self, state: &mut FieldState, game: &Game);
+    fn event_load_script(&mut self, state: &mut FieldState, game: &Game);
+    fn event_run_place_script(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
+    );
+    fn map_treasures_plane(&mut self, state: &mut FieldState, field_map: &mut FieldMap, game: &Game);
     fn field_make_letter_map(&mut self, state: &mut FieldState);
     fn window_load_pointer_tiles(&mut self, state: &mut FieldState);
-    fn map_walk_and_scroll(&mut self, state: &mut FieldState, field_map: &mut FieldMap);
+    fn map_walk_and_scroll(&mut self, state: &mut FieldState, game: &Game, field_map: &mut FieldMap);
     fn field_move_colours(&mut self, state: &mut FieldState);
-    fn field_stand_still_frame(&mut self) -> Flow;
-    fn field_frame_ends(&mut self) -> Flow;
+    fn field_stand_still_frame(&mut self, state: &mut FieldState, game: &Game, field_map: &mut FieldMap) -> Flow;
+    fn field_frame_ends(&mut self, state: &mut FieldState) -> Flow;
 }
 
 fn darkens(
     state: &mut FieldState,
+    game: &Game,
     field_map: &mut FieldMap,
     host: &mut dyn BattleReturnHost,
 ) -> bool {
@@ -46,7 +53,7 @@ fn darkens(
         return false;
     }
     state.field_screen.brightness -= 1;
-    host.map_walk_and_scroll(state, field_map);
+    host.map_walk_and_scroll(state, game, field_map);
     host.field_move_colours(state);
     true
 }
@@ -162,7 +169,7 @@ pub fn field_place_fighters(
             object.fixed_pose = object.pose;
         }
     }
-    host.sprite_list_build(state);
+    host.sprite_list_build(state, field_map);
 }
 
 /// `FieldGatherParty`: lets the followers come back to the leader after a
@@ -215,7 +222,7 @@ pub fn field_return_from_battle(
     chain: &mut FlowChain,
     state: &mut FieldState,
     game: &mut Game,
-    battle_request: &BattleRequest,
+    battle_request: &mut BattleRequest,
     field_map: &mut FieldMap,
     buttons: &PadButtons,
     host: &mut dyn BattleReturnHost,
@@ -243,12 +250,12 @@ pub fn field_return_from_battle(
                 field_place_fighters(
                     state,
                     game,
-                    battle_request,
+                    &*battle_request,
                     field_map,
                     ends,
                     host,
                 );
-                host.field_take_screen(state);
+                host.field_take_screen(state, field_map);
                 if ends {
                     at = if result == BattleResult::Lost as u8 {
                         OVER
@@ -256,47 +263,47 @@ pub fn field_return_from_battle(
                         PLACE_ANEW
                     };
                 } else {
-                    host.map_layers_load(state, field_map);
+                    host.map_layers_load(state, field_map, game);
                     at = MAP;
-                    break host.field_stand_still_frame();
+                    break host.field_stand_still_frame(state, game, field_map);
                 }
             }
             MAP => {
                 host.field_make_window_frame(state);
-                host.window_load_frame_tiles(state);
-                host.event_load_script(state);
-                host.event_run_place_script(state);
-                host.map_treasures_plane(state, field_map);
+                host.window_load_frame_tiles(state, game);
+                host.event_load_script(state, game);
+                host.event_run_place_script(state, game, field_map, battle_request);
+                host.map_treasures_plane(state, field_map, game);
                 at = TREASURES;
-                break host.field_stand_still_frame();
+                break host.field_stand_still_frame(state, game, field_map);
             }
             TREASURES => {
                 host.field_make_letter_map(state);
                 host.window_load_pointer_tiles(state);
-                field_gather_party(state, battle_request);
+                field_gather_party(state, &*battle_request);
                 at = GATHER;
-                break host.field_stand_still_frame();
+                break host.field_stand_still_frame(state, game, field_map);
             }
             OVER => {
                 if (buttons.pressed | state.pad_pressed) & !BUTTONS_DIRECTIONS == 0 {
                     at = OVER;
-                    break host.field_stand_still_frame();
+                    break host.field_stand_still_frame(state, game, field_map);
                 }
                 at = GAME_ENDS;
             }
             GAME_ENDS => {
-                if darkens(state, field_map, host) {
+                if darkens(state, game, field_map, host) {
                     at = GAME_ENDS;
-                    break host.field_frame_ends();
+                    break host.field_frame_ends(state);
                 }
                 state.field_leaves.leave(WAY_POWER_ON, 0);
                 at = GAME_ENDS;
                 break flow_done();
             }
             PLACE_ANEW => {
-                if darkens(state, field_map, host) {
+                if darkens(state, game, field_map, host) {
                     at = PLACE_ANEW;
-                    break host.field_frame_ends();
+                    break host.field_frame_ends(state);
                 }
                 game.arrival = game.entered.clone();
                 state.field_leaves.leave(WAY_PLACE, 0);
@@ -335,28 +342,44 @@ mod tests {
         fn object_pose_restore(&mut self, _state: &mut FieldState, _object_index: usize) {
             self.calls.push("pose");
         }
-        fn sprite_list_build(&mut self, _state: &mut FieldState) {
+        fn sprite_list_build(&mut self, _state: &mut FieldState, _field_map: &FieldMap) {
             self.calls.push("sprites");
         }
-        fn field_take_screen(&mut self, _state: &mut FieldState) {
+        fn field_take_screen(&mut self, _state: &mut FieldState, _field_map: &FieldMap) {
             self.calls.push("screen");
         }
-        fn map_layers_load(&mut self, _state: &mut FieldState, _field_map: &mut FieldMap) {
+        fn map_layers_load(
+            &mut self,
+            _state: &mut FieldState,
+            _field_map: &mut FieldMap,
+            _game: &Game,
+        ) {
             self.calls.push("layers");
         }
         fn field_make_window_frame(&mut self, _state: &mut FieldState) {
             self.calls.push("window");
         }
-        fn window_load_frame_tiles(&mut self, _state: &mut FieldState) {
+        fn window_load_frame_tiles(&mut self, _state: &mut FieldState, _game: &Game) {
             self.calls.push("frame_tiles");
         }
-        fn event_load_script(&mut self, _state: &mut FieldState) {
+        fn event_load_script(&mut self, _state: &mut FieldState, _game: &Game) {
             self.calls.push("script");
         }
-        fn event_run_place_script(&mut self, _state: &mut FieldState) {
+        fn event_run_place_script(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
+        ) {
             self.calls.push("place_script");
         }
-        fn map_treasures_plane(&mut self, _state: &mut FieldState, _field_map: &mut FieldMap) {
+        fn map_treasures_plane(
+            &mut self,
+            _state: &mut FieldState,
+            _field_map: &mut FieldMap,
+            _game: &Game,
+        ) {
             self.calls.push("treasures");
         }
         fn field_make_letter_map(&mut self, _state: &mut FieldState) {
@@ -365,17 +388,27 @@ mod tests {
         fn window_load_pointer_tiles(&mut self, _state: &mut FieldState) {
             self.calls.push("pointer_tiles");
         }
-        fn map_walk_and_scroll(&mut self, _state: &mut FieldState, _field_map: &mut FieldMap) {
+        fn map_walk_and_scroll(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &Game,
+            _field_map: &mut FieldMap,
+        ) {
             self.calls.push("walk");
         }
         fn field_move_colours(&mut self, _state: &mut FieldState) {
             self.calls.push("colours");
         }
-        fn field_stand_still_frame(&mut self) -> Flow {
+        fn field_stand_still_frame(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &Game,
+            _field_map: &mut FieldMap,
+        ) -> Flow {
             self.calls.push("still");
             Flow::Waits
         }
-        fn field_frame_ends(&mut self) -> Flow {
+        fn field_frame_ends(&mut self, _state: &mut FieldState) -> Flow {
             self.calls.push("ends");
             Flow::Waits
         }
@@ -488,7 +521,7 @@ mod tests {
         state.field_party.members = [0, NO_OBJECT, NO_OBJECT];
         let mut game = Game::default();
         game.story[story_byte::BATTLE_RESULT] = BattleResult::Won as u8;
-        let request = BattleRequest::default();
+        let mut request = BattleRequest::default();
         let mut map = FieldMap::default();
         let buttons = PadButtons::default();
         let mut host = Host { calls: vec![] };
@@ -499,7 +532,7 @@ mod tests {
                     chain,
                     &mut state,
                     &mut game,
-                    &request,
+                    &mut request,
                     &mut map,
                     &buttons,
                     &mut host,
@@ -512,7 +545,7 @@ mod tests {
                 chain,
                 &mut state,
                 &mut game,
-                &request,
+                &mut request,
                 &mut map,
                 &buttons,
                 &mut host,
@@ -549,7 +582,7 @@ mod tests {
         state.field_screen.brightness = 1;
         let mut game = Game::default();
         game.story[story_byte::BATTLE_RESULT] = BattleResult::Lost as u8;
-        let request = BattleRequest::default();
+        let mut request = BattleRequest::default();
         let mut map = FieldMap::default();
         let buttons = PadButtons::default();
         let mut host = Host { calls: vec![] };
@@ -559,7 +592,7 @@ mod tests {
                 chain,
                 &mut state,
                 &mut game,
-                &request,
+                &mut request,
                 &mut map,
                 &buttons,
                 &mut host,
@@ -576,7 +609,7 @@ mod tests {
                 chain,
                 &mut state,
                 &mut game,
-                &request,
+                &mut request,
                 &mut map,
                 &pressed,
                 &mut host,
@@ -592,7 +625,7 @@ mod tests {
                 chain,
                 &mut state,
                 &mut game,
-                &request,
+                &mut request,
                 &mut map,
                 &pressed,
                 &mut host,
@@ -614,7 +647,7 @@ mod tests {
             y: 4,
             facing: 2,
         };
-        let request = BattleRequest::default();
+        let mut request = BattleRequest::default();
         let mut map = FieldMap::default();
         let buttons = PadButtons::default();
         let mut host = Host { calls: vec![] };
@@ -624,7 +657,7 @@ mod tests {
                 chain,
                 &mut state,
                 &mut game,
-                &request,
+                &mut request,
                 &mut map,
                 &buttons,
                 &mut host,

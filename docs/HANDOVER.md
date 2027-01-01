@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- **787 library tests** in the default (Vulkan, no touch) build and **794**
+- **788 library tests** in the default (Vulkan, no touch) build and **795**
   with `--features touch` pass, plus 2 repo guard tests; `cargo clippy
   --all-targets -- -D warnings` passes for both feature sets; all four build
   combinations (Vulkan/GL × touch/no-touch) check clean.
@@ -62,6 +62,25 @@ is committed.
   capped `startup-failure.log` and prints its path. `CT_AUDIO_DEBUG=1` logs
   `[audio]` diagnostics to stderr and keeps a bounded recent history for the
   failure report. `--assets <DIR>` and `CT_ASSETS_DIR` select `game.dat`.
+  `--original` loads `OriginalApp` after the report and launches it through
+  `platform::window::run_with_config` with `ORIGINAL_WINDOW` (1024x768, 4:3,
+  windowed, SNES-original scope).
+- **Original runtime wiring in progress**: `src/runtime/app.rs`
+  (`OriginalApp`) initializes data/settings/language/sound/picture and drives
+  the field main flow plus frame work for Field/Menu/Scene/Tunnel/World;
+  `src/runtime/field_loop.rs` implements the field main-loop, menu-trip,
+  place-request, battle-return, scene-leave, tunnel and world-menu hosts over
+  real owned state (`Game`, `BattleRequest`, `FieldMap`, `SceneResult` and
+  language are threaded explicitly; no snapshot clones). Headless runs with
+  the local `game.dat` play the title scene, enter the opening field place,
+  open the naming menu (`SCREEN_NAMING`) and render the 4:3 framebuffer.
+  `src/runtime/menu.rs` and `src/runtime/scene.rs` implement the menu-open/task
+  and scene host boundaries; `src/runtime/field_place.rs` implements place
+  loading/showing. The remaining core runtime gap is the battle
+  rules/btlgfx host composition: a scripted battle currently halts the field
+  flow with a one-time diagnostic instead of silently skipping the fight.
+  Enhanced pause/quick-save/movie hosts are intentionally not wired into the
+  SNES-original runtime.
 - Ported and merged into `main`:
   - system: types, game structs/helpers, playing clock, flow with cloneable
     safe records, settings.sav record, language selection/names, window
@@ -250,22 +269,24 @@ have been merged into `main`; their old worktrees can be pruned.
 
 ## Next steps
 
-1. All reference C files now have a ledger row and every non-excluded file is
-   verified. Remaining work is wiring the portable host traits into the real
-   app loop (scene/field/battle/menu/movie/pause) and a concrete game-state
-   quick-save host; phone touch code stays excluded because the desktop target
-   is keyboard/gamepad only (keyboard always active, gamepad only while
-   connected). The full event-command dispatcher over `FieldCommandContext`
-   is ready for the runtime to call.
-2. Wire the real app loop (`system/main.c` equivalent): data load, settings,
-   tables, sound start + audio thread, GameMain/flow, renderer draw, language
-   reload, quick save snapshots, input/run-ahead snapshots (`AppState` clone),
-   fullscreen/CRT filter, plus the world `WorldRun` menu/era-map/dial flow.
+1. Wire the **battle runtime host** (`BattleHost`, `OpenCloseHost`,
+   `ScreenStartHost`, and the btlgfx sub-hosts over one composed
+   `BattleGfxState` plus the existing `BattleState`/`BattleRequest`): start
+   from `field/place_requests.c` fight flow, own persistent battle flow chains,
+   implement `FrameWorkId::BattleGfx` in `OriginalApp`, then smoke-test a
+   battle with the local `game.dat`.
+2. Continue the real app loop (`system/main.c` equivalent) around that:
+   pause/quick-save enhanced hooks stay separate, audio thread/mixer hooks,
+   renderer presentation checks, input/run-ahead snapshots (`AppState` clone),
+   fullscreen/CRT filter, and live-asset verification with the user's local
+   data. World `WorldRun` menu/era-map/dial flow and the world menu host are
+   wired; verify them live once a save/world route is reachable.
 3. Port the optional DS "Restored" third-language script generator
    (`convert/restored`) into `src/convert/restored/` if desired; the normal
    USA/Japan `game.dat` converter and optional PS movies are done.
 4. Complete quick-save serialization for game state + sound state, and
-   native-compatible save slots (`game1..3.sav`, common.sav).
+   native-compatible save slots (`game1..3.sav`, common.sav) as enhanced
+   extras.
 5. Reach 100% ledger with tests; run live verification with the user's local
    data; keep `tools/repo_guard.rs` green.
 

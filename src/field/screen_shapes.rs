@@ -65,7 +65,13 @@ pub struct ScreenShapesState {
 pub trait FieldEffectHost {
     fn field_frame_ends(&mut self) -> Flow;
     fn window_wipe_step(&mut self) -> bool;
-    fn field_prepare_battle(&mut self, state: &mut FieldState) -> bool;
+    fn field_prepare_battle(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut crate::system::game::Game,
+        battle_request: &mut crate::system::game::BattleRequest,
+        field_map: &FieldMap,
+    ) -> bool;
 }
 
 fn circle_is(kind: ShapeKind, effect: &FieldEffect, shapes: &mut ScreenShapesState) {
@@ -249,15 +255,23 @@ fn layer_3_outside(
     fixed_circle(ShapeKind::Layer3Outside, RADIUS, state, shapes);
 }
 
-fn leave_for_scene(state: &mut FieldState, host: &mut dyn FieldEffectHost) {
+fn leave_for_scene(
+    state: &mut FieldState,
+    game: &mut crate::system::game::Game,
+    battle_request: &mut crate::system::game::BattleRequest,
+    field_map: &FieldMap,
+    host: &mut dyn FieldEffectHost,
+) {
     const WHIRL_WITH_PICTURE: u8 = 0x85;
     state.field_effect.number = EFFECT_NONE;
-    let _ = host.field_prepare_battle(state);
+    let _ = host.field_prepare_battle(state, game, battle_request, field_map);
     state.field_leaves.leave(WAY_SCENE_AT_ONCE, WHIRL_WITH_PICTURE);
 }
 
 fn step_effect(
     state: &mut FieldState,
+    game: &mut crate::system::game::Game,
+    battle_request: &mut crate::system::game::BattleRequest,
     field_map: &mut FieldMap,
     shapes: &mut ScreenShapesState,
     host: &mut dyn FieldEffectHost,
@@ -280,7 +294,7 @@ fn step_effect(
         }
         EFFECT_LAYER_3_IN_CIRCLE => layer_3_inside(state, field_map, shapes),
         EFFECT_LAYER_3_CUT => layer_3_outside(state, field_map, shapes),
-        EFFECT_TO_SCENE => leave_for_scene(state, host),
+        EFFECT_TO_SCENE => leave_for_scene(state, game, battle_request, field_map, host),
         EFFECT_TINT_ENDS => end_tint(state, shapes),
         _ => {}
     }
@@ -355,6 +369,8 @@ struct StepKeep {
 pub fn field_step_effect(
     chain: &mut FlowChain,
     state: &mut FieldState,
+    game: &mut crate::system::game::Game,
+    battle_request: &mut crate::system::game::BattleRequest,
     field_map: &mut FieldMap,
     video: &mut FieldVideo,
     host: &mut dyn FieldEffectHost,
@@ -367,7 +383,7 @@ pub fn field_step_effect(
 
     if at == START {
         if state.field_effect.number != EFFECT_CIRCLE_SHOWS_LAYER {
-            step_effect(state, field_map, shapes, host);
+            step_effect(state, game, battle_request, field_map, shapes, host);
             return chain.leave(at, k, flow_done());
         }
         show_layer_begins(state, field_map, shapes);
@@ -669,7 +685,13 @@ mod tests {
             self.wipe_step
         }
 
-        fn field_prepare_battle(&mut self, _state: &mut FieldState) -> bool {
+        fn field_prepare_battle(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut crate::system::game::Game,
+            _battle_request: &mut crate::system::game::BattleRequest,
+            _field_map: &FieldMap,
+        ) -> bool {
             self.prepare_battle += 1;
             true
         }
@@ -680,6 +702,8 @@ mod tests {
         let mut resources = VideoResources::new();
         let mut video = FieldVideo::new(&mut resources);
         let mut state = FieldState::default();
+        let mut game = crate::system::game::Game::default();
+        let mut battle_request = crate::system::game::BattleRequest::default();
         let mut map = FieldMap::default();
         let mut chain = FlowChain::new();
         let mut host = Host {
@@ -691,22 +715,22 @@ mod tests {
         state.field_effect.circle_x = 10;
         state.field_effect.circle_y = 20;
         state.field_effect.last_radius = 2;
-        let _ = field_step_effect(&mut chain, &mut state, &mut map, &mut video, &mut host);
+        let _ = field_step_effect(&mut chain, &mut state, &mut game, &mut battle_request, &mut map, &mut video, &mut host);
         assert_eq!(state.field_effect.radius, 1);
         assert_eq!(video.screen_shapes.kind, ShapeKind::Hole);
         assert_eq!(video.screen_shapes.radius, 0);
-        let _ = field_step_effect(&mut chain, &mut state, &mut map, &mut video, &mut host);
+        let _ = field_step_effect(&mut chain, &mut state, &mut game, &mut battle_request, &mut map, &mut video, &mut host);
         assert_eq!(state.field_effect.radius, 2);
-        let _ = field_step_effect(&mut chain, &mut state, &mut map, &mut video, &mut host);
+        let _ = field_step_effect(&mut chain, &mut state, &mut game, &mut battle_request, &mut map, &mut video, &mut host);
         assert_eq!(state.field_effect.number, EFFECT_NONE);
         assert_eq!(state.field_effect.radius, 2);
         assert_eq!(video.screen_shapes.radius, 1);
         state.field_effect.number = EFFECT_LIGHT_SHRINKS;
-        let _ = field_step_effect(&mut chain, &mut state, &mut map, &mut video, &mut host);
+        let _ = field_step_effect(&mut chain, &mut state, &mut game, &mut battle_request, &mut map, &mut video, &mut host);
         assert_eq!(state.field_effect.radius, 1);
-        let _ = field_step_effect(&mut chain, &mut state, &mut map, &mut video, &mut host);
+        let _ = field_step_effect(&mut chain, &mut state, &mut game, &mut battle_request, &mut map, &mut video, &mut host);
         assert_eq!(state.field_effect.radius, 0);
-        let _ = field_step_effect(&mut chain, &mut state, &mut map, &mut video, &mut host);
+        let _ = field_step_effect(&mut chain, &mut state, &mut game, &mut battle_request, &mut map, &mut video, &mut host);
         assert_eq!(state.field_effect.number, EFFECT_NONE);
         assert_eq!(video.screen_shapes.kind, ShapeKind::None);
     }
@@ -716,6 +740,8 @@ mod tests {
         let mut resources = VideoResources::new();
         let mut video = FieldVideo::new(&mut resources);
         let mut state = FieldState::default();
+        let mut game = crate::system::game::Game::default();
+        let mut battle_request = crate::system::game::BattleRequest::default();
         let mut map = FieldMap::default();
         let mut chain = FlowChain::new();
         let mut host = Host {
@@ -732,7 +758,7 @@ mod tests {
             step_y: 64,
         };
         for _ in 0..3 {
-            let _ = field_step_effect(&mut chain, &mut state, &mut map, &mut video, &mut host);
+            let _ = field_step_effect(&mut chain, &mut state, &mut game, &mut battle_request, &mut map, &mut video, &mut host);
         }
         assert_eq!(state.field_effect.number, EFFECT_NONE);
         assert_eq!(state.field_effect.frames_left, 0);
@@ -749,6 +775,8 @@ mod tests {
         let mut resources = VideoResources::new();
         let mut video = FieldVideo::new(&mut resources);
         let mut state = FieldState::default();
+        let mut game = crate::system::game::Game::default();
+        let mut battle_request = crate::system::game::BattleRequest::default();
         let mut map = FieldMap::default();
         map.layers[LAYER_2].goes_round = true;
         let mut chain = FlowChain::new();
@@ -760,7 +788,7 @@ mod tests {
         state.field_effect.number = EFFECT_CIRCLE_SHOWS_LAYER;
         let mut frames = 0;
         loop {
-            let flow = field_step_effect(&mut chain, &mut state, &mut map, &mut video, &mut host);
+            let flow = field_step_effect(&mut chain, &mut state, &mut game, &mut battle_request, &mut map, &mut video, &mut host);
             frames += 1;
             if flow == Flow::Done {
                 break;

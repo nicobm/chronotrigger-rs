@@ -96,7 +96,7 @@ fn set_up(scene: &mut SceneState, ctx: &mut SceneRoutinesContext<'_, '_>) {
                 &tables.scene_race,
                 core,
                 ctx.view,
-                ctx.wipe,
+                &mut ctx.wipe.borrow_mut(),
                 ctx.outer,
                 ctx.without_sound,
             );
@@ -311,6 +311,9 @@ fn begin(scene: &mut SceneState, ctx: &mut SceneRoutinesContext<'_, '_>) {
     scene.flight = FlightState::default();
     clear_all(scene, ctx);
     set_up(scene, ctx);
+    while let Some(routine) = ctx.outer.take_pending_routine() {
+        crate::scene::routines::scene_run_routine(routine, scene, ctx);
+    }
     crate::scene::colours::send_colours(ctx.shown, ctx.picture);
     scene_frame_work(scene, ctx);
     scene.over = false;
@@ -395,6 +398,8 @@ mod tests {
     use crate::scene::routines::{SceneRoutinesContext, SceneRunHost};
     use crate::scene::video::SceneVideo;
     use crate::scene::SceneHost;
+    use std::cell::RefCell;
+    use std::rc::Rc;
     use crate::system::flow::{Flow, FlowChain};
     use crate::system::game::{BattleRequest, Game, PlayTime, SceneRequest};
     use crate::system::window_wipe::{RandomState, WipeState};
@@ -462,7 +467,7 @@ mod tests {
         let mut game = Game::default();
         let request = BattleRequest::default();
         let tables = GameTables::default();
-        let mut wipe = WipeState::default();
+        let wipe = WipeState::default();
         let mut random = RandomState::default();
         let mut scene_request = SceneRequest {
             number: u16::from(crate::scene::SCENE_STAFF_PAGES),
@@ -491,7 +496,7 @@ mod tests {
                 game: &mut game,
                 battle_request: &request,
                 tables: &tables,
-                wipe: &mut wipe,
+                wipe: Rc::new(RefCell::new(wipe)),
                 random: &mut random,
                 scene_request: &mut scene_request,
                 result: SceneResult::default(),

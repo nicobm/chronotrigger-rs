@@ -136,6 +136,12 @@ impl SettingsState {
         self.loaded_from_file
     }
 
+    /// Overrides the opening fullscreen state without reading or rewriting
+    /// the settings file; `--original` uses it to keep the 1024x768 window.
+    pub fn force_full_screen(&mut self, on: bool) {
+        self.wants_full_screen = on;
+    }
+
     #[must_use]
     pub fn full_screen(&self) -> bool {
         self.wants_full_screen

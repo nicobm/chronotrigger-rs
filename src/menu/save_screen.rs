@@ -194,7 +194,7 @@ pub fn menu_save_draw(
     const LOWER_ROWS: u8 = 24;
     const CHOICE_COLOURS: usize = 2 * 16;
     const OF_SAVING: usize = 5;
-    host.menu_commands_run(state, MenuList::Slots as usize);
+    host.menu_commands_run(state, text, MenuList::Slots as usize);
     menu_slots_draw(
         state,
         text,
@@ -252,13 +252,13 @@ pub fn menu_save_close(state: &mut MenuState) {
 /// `MenuSaveOpen`: gives the hand to the save screen.
 pub fn menu_save_open(
     state: &mut MenuState,
-    text: &MenuTextState,
+    text: &mut MenuTextState,
     host: &mut dyn SaveScreenHost,
     picture: &mut Picture,
 ) {
     state.cursor.menu_cursor = state.save_cursor;
     state.open.menu_question_open = false;
-    host.menu_commands_run(state, MenuList::SaveChoose as usize);
+    host.menu_commands_run(state, text, MenuList::SaveChoose as usize);
     state.lines_on = LINES_PLACES;
     menu_save_mark_slot(state);
     menu_show(state, MenuPart::Layer1Text, text.jp);
@@ -270,12 +270,12 @@ pub fn menu_save_open(
 /// written over, with the hand on yes.
 fn menu_save_question_open(
     state: &mut MenuState,
-    text: &MenuTextState,
+    text: &mut MenuTextState,
     host: &mut dyn SaveScreenHost,
 ) {
     state.open.menu_question_open = true;
     state.cursor.menu_cursor = ANSWER_YES;
-    host.menu_commands_run(state, MenuList::SaveQuestion as usize);
+    host.menu_commands_run(state, text, MenuList::SaveQuestion as usize);
     state.lines_on = LINES_QUESTION;
     menu_show(state, MenuPart::Layer2Screen, text.jp);
 }
@@ -325,10 +325,10 @@ fn window_says(
 /// the place.
 fn menu_save_question_close(
     state: &mut MenuState,
-    text: &MenuTextState,
+    text: &mut MenuTextState,
     host: &mut dyn SaveScreenHost,
 ) {
-    host.menu_commands_run(state, MenuList::QuestionDone as usize);
+    host.menu_commands_run(state, text, MenuList::QuestionDone as usize);
     state.open.menu_question_open = false;
     state.lines_on = LINES_WITH_MARK;
     state.cursor.menu_cursor = state.save_cursor;
@@ -717,7 +717,12 @@ mod tests {
         leaves: usize,
     }
     impl SaveSlotsHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {
+        fn menu_commands_run(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            _list: usize,
+        ) {
             self.commands += 1;
         }
     }

@@ -218,10 +218,10 @@ fn menu_file_show(
     }
 }
 
-fn draw_new_game(state: &mut MenuState, text: &MenuTextState, host: &mut dyn ChooseFileHost) {
-    host.menu_commands_run(state, MenuList::Files as usize);
+fn draw_new_game(state: &mut MenuState, text: &mut MenuTextState, host: &mut dyn ChooseFileHost) {
+    host.menu_commands_run(state, text, MenuList::Files as usize);
     if new_game_plus_there(state, text) {
-        host.menu_commands_run(state, MenuList::FilesFinished as usize);
+        host.menu_commands_run(state, text, MenuList::FilesFinished as usize);
     }
 }
 
@@ -245,7 +245,7 @@ pub fn menu_file_draw(
     const FILES_COLOURS: usize = 7 * 16;
     const ALL_COLOURS: usize = 16;
     text.letter_look = 0;
-    host.menu_commands_run(state, MenuList::Slots as usize);
+    host.menu_commands_run(state, text, MenuList::Slots as usize);
     menu_slots_draw(
         state,
         text,
@@ -371,7 +371,7 @@ fn menu_file_ask_finished(
     let look = LOOK_IN_FRONT | (4 * LOOK_FIRST_PALETTE);
     state.finished_game_asked = true;
     if text.jp {
-        host.menu_commands_run(state, MenuList::FilesWhich as usize);
+        host.menu_commands_run(state, text, MenuList::FilesWhich as usize);
     } else {
         let _ = menu_text_draw(
             tables.slots.front_tiles,
@@ -417,7 +417,7 @@ fn take_question_away(state: &mut MenuState, text: &MenuTextState) {
 /// hand is to be deleted.
 fn menu_file_delete_ask(
     state: &mut MenuState,
-    text: &MenuTextState,
+    text: &mut MenuTextState,
     host: &mut dyn ChooseFileHost,
 ) {
     host.menu_cursor_sound(state);
@@ -425,7 +425,7 @@ fn menu_file_delete_ask(
     state.menu_step = STEP_DELETE;
     state.cursor.menu_cursor = FILES_YES;
     state.lines_on = LINES_QUESTION;
-    host.menu_commands_run(state, MenuList::FileDelete as usize);
+    host.menu_commands_run(state, text, MenuList::FileDelete as usize);
     menu_show(state, MenuPart::Layer1Lower, text.jp);
     menu_show(state, MenuPart::Layer2Screen, text.jp);
 }
@@ -741,7 +741,7 @@ pub fn menu_file_delete_step(
     }
     let yes = state.cursor.menu_buttons & MENU_CONFIRM != 0
         && state.cursor.menu_cursor == FILES_YES;
-    host.menu_commands_run(state, MenuList::QuestionDone as usize);
+    host.menu_commands_run(state, text, MenuList::QuestionDone as usize);
     state.open.menu_question_open = false;
     if yes {
         menu_file_delete(
@@ -810,7 +810,12 @@ mod tests {
         leave_to_game: usize,
     }
     impl SaveSlotsHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(
+            &mut self,
+            _state: &mut MenuState,
+            _text: &mut MenuTextState,
+            _list: usize,
+        ) {}
     }
     impl FieldJobsHost for Host {
         fn menu_save_check(&mut self, _text: &mut MenuTextState, _place: u8) -> u8 {

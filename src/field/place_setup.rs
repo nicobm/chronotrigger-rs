@@ -92,6 +92,7 @@ pub trait FieldPlaceSetupHost {
         state: &mut FieldState,
         game: &mut Game,
         field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
     );
     fn field_move_colours(&mut self, state: &mut FieldState);
     fn field_frame_ends(&mut self, state: &mut FieldState) -> Flow;
@@ -262,6 +263,7 @@ fn show(
     state: &mut FieldState,
     game: &mut Game,
     field_map: &mut FieldMap,
+    battle_request: &mut BattleRequest,
     objects_move: bool,
     host: &mut dyn FieldPlaceSetupHost,
 ) -> Flow {
@@ -278,7 +280,7 @@ fn show(
         BRIGHTEN => {
             brighten(state, &*game, field_map, host);
             if objects_move {
-                host.field_run_objects(state, game, &mut *field_map);
+                host.field_run_objects(state, game, &mut *field_map, battle_request);
             } else {
                 host.field_move_colours(state);
             }
@@ -313,9 +315,10 @@ pub fn field_show_again(
     state: &mut FieldState,
     game: &mut Game,
     field_map: &mut FieldMap,
+    battle_request: &mut BattleRequest,
     host: &mut dyn FieldPlaceSetupHost,
 ) -> Flow {
-    show(chain, state, game, field_map, false, host)
+    show(chain, state, game, field_map, battle_request, false, host)
 }
 
 /// `FieldShowPlace`: shows a place that was just entered: it fades in while
@@ -325,9 +328,10 @@ pub fn field_show_place(
     state: &mut FieldState,
     game: &mut Game,
     field_map: &mut FieldMap,
+    battle_request: &mut BattleRequest,
     host: &mut dyn FieldPlaceSetupHost,
 ) -> Flow {
-    show(chain, state, game, field_map, true, host)
+    show(chain, state, game, field_map, battle_request, true, host)
 }
 
 
@@ -473,6 +477,7 @@ mod tests {
             _state: &mut FieldState,
             _game: &mut Game,
             _field_map: &mut FieldMap,
+            _battle_request: &mut BattleRequest,
         ) {
             self.calls.push("objects");
         }
@@ -682,11 +687,19 @@ mod tests {
             ..FieldMap::default()
         };
         let mut host = make_host();
+        let mut battle_request = BattleRequest::default();
         let mut chain = FlowChain::new();
         let mut frames = 0;
         loop {
             let flow = chain.run(|chain| {
-                field_show_again(chain, &mut state, &mut game, &mut map, &mut host)
+                field_show_again(
+                    chain,
+                    &mut state,
+                    &mut game,
+                    &mut map,
+                    &mut battle_request,
+                    &mut host,
+                )
             });
             frames += 1;
             if flow == Flow::Done {
@@ -733,13 +746,28 @@ mod tests {
         let mut game = Game::default();
         let mut map = FieldMap::default();
         let mut host = make_host();
+        let mut battle_request = BattleRequest::default();
         let mut chain = FlowChain::new();
         assert_eq!(
-            chain.run(|chain| field_show_place(chain, &mut state, &mut game, &mut map, &mut host)),
+            chain.run(|chain| field_show_place(
+                chain,
+                &mut state,
+                &mut game,
+                &mut map,
+                &mut battle_request,
+                &mut host
+            )),
             Flow::Waits
         );
         assert_eq!(
-            chain.run(|chain| field_show_place(chain, &mut state, &mut game, &mut map, &mut host)),
+            chain.run(|chain| field_show_place(
+                chain,
+                &mut state,
+                &mut game,
+                &mut map,
+                &mut battle_request,
+                &mut host
+            )),
             Flow::Waits
         );
         assert_eq!(state.field_screen.brightness, FULL_BRIGHTNESS);
@@ -749,7 +777,14 @@ mod tests {
         );
         assert!(!host.calls.contains(&"colours_move"));
         assert_eq!(
-            chain.run(|chain| field_show_place(chain, &mut state, &mut game, &mut map, &mut host)),
+            chain.run(|chain| field_show_place(
+                chain,
+                &mut state,
+                &mut game,
+                &mut map,
+                &mut battle_request,
+                &mut host
+            )),
             Flow::Done
         );
         assert_eq!(host.stopped, vec![false]);
@@ -759,11 +794,25 @@ mod tests {
         let mut host = make_host();
         let mut chain = FlowChain::new();
         assert_eq!(
-            chain.run(|chain| field_show_again(chain, &mut state, &mut game, &mut map, &mut host)),
+            chain.run(|chain| field_show_again(
+                chain,
+                &mut state,
+                &mut game,
+                &mut map,
+                &mut battle_request,
+                &mut host
+            )),
             Flow::Waits
         );
         assert_eq!(
-            chain.run(|chain| field_show_again(chain, &mut state, &mut game, &mut map, &mut host)),
+            chain.run(|chain| field_show_again(
+                chain,
+                &mut state,
+                &mut game,
+                &mut map,
+                &mut battle_request,
+                &mut host
+            )),
             Flow::Done
         );
         assert_eq!(state.field_screen.brightness, 1);

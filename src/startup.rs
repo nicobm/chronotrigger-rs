@@ -512,10 +512,11 @@ pub fn print_cli_help() {
     println!(
         "{GAME_TITLE} — pure-Rust Linux/Wayland/Vulkan port\n\n\
          Usage:\n  \
-         chronotrigger-rs [--assets <DIR>]\n  \
+         chronotrigger-rs [--original] [--assets <DIR>]\n  \
          chronotrigger-rs install <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
          chronotrigger-rs --version\n  \
          chronotrigger-rs --help\n\n\
+         --original           play the SNES-original 4:3 game in a 1024x768 window\n\n\
          Environment:\n  \
          CT_ASSETS_DIR      directory containing game.dat\n  \
          CT_SAVE_DIR        save/settings directory\n  \
@@ -672,6 +673,7 @@ pub fn run_cli() -> i32 {
         return run_install(args.get(1..).unwrap_or(&[]));
     }
     let mut assets_dir: Option<PathBuf> = None;
+    let mut original = false;
     let mut index = 0;
     while let Some(arg) = args.get(index) {
         match arg.as_str() {
@@ -682,6 +684,9 @@ pub fn run_cli() -> i32 {
             "-V" | "--version" | "version" => {
                 println!("{}", version_line());
                 return 0;
+            }
+            "--original" => {
+                original = true;
             }
             "--assets" => {
                 let Some(dir) = args.get(index + 1) else {
@@ -703,7 +708,26 @@ pub fn run_cli() -> i32 {
         index += 1;
     }
     let report = run_startup(assets_dir.as_deref());
-    i32::from(!report.passed())
+    if !report.passed() {
+        return 1;
+    }
+    if original {
+        let app = match crate::runtime::app::OriginalApp::load(assets_dir.as_deref()) {
+            Ok(app) => app,
+            Err(error) => {
+                eprintln!("original launch: {error}");
+                return 1;
+            }
+        };
+        if let Err(error) = crate::platform::window::run_with_config(
+            app,
+            crate::platform::window::ORIGINAL_WINDOW,
+        ) {
+            eprintln!("original launch: {error}");
+            return 1;
+        }
+    }
+    0
 }
 
 #[cfg(test)]

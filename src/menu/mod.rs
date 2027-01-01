@@ -281,6 +281,9 @@ pub struct ShiftedColumn {
 #[derive(Clone, Debug)]
 pub struct MenuState {
     pub cells: Vec<Cell>,
+    pub tiles: TileSetId,
+    pub front_tiles: TileSetId,
+    pub sprite_tiles: TileSetId,
     pub maps: [TileMapId; MENU_PAGES],
     pub row_shown: [[i8; PAGE_ROWS]; MENU_PAGES],
     pub lines: [MenuLines; MENU_LINES],
@@ -338,6 +341,9 @@ pub struct MenuState {
 
 impl MenuState {
     pub fn new(resources: &mut VideoResources) -> Self {
+        let tiles = resources.add_tile_set(16, MENU_TILES as u32);
+        let front_tiles = resources.add_tile_set(4, MENU_FRONT_TILES as u32);
+        let sprite_tiles = resources.add_tile_set(16, MENU_SPRITE_TILES as u32);
         let maps = [
             resources.add_tile_map(MENU_ROW as u16, PAGE_ROWS as u16),
             resources.add_tile_map(MENU_ROW as u16, PAGE_ROWS as u16),
@@ -345,6 +351,9 @@ impl MenuState {
         ];
         Self {
             cells: vec![Cell::default(); MENU_PAGES * PAGE_CELLS],
+            tiles,
+            front_tiles,
+            sprite_tiles,
             maps,
             row_shown: [[ROW_STAYS; PAGE_ROWS]; MENU_PAGES],
             lines: [MenuLines::default(); MENU_LINES],

@@ -7,7 +7,7 @@ use crate::field::{
     TunnelKind,
 };
 use crate::system::flow::{Flow, FlowChain, flow_done, flow_wait};
-use crate::system::game::SceneRequest;
+use crate::system::game::{BattleRequest, Game, SceneRequest};
 use crate::system::window_shapes::{WipeState, WipeWay, window_wipe_start};
 
 const COMMAND_BYTES: u16 = 2;
@@ -36,10 +36,21 @@ pub trait FieldSaveMarkHost {
 }
 
 pub trait FieldLeaveSceneHost: FieldSaveMarkHost {
-    fn darken(&mut self, state: &mut FieldState) -> bool;
+    fn darken(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut crate::field::FieldMap,
+    ) -> bool;
     fn field_frame_ends(&mut self) -> Flow;
-    fn field_tunnel(&mut self, kind: TunnelKind) -> Flow;
-    fn scene_run(&mut self, scene_request: &mut SceneRequest) -> Flow;
+    fn field_tunnel(&mut self, chain: &mut FlowChain, kind: TunnelKind) -> Flow;
+    fn scene_run(
+        &mut self,
+        chain: &mut FlowChain,
+        game: &mut Game,
+        scene_request: &mut SceneRequest,
+        battle_request: &BattleRequest,
+    ) -> Flow;
 }
 
 /// `EventDrawPolygon`: command $FE.
@@ -71,12 +82,17 @@ pub fn event_draw_polygon(state: &mut FieldState, at: u16) -> EventNext {
     )
 }
 
-fn darkens(state: &mut FieldState, host: &mut dyn FieldLeaveSceneHost) -> bool {
+fn darkens(
+    state: &mut FieldState,
+    game: &mut Game,
+    field_map: &mut crate::field::FieldMap,
+    host: &mut dyn FieldLeaveSceneHost,
+) -> bool {
     if state.field_screen.brightness == 0 {
         return false;
     }
     state.field_screen.brightness -= 1;
-    host.darken(state)
+    host.darken(state, game, field_map)
 }
 
 fn tunnel_of(number: u8) -> TunnelKind {
@@ -95,10 +111,14 @@ struct LeaveKeep {
 
 /// `EventLeaveForScene`: fades the picture to black and runs the scene or
 /// tunnel.
+#[allow(clippy::too_many_arguments)]
 pub fn event_leave_for_scene(
     chain: &mut FlowChain,
     state: &mut FieldState,
+    game: &mut Game,
+    field_map: &mut crate::field::FieldMap,
     scene_request: &mut SceneRequest,
+    battle_request: &BattleRequest,
     host: &mut dyn FieldLeaveSceneHost,
     number: u8,
     at_once: bool,
@@ -108,7 +128,7 @@ pub fn event_leave_for_scene(
     const SCENE: u16 = 2;
     let (mut at, mut keep) = chain.enter::<LeaveKeep>();
     if at == FADES {
-        if !at_once && darkens(state, host) {
+        if !at_once && darkens(state, game, field_map, host) {
             let flow = host.field_frame_ends();
             keep.at = at;
             return chain.leave(at, keep, flow);
@@ -123,9 +143,9 @@ pub fn event_leave_for_scene(
         }
     }
     let result = if at == TUNNEL {
-        host.field_tunnel(tunnel_of(number))
+        host.field_tunnel(chain, tunnel_of(number))
     } else {
-        host.scene_run(scene_request)
+        host.scene_run(chain, game, scene_request, battle_request)
     };
     keep.at = at;
     if result == Flow::Waits {
@@ -323,7 +343,7 @@ mod tests {
     use super::*;
     use crate::field::FieldState;
     use crate::system::flow::{Flow, FlowChain};
-    use crate::system::game::SceneRequest;
+    use crate::system::game::{BattleRequest, Game, SceneRequest};
     use crate::system::window_shapes::{WipeState, WipeWay};
 
     struct Host {
@@ -334,17 +354,28 @@ mod tests {
         marked: Option<u16>,
     }
     impl FieldLeaveSceneHost for Host {
-        fn darken(&mut self, _state: &mut FieldState) -> bool {
+        fn darken(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut crate::field::FieldMap,
+        ) -> bool {
             self.dark
         }
         fn field_frame_ends(&mut self) -> Flow {
             Flow::Waits
         }
-        fn field_tunnel(&mut self, kind: TunnelKind) -> Flow {
+        fn field_tunnel(&mut self, _chain: &mut FlowChain, kind: TunnelKind) -> Flow {
             self.tunnel_kind = Some(kind);
             self.tunnel
         }
-        fn scene_run(&mut self, _scene_request: &mut SceneRequest) -> Flow {
+        fn scene_run(
+            &mut self,
+            _chain: &mut FlowChain,
+            _game: &mut Game,
+            _scene_request: &mut SceneRequest,
+            _battle_request: &BattleRequest,
+        ) -> Flow {
             self.scene
         }
     }
@@ -367,6 +398,7 @@ mod tests {
         let mut text = crate::menu::text_codes::MenuTextState::default();
         let mut wipe = WipeState::default();
         let mut scene_request = SceneRequest::default();
+        let mut map = crate::field::FieldMap::default();
         let mut host = Host {
             dark: false,
             tunnel: Flow::Waits,
@@ -444,10 +476,15 @@ mod tests {
         let _ = event_special_scene(&mut state, &mut text, &mut scene_request, &mut wipe, &mut host, 90);
         assert_eq!(state.field_leaves.way, WAY_POWER_ON);
         let mut chain = FlowChain::new();
+        let mut game = Game::default();
+        let battle_request = BattleRequest::default();
         let flow = event_leave_for_scene(
             &mut chain,
             &mut state,
+            &mut game,
+            &mut map,
             &mut scene_request,
+            &battle_request,
             &mut host,
             0x80,
             false,
@@ -458,7 +495,10 @@ mod tests {
         let flow = event_leave_for_scene(
             &mut chain,
             &mut state,
+            &mut game,
+            &mut map,
             &mut scene_request,
+            &battle_request,
             &mut host,
             0x80,
             false,
@@ -469,7 +509,10 @@ mod tests {
         let flow = event_leave_for_scene(
             &mut chain2,
             &mut state,
+            &mut game,
+            &mut map,
             &mut scene_request,
+            &battle_request,
             &mut host,
             0x22,
             true,

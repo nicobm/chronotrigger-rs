@@ -21,13 +21,20 @@ pub struct MenuPictureData<'a> {
 
 /// What loading the player's window design asks of the settings module.
 pub trait ScreenLoadingHost {
-    fn menu_settings_load_window(&mut self);
+    fn menu_settings_load_window(
+        &mut self,
+        resources: &mut VideoResources,
+        picture: &mut Picture,
+        menu_tiles: TileSetId,
+        game: &crate::system::game::Game,
+    );
 }
 
 /// `MenuLoadPictures`: loads what is there when the menus open: letters,
 /// windows, small pictures, faces, the numbers of the shops and the hand, and
 /// the colours that are the same for all screens. Last come the tiles and
 /// colours of the player's window design.
+#[allow(clippy::too_many_arguments)]
 pub fn menu_load_pictures(
     resources: &mut VideoResources,
     picture: &mut Picture,
@@ -35,6 +42,7 @@ pub fn menu_load_pictures(
     front_tiles: TileSetId,
     sprite_tiles: TileSetId,
     data: &MenuPictureData<'_>,
+    game: &crate::system::game::Game,
     host: &mut dyn ScreenLoadingHost,
 ) {
     resources.tiles_write(tiles, u32::from(TILES_LOADED), data.loaded_tiles);
@@ -63,7 +71,7 @@ pub fn menu_load_pictures(
     );
     resources.tiles_write(sprite_tiles, 0, data.loaded_sprite_tiles);
     menu_colours(picture, 0, data.first_colours);
-    host.menu_settings_load_window();
+    host.menu_settings_load_window(resources, picture, tiles, game);
 }
 
 #[cfg(test)]
@@ -76,7 +84,13 @@ mod tests {
     }
 
     impl ScreenLoadingHost for Host {
-        fn menu_settings_load_window(&mut self) {
+        fn menu_settings_load_window(
+            &mut self,
+            _resources: &mut VideoResources,
+            _picture: &mut Picture,
+            _menu_tiles: TileSetId,
+            _game: &crate::system::game::Game,
+        ) {
             self.loaded = true;
         }
     }
@@ -105,7 +119,8 @@ mod tests {
             exchange_tiles: &exchange,
         };
         let mut host = Host { loaded: false };
-        menu_load_pictures(&mut resources, &mut picture, tiles, front, sprite, &data, &mut host);
+        let game = crate::system::game::Game::default();
+        menu_load_pictures(&mut resources, &mut picture, tiles, front, sprite, &data, &game, &mut host);
         assert!(host.loaded);
         assert_eq!(resources.tile(tiles, 1).map(|t| t.dots[0][0]), Some(3));
         assert_eq!(

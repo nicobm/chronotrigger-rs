@@ -2,6 +2,9 @@
 
 #![allow(clippy::too_many_arguments)]
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::data::tables::enums::SceneRoutine;
 use crate::data::tables::game::GameTables;
 use crate::input::pads::Buttons;
@@ -26,6 +29,12 @@ pub trait SceneRunHost: SceneHost {
     fn language_change(&mut self);
     fn frame_work_scene(&mut self);
     fn frame_work_clear(&mut self);
+    /// A scene setup script ran a routine before the first frame work. The
+    /// runtime outer host queues it and the scene loop runs it with the full
+    /// context as soon as set-up returns.
+    fn take_pending_routine(&mut self) -> Option<SceneRoutine> {
+        None
+    }
 }
 
 /// What the scene routines, scripts and frame work share.
@@ -39,7 +48,7 @@ pub struct SceneRoutinesContext<'a, 't> {
     pub game: &'a mut Game,
     pub battle_request: &'a BattleRequest,
     pub tables: &'a GameTables<'t>,
-    pub wipe: &'a mut WipeState,
+    pub wipe: Rc<RefCell<WipeState>>,
     pub random: &'a mut RandomState,
     pub scene_request: &'a mut SceneRequest,
     pub result: SceneResult,
@@ -68,7 +77,15 @@ impl SceneHost for RoutineHost<'_, '_, '_> {
         scene_run_routine(routine, scene, self.ctx);
     }
     fn wipe_start(&mut self, covers: bool) {
-        self.ctx.outer.wipe_start(covers);
+        let way = if covers {
+            crate::system::window_wipe::WipeWay::Covers
+        } else {
+            crate::system::window_wipe::WipeWay::Uncovers
+        };
+        crate::system::window_wipe::window_wipe_start(
+            &mut self.ctx.wipe.borrow_mut(),
+            way,
+        );
     }
     fn sound_song_mark(&self) -> u16 {
         self.ctx.outer.sound_song_mark()
@@ -143,14 +160,16 @@ pub fn scene_run_routine(
             crate::scene::colours::send_colours(ctx.shown, ctx.picture);
         }
         SceneRoutine::RaceWipe => {
-            scene.race_wipe(ctx.picture, ctx.view, ctx.wipe, ctx.random, &ctx.time);
+            let mut wipe = ctx.wipe.borrow_mut();
+            scene.race_wipe(ctx.picture, ctx.view, &mut wipe, ctx.random, &ctx.time);
         }
         SceneRoutine::RacePickScript => {
             scene.race_pick_script(core, ctx.random, &ctx.time);
         }
         SceneRoutine::RaceSettleView => scene.race_settle_view(),
         SceneRoutine::RaceStopWatching => {
-            scene.race_stop_watching(ctx.wipe, ctx.outer, ctx.without_sound);
+            let mut wipe = ctx.wipe.borrow_mut();
+            scene.race_stop_watching(&mut wipe, ctx.outer, ctx.without_sound);
         }
         SceneRoutine::RaceCountDown => scene.race_count_down(),
         SceneRoutine::RaceScrollRoad => scene.race_scroll_road(),
@@ -260,7 +279,8 @@ pub fn scene_run_routine(
             scene.warp_send_columns(ctx.resources, ctx.picture, ctx.view);
         }
         SceneRoutine::WarpWindow => {
-            scene.warp_window(ctx.picture, ctx.view, ctx.wipe, ctx.random, &ctx.time);
+            let mut wipe = ctx.wipe.borrow_mut();
+            scene.warp_window(ctx.picture, ctx.view, &mut wipe, ctx.random, &ctx.time);
         }
         SceneRoutine::WarpColumns => scene.warp_columns(),
         SceneRoutine::WarpShear => {}
@@ -553,7 +573,7 @@ mod tests {
         let mut game = Game::default();
         let request = BattleRequest::default();
         let tables = GameTables::default();
-        let mut wipe = WipeState::default();
+        let wipe = WipeState::default();
         let mut random = RandomState::default();
         let mut scene_request = SceneRequest::default();
         let mut host = Host::default();
@@ -579,7 +599,7 @@ mod tests {
             game: &mut game,
             battle_request: &request,
             tables: &tables,
-            wipe: &mut wipe,
+            wipe: Rc::new(RefCell::new(wipe)),
             random: &mut random,
             scene_request: &mut scene_request,
             result: SceneResult::default(),

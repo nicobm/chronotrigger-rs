@@ -17,6 +17,43 @@ const INITIAL_WIDTH: u32 = 960;
 const INITIAL_HEIGHT: u32 = 720;
 const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
 
+/// Window geometry and opening fullscreen mode.
+///
+/// The default desktop launch uses the 4:3 logical desktop size from the
+/// original release; the primary `--original` launch asks for the fixed
+/// 1024x768 4:3 window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowConfig {
+    pub width: u32,
+    pub height: u32,
+    pub full_screen: bool,
+}
+
+impl Default for WindowConfig {
+    fn default() -> Self {
+        Self {
+            width: INITIAL_WIDTH,
+            height: INITIAL_HEIGHT,
+            full_screen: true,
+        }
+    }
+}
+
+/// The original SNES presentation: 4:3, 1024x768 windowed, no widescreen
+/// margins and no touch overlay.
+pub const ORIGINAL_WINDOW: WindowConfig = WindowConfig {
+    width: 1024,
+    height: 768,
+    full_screen: false,
+};
+
+/// Updates the shared display state before the runtime starts settings or
+/// view sizing. The Wayland loop uses the same geometry for its first buffer.
+pub fn configure_display(config: WindowConfig) {
+    crate::platform::set_display_size(config.width as i32, config.height as i32);
+    crate::platform::set_full_screen_state(config.full_screen);
+}
+
 /// Human-readable graphics backend selected at compile time.
 #[cfg(all(feature = "vulkan", not(feature = "gl")))]
 pub const VIDEO_BACKEND_NAME: &str = "Vulkan (wgpu)";
@@ -413,8 +450,7 @@ mod backend {
     use wkb::WKB;
 
     use super::{
-        FRAME_INTERVAL, INITIAL_HEIGHT, INITIAL_WIDTH, App, Framebuffer, vk_from_evdev,
-        vk_from_physical,
+        FRAME_INTERVAL, App, Framebuffer, WindowConfig, vk_from_evdev, vk_from_physical,
     };
     use crate::platform::input::{
         focus_lost, push_key, push_pointer, push_touch, sample_input,
@@ -1148,7 +1184,8 @@ mod backend {
     delegate_xdg_window!(Handler);
     delegate_registry!(Handler);
 
-    pub fn run(app: impl App + 'static) -> Result<(), String> {
+    pub fn run(app: impl App + 'static, config: WindowConfig) -> Result<(), String> {
+        super::configure_display(config);
         crate::platform::gamepad::start();
         let conn = Connection::connect_to_env().map_err(|e| format!("Wayland connect: {e}"))?;
         let (globals, event_queue) =
@@ -1188,10 +1225,10 @@ mod backend {
             window.commit();
         }
 
-        let width = NonZeroU32::new(INITIAL_WIDTH).unwrap_or(NonZeroU32::MIN);
-        let height = NonZeroU32::new(INITIAL_HEIGHT).unwrap_or(NonZeroU32::MIN);
+        let width = NonZeroU32::new(config.width).unwrap_or(NonZeroU32::MIN);
+        let height = NonZeroU32::new(config.height).unwrap_or(NonZeroU32::MIN);
         let pool = SlotPool::new(
-            INITIAL_WIDTH as usize * INITIAL_HEIGHT as usize * 4,
+            config.width as usize * config.height as usize * 4,
             &shm_state,
         )
         .map_err(|e| format!("Wayland shm pool: {e}"))?;
@@ -1202,7 +1239,7 @@ mod backend {
             conn: conn.clone(),
             qh,
             app: Box::new(app),
-            framebuffer: Framebuffer::new(INITIAL_WIDTH, INITIAL_HEIGHT),
+            framebuffer: Framebuffer::new(config.width, config.height),
             next_frame: Instant::now(),
             alt_down: false,
             exit: false,
@@ -1256,21 +1293,44 @@ mod backend {
     }
 }
 
-#[cfg(feature = "platform")]
+/// Runs the Wayland event loop with the primary default window shape.
 pub fn run(app: impl App + 'static) -> Result<(), String> {
-    backend::run(app)
+    run_with_config(app, WindowConfig::default())
 }
 
-#[cfg(not(feature = "platform"))]
-pub fn run(_app: impl App + 'static) -> Result<(), String> {
-    Err(String::from(
-        "built without the platform feature (use default vulkan or --features gl)",
-    ))
+/// Runs the Wayland event loop with an explicit initial window config.
+pub fn run_with_config(app: impl App + 'static, config: WindowConfig) -> Result<(), String> {
+    #[cfg(feature = "platform")]
+    {
+        backend::run(app, config)
+    }
+    #[cfg(not(feature = "platform"))]
+    {
+        let _ = (app, config);
+        Err(String::from(
+            "built without the platform feature (use default vulkan or --features gl)",
+        ))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn original_window_is_a_four_by_three_windowed_display() {
+        let config = ORIGINAL_WINDOW;
+        assert_eq!(
+            config,
+            WindowConfig {
+                width: 1024,
+                height: 768,
+                full_screen: false,
+            }
+        );
+        assert_eq!(config.width * 3, config.height * 4);
+        assert_ne!(WindowConfig::default(), ORIGINAL_WINDOW);
+    }
 
     #[test]
     fn framebuffer_scaling_converts_rgba_to_argb() {

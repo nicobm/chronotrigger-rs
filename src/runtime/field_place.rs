@@ -47,7 +47,6 @@ pub struct PlaceSetupHost<'a> {
     pub field_movies: &'a mut crate::field::event_movies::FieldMoviesState,
     pub menu: &'a mut MenuState,
     pub menu_text: &'a mut MenuTextState,
-    pub battle_request: &'a mut BattleRequest,
     pub scene_request: &'a mut SceneRequest,
     pub scene_result: &'a mut SceneResult,
     pub wipe: &'a mut WipeState,
@@ -591,6 +590,7 @@ impl FieldPlaceSetupHost for PlaceSetupHost<'_> {
         state: &mut FieldState,
         game: &mut Game,
         field_map: &mut FieldMap,
+        battle_request: &mut BattleRequest,
     ) {
         let place = *self.place;
         let place_index = *self.place_index;
@@ -611,7 +611,7 @@ impl FieldPlaceSetupHost for PlaceSetupHost<'_> {
                 field_movies: &mut *self.field_movies,
                 game: &mut *game,
                 field_map: &mut *field_map,
-                battle_request: &mut *self.battle_request,
+                battle_request: &mut *battle_request,
                 scene_request: &mut *self.scene_request,
                 scene_result: &mut *self.scene_result,
                 wipe: &mut *self.wipe,
@@ -737,6 +737,7 @@ struct PlaceBorrow<'a> {
     state: &'a mut FieldState,
     game: &'a mut Game,
     field_map: &'a mut FieldMap,
+    battle_request: &'a mut BattleRequest,
 }
 
 fn borrow_place(runtime: &mut GameRuntime) -> PlaceBorrow<'_> {
@@ -771,7 +772,6 @@ fn borrow_place(runtime: &mut GameRuntime) -> PlaceBorrow<'_> {
         field_movies,
         menu,
         menu_text,
-        battle_request: parts.battle_request,
         scene_request: parts.scene_request,
         scene_result: parts.scene_result,
         wipe: parts.wipe,
@@ -792,6 +792,7 @@ fn borrow_place(runtime: &mut GameRuntime) -> PlaceBorrow<'_> {
         state: field_state,
         game: parts.game,
         field_map,
+        battle_request: parts.battle_request,
     }
 }
 
@@ -803,6 +804,7 @@ impl GameRuntime {
             state,
             game,
             field_map,
+            battle_request: _,
         } = borrow_place(self);
         crate::field::place_setup::field_load_place(state, game, field_map, &mut host);
     }
@@ -815,8 +817,16 @@ impl GameRuntime {
             state,
             game,
             field_map,
+            battle_request,
         } = borrow_place(self);
-        crate::field::place_setup::field_show_place(chain, state, game, field_map, &mut host)
+        crate::field::place_setup::field_show_place(
+            chain,
+            state,
+            game,
+            field_map,
+            battle_request,
+            &mut host,
+        )
     }
 
     /// `FieldFrameWork`: one frame of pad reading, playing clock, moving
@@ -828,6 +838,7 @@ impl GameRuntime {
             state,
             game,
             field_map,
+            battle_request: _,
         } = borrow_place(self);
         let mut intr = std::mem::take(&mut *host.field_interrupts);
         crate::field::field_interrupts::field_frame_work(
@@ -850,6 +861,7 @@ impl GameRuntime {
             state,
             game,
             field_map: _,
+            battle_request: _,
         } = borrow_place(self);
         crate::field::field_interrupts::field_language_changed(state, game, &mut host);
     }
@@ -861,7 +873,15 @@ impl GameRuntime {
             state,
             game,
             field_map,
+            battle_request,
         } = borrow_place(self);
-        crate::field::place_setup::field_show_again(chain, state, game, field_map, &mut host)
+        crate::field::place_setup::field_show_again(
+            chain,
+            state,
+            game,
+            field_map,
+            battle_request,
+            &mut host,
+        )
     }
 }

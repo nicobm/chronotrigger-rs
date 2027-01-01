@@ -7,6 +7,7 @@ pub enum FrameWorkId {
     Menu,
     BattleGfx,
     Scene,
+    Tunnel,
 }
 
 impl FrameWorkId {
@@ -15,7 +16,7 @@ impl FrameWorkId {
     pub const fn frames_late(self) -> u8 {
         match self {
             Self::Field | Self::BattleGfx | Self::Scene => 1,
-            Self::World | Self::Menu => 0,
+            Self::World | Self::Menu | Self::Tunnel => 0,
         }
     }
 }
@@ -85,5 +86,6 @@ mod tests {
         assert!(state.take_restart());
         assert!(!state.take_restart());
         assert_eq!(FrameWorkId::BattleGfx.frames_late(), 1);
+        assert_eq!(FrameWorkId::Tunnel.frames_late(), 0);
     }
 }
