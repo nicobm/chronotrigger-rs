@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 613 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 615 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 70.02% reference C bytes present, 67.80% verified
   (`cargo run --bin port-ledger -- --check` and
@@ -149,7 +149,7 @@ is committed.
     task/fade/scroll-bar hooks, ported with tests. Every non-touch menu file
     is ported; remaining menu work is app-loop/task wiring and the desktop
     touch overlay (touch overlay stays excluded by design).
-  - field: colour layer, screen effects, tile animation, map scrolling/limits/block copy, walk pad, object movement/heading/ahead/rows/poses and event waits/sound/branches/switches/dialogue/facing/placement/animation/player-control/party-formation/party/variables/functions/conditions/map-change/belongings/values/layers/characters/palettes/start commands, party pictures and field music/sound routing under `src/field/`, ported with tests. Remaining field modules: map setup/draw, event runner/memory, party trail/pictures, object shown/sprite list, dialogue window/video and frame loop.
+  - field: colour layer, screen effects, tile animation, map scrolling/limits/block copy, walk pad, object movement/heading/ahead/rows/poses and event waits/sound/branches/switches/dialogue/facing/placement/animation/player-control/party-formation/party/variables/functions/conditions/map-change/belongings/values/layers/characters/palettes/start/screen-colour/object-jump commands, party pictures and field music/sound routing under `src/field/`, ported with tests. Remaining field modules: map setup/draw, event runner/memory, party trail/pictures, object shown/sprite list, dialogue window/video and frame loop.
   - battle: item/money bag services under `src/battle/item_and_money_services.rs` (has/add/take item, can-pay/add-money/pay), ported with tests; rest of battle still unported.
   - btlgfx: foundation under `src/btlgfx/` — ways/mover state,
     battle numbers/angles, effect sine and point turning, way measures,

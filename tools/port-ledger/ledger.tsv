@@ -192,6 +192,8 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/event_object_jumps.c	src/field/event_object_jumps.rs	verified	Jump to tile/by speed, move in direction and slide in direction/by variables commands with take-off/landing/ground stepping ported with tests
+native/ct/src/field/event_screen_colour.c	src/field/event_screen_colour.rs	verified	Screen brightness/tint fade setup, wait brightness/tint and shake commands with colour mixing conversion ported with tests
 native/ct/src/field/event_start.c	src/field/event_start.rs	verified	Place script load, own scripts insertion, object first values/start objects, place start flow and host callbacks ported with tests
 native/ct/src/field/event_palettes.c	src/field/event_palettes.rs	verified	Object palette number, object and screen palette effects (turn/fade/set colours) and moving colour slot allocation ported with tests
 native/ct/src/field/event_characters.c	src/field/event_characters.rs	verified	Character/person/enemy load commands, party placement at entrance/behind leader, apart/enemy battle place and poses via host trait ported with tests
