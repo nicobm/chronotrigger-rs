@@ -133,6 +133,12 @@ pub fn menu_swap(state: &mut MenuState, one: u16, other: u16, width: u8, height:
     }
 }
 
+
+/// The letter cell helper for sibling modules.
+pub const fn menu_letter_cell_public(letter: u8, look: u8) -> Cell {
+    menu_letter_cell(letter, look)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,3 +182,4 @@ mod tests {
         assert_eq!(picture.colours[32], 0x2222);
     }
 }
+
