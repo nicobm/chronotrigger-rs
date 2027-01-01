@@ -742,6 +742,52 @@ mod tests {
     }
 
     #[test]
+    fn gamepad_disconnect_and_reconnect_release_held_actions() {
+        let mut input = Input::default();
+        input.controllers[0] = crate::platform::ControllerInput {
+            on: true,
+            buttons: 0,
+            seq: 1,
+            ..Default::default()
+        };
+        let mut typing = TypingState::default();
+        let mut touch = TouchState::default();
+        let mut controls = Controls::default();
+        // First report after connect is a connection hold.
+        controls.read(&input, &mut typing, &mut touch, false);
+        input.controllers[0].buttons = ctl::SOUTH;
+        controls.read(&input, &mut typing, &mut touch, false);
+        assert_eq!(controls.held() >> ACTION_CONFIRM & 1, 1);
+
+        // Disconnecting immediately clears the held button and forgets the
+        // device; keyboard input is unaffected.
+        input.controllers[0] = crate::platform::ControllerInput::default();
+        controls.read(&input, &mut typing, &mut touch, false);
+        assert_eq!(controls.held(), 0);
+        assert_eq!(controls.controller(), -1);
+        input.keys[usize::from(b'X' >> 5)] = 1u32 << (b'X' & 31);
+        controls.read(&input, &mut typing, &mut touch, false);
+        assert_eq!(controls.held() >> ACTION_CONFIRM & 1, 1);
+
+        // A new connection with seq 2 is another hold until buttons release.
+        input.keys[usize::from(b'X' >> 5)] = 0;
+        input.controllers[0] = crate::platform::ControllerInput {
+            on: true,
+            buttons: ctl::SOUTH,
+            seq: 2,
+            ..Default::default()
+        };
+        controls.read(&input, &mut typing, &mut touch, false);
+        assert_eq!(controls.held(), 0);
+        input.controllers[0].buttons = 0;
+        controls.read(&input, &mut typing, &mut touch, false);
+        input.controllers[0].buttons = ctl::EAST;
+        controls.read(&input, &mut typing, &mut touch, false);
+        assert_eq!(controls.held() >> ACTION_CANCEL & 1, 1);
+        assert_ne!(controls.controller(), -1);
+    }
+
+    #[test]
     fn controller_connection_holds_do_not_count_until_released() {
         let mut input = Input::default();
         input.controllers[0] = crate::platform::ControllerInput {

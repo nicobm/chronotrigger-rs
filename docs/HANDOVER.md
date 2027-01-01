@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 774 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 775 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 92.30% verified;
   every reference C file now has a row. The only remaining partial is the
