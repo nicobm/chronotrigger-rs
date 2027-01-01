@@ -436,7 +436,6 @@ impl Controls {
         touch: &mut TouchState,
         japanese: bool,
     ) {
-        touch.read(input);
         typing.read(input, japanese);
         let typing_letters = typing.letters(japanese);
         self.follow_keys(input, typing_letters);
@@ -444,6 +443,7 @@ impl Controls {
             self.follow_controller(input, index);
         }
         self.find_controller();
+        touch.read(input);
         self.note_devices(touch);
         self.held_before = self.held;
         self.held = self.key_actions(typing, japanese);

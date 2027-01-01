@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 760 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 761 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 93.33% reference C bytes present, 89.62% verified;
+- Translation ledger: 93.33% reference C bytes present, 89.91% verified;
   every reference C file now has a row. Remaining partials are the raw-memory
   game-state byte bridge, recursive scene script dispatch, movie GPU
   nets/shader sampling, touch-excluded input rows and logical-resolution video
