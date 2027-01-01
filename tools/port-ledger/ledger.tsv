@@ -192,6 +192,9 @@ native/ct/src/field/event_object_switches.c	src/field/event_object_switches.rs	v
 native/ct/src/field/event_branches.c	src/field/event_branches.rs	verified	Event jump forward/back and byte/word/variable/flag/story conditional branches ported with tests
 native/ct/src/field/event_sound.c	src/field/event_sound.rs	verified	Event effect/music/sound-command requests and music wait checks ported with tests
 native/ct/src/field/event_waits.c	src/field/event_waits.rs	verified	Event wait turns, end turn and stay-here commands ported with tests
+native/ct/src/field/event_run.c	src/field/event_run.rs	verified	Place script run, object restart, queue/turn runner, function levels, talk/start-gathering and sending/gathering sync via run host trait ported with tests
+native/ct/src/field/event_commands.c	src/field/event_commands.rs	verified	256-entry main command table and 16-entry special command table typed as enums with lookup and order test
+native/ct/src/field/event_memory.c	src/field/event_memory.rs	verified	Game-memory mapping (game/field/objects/characters/moving tiles/colours/sound), get/set special cases, read/write/copy-block commands and song volume via memory context ported with tests
 native/ct/src/field/talk_and_chests.c	src/field/talk_and_chests.rs	verified	Talk partner search, chest ahead lookup, chest opening/item/money/empty text flow and talk-button handling via host trait ported with tests
 native/ct/src/field/party_follow.c	src/field/party_follow.rs	verified	Party trail start/restart, leader step recording, follower gap/wait and recorded walking with pushed/ladder pictures ported with tests
 native/ct/src/field/map_layers_load.c	src/field/map_layers_load.rs	verified	Layout settings/mixing, layer sizes, tiles/ground copy, exits, chest-taken story bits and treasure plane chest placement/open picture ported with tests
