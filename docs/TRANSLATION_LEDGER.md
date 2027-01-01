@@ -19,16 +19,16 @@ real-data checks.
 | Measure | Reference C bytes | Reference C lines | Coverage |
 | :--- | ---: | ---: | ---: |
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
-| Rust implementation present (verified + ported + partial) | 2640979 / 2828628 | 78352 / 83606 | 93.37% |
-| Rust verified by module tests | 2560045 / 2828628 | 76262 / 83606 | 90.50% |
+| Rust implementation present (verified + ported + partial) | 2655392 / 2828628 | 78732 / 83606 | 93.88% |
+| Rust verified by module tests | 2574458 / 2828628 | 76642 / 83606 | 91.01% |
 
 | Area | Reference bytes | Verified Rust bytes |
 | :--- | ---: | ---: |
 | battle | 239847 | 239847 |
 | btlgfx | 608129 | 575775 |
 | data | 66490 | 66490 |
-| field | 445237 | 440584 |
-| input | 102250 | 19538 |
+| field | 445237 | 445237 |
+| input | 102250 | 24607 |
 | menu | 470556 | 407317 |
 | movie | 94803 | 52003 |
 | pause | 47507 | 47507 |
@@ -36,5 +36,5 @@ real-data checks.
 | sound | 102990 | 102990 |
 | system | 48225 | 37417 |
 | video | 81816 | 54490 |
-| world | 292053 | 287362 |
+| world | 292053 | 292053 |
 <!-- PORT-LEDGER:END -->

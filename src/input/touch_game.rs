@@ -204,3 +204,126 @@ mod tests {
         );
     }
 }
+
+use crate::system::frame::FrameWorkId;
+
+/// The area and movie calls `touch_game.c` makes to ask what the game is
+/// doing. Each area answers for itself in its own module.
+pub trait TouchGameHost {
+    fn movie_shows(&self) -> bool;
+    fn frame_work(&self) -> Option<FrameWorkId>;
+    fn movie_touch_game(&self) -> TouchGame;
+    fn field_touch_game(&mut self) -> TouchGame;
+    fn world_touch_game(&mut self) -> TouchGame;
+    fn menu_touch_game(&mut self) -> TouchGame;
+    fn battle_touch_game(&mut self) -> TouchGame;
+    fn scene_touch_game(&mut self) -> TouchGame;
+}
+
+/// `touch_game`: what the program that has the screen says of itself to the
+/// touch controls.
+pub fn touch_game(host: &mut dyn TouchGameHost) -> TouchGame {
+    if host.movie_shows() {
+        return host.movie_touch_game();
+    }
+    let Some(work) = host.frame_work() else {
+        // One program makes way for another.
+        return TouchGame {
+            layout: TouchLayout::Watch,
+            may_pass: true,
+            ..TouchGame::default()
+        };
+    };
+    match work {
+        FrameWorkId::Field => host.field_touch_game(),
+        FrameWorkId::World => host.world_touch_game(),
+        FrameWorkId::Menu => host.menu_touch_game(),
+        FrameWorkId::BattleGfx => host.battle_touch_game(),
+        FrameWorkId::Scene => host.scene_touch_game(),
+    }
+}
+
+#[cfg(test)]
+mod dispatch_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Host {
+        movie: bool,
+        work: Option<FrameWorkId>,
+        calls: Vec<&'static str>,
+    }
+
+    impl Host {
+        fn answer(&mut self, name: &'static str) -> TouchGame {
+            self.calls.push(name);
+            TouchGame {
+                deed: match name {
+                    "movie" => TouchDeed::Talk,
+                    "field" => TouchDeed::Look,
+                    "world" => TouchDeed::Open,
+                    "menu" => TouchDeed::Save,
+                    "battle" => TouchDeed::Enter,
+                    _ => TouchDeed::Land,
+                },
+                ..TouchGame::default()
+            }
+        }
+    }
+
+    impl TouchGameHost for Host {
+        fn movie_shows(&self) -> bool {
+            self.movie
+        }
+        fn frame_work(&self) -> Option<FrameWorkId> {
+            self.work
+        }
+        fn movie_touch_game(&self) -> TouchGame {
+            TouchGame {
+                deed: TouchDeed::Talk,
+                ..TouchGame::default()
+            }
+        }
+        fn field_touch_game(&mut self) -> TouchGame {
+            self.answer("field")
+        }
+        fn world_touch_game(&mut self) -> TouchGame {
+            self.answer("world")
+        }
+        fn menu_touch_game(&mut self) -> TouchGame {
+            self.answer("menu")
+        }
+        fn battle_touch_game(&mut self) -> TouchGame {
+            self.answer("battle")
+        }
+        fn scene_touch_game(&mut self) -> TouchGame {
+            self.answer("scene")
+        }
+    }
+
+    #[test]
+    fn touch_game_dispatches_movie_none_and_each_frame_work() {
+        let mut host = Host::default();
+        let none = touch_game(&mut host);
+        assert_eq!(none.layout, TouchLayout::Watch);
+        assert!(none.may_pass);
+        assert!(host.calls.is_empty());
+
+        host.work = Some(FrameWorkId::Field);
+        assert_eq!(touch_game(&mut host).deed, TouchDeed::Look);
+        host.work = Some(FrameWorkId::World);
+        assert_eq!(touch_game(&mut host).deed, TouchDeed::Open);
+        host.work = Some(FrameWorkId::Menu);
+        assert_eq!(touch_game(&mut host).deed, TouchDeed::Save);
+        host.work = Some(FrameWorkId::BattleGfx);
+        assert_eq!(touch_game(&mut host).deed, TouchDeed::Enter);
+        host.work = Some(FrameWorkId::Scene);
+        assert_eq!(touch_game(&mut host).deed, TouchDeed::Land);
+        assert_eq!(host.calls, vec!["field", "world", "menu", "battle", "scene"]);
+
+        host.calls.clear();
+        host.movie = true;
+        assert_eq!(touch_game(&mut host).deed, TouchDeed::Talk);
+        assert!(host.calls.is_empty());
+    }
+}
