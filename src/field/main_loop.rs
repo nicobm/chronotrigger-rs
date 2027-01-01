@@ -118,6 +118,35 @@ pub fn field_run_objects(
         event_queue_objects(state);
         event_run_queue(state, event_host);
     }
+    field_run_objects_after_events(
+        state,
+        field_map,
+        video,
+        object_tables,
+        resources,
+        sprite_tables,
+        screen_colours,
+        shown_colours,
+        colour_tables,
+        figures,
+    );
+}
+
+/// The part of [`field_run_objects`] after the scripts' turns: moving
+/// colours, object movement, poses, sprites and waves.
+#[allow(clippy::too_many_arguments)]
+pub fn field_run_objects_after_events(
+    state: &mut FieldState,
+    field_map: &FieldMap,
+    video: &mut FieldVideo,
+    object_tables: &ObjectShowTables<'_>,
+    resources: &mut VideoResources,
+    sprite_tables: &MapDrawTables<'_>,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
+    colour_tables: &FieldColoursTables<'_>,
+    figures: &FieldFiguresTables<'_>,
+) {
     field_move_colours(state, screen_colours, shown_colours, colour_tables);
     let screen = state.field_screen;
     let field_sprite_tiles = video.sprite_tiles;

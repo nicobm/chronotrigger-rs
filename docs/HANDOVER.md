@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 790 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 791 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 93.37% verified;
   every non-excluded reference C file has a row and all are verified. Phone
@@ -214,8 +214,12 @@ is committed.
     and screen palette instead of relying on globals; palette/walk-step
     arguments are passed through callbacks to keep runtime borrows disjoint.
     `FieldJobsHost` and `MenuOpenHost` pass mutable `Game` where the reference
-    updates party equipment/accessories. Next: wire `FieldPlaceSetupHost` and
-    the field main-loop/requests/leave-scene hosts, then scenes and menus.
+    updates party equipment/accessories. `src/runtime/field_place.rs` now
+    implements `FieldPlaceSetupHost` and `MapHost` for loading and showing a
+    place (`load_field_place`, `show_field_place`, `show_field_again`), with
+    the fade/object path split into `field_run_objects_after_events` so the
+    event runner borrows stay disjoint. Next: field frame work/interrupts,
+    requests/main loop and leave-scene/scene hosts, then menus.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 

@@ -33,7 +33,12 @@ pub trait FieldPlaceSetupHost {
     fn field_find_record(&mut self, state: &mut FieldState, game: &Game);
     fn field_start_music(&mut self, state: &FieldState, game: &mut Game);
     fn field_load_tile_graphics(&mut self, state: &mut FieldState, game: &Game);
-    fn map_load_layer3_tiles(&mut self, state: &mut FieldState, game: &Game);
+    fn map_load_layer3_tiles(
+        &mut self,
+        state: &mut FieldState,
+        field_map: &mut FieldMap,
+        game: &Game,
+    );
     fn map_load_colours(&mut self, state: &mut FieldState, game: &Game);
     fn map_clear_layer_state(&mut self, state: &mut FieldState, field_map: &mut FieldMap);
     fn map_layers_load(
@@ -62,7 +67,12 @@ pub trait FieldPlaceSetupHost {
     fn object_palettes_free(&mut self, state: &mut FieldState);
     fn object_lists_clear(&mut self, state: &mut FieldState);
     fn object_states_clear(&mut self, state: &mut FieldState);
-    fn objects_show_at_start(&mut self, state: &mut FieldState, game: &Game);
+    fn objects_show_at_start(
+        &mut self,
+        state: &mut FieldState,
+        game: &Game,
+        field_map: &FieldMap,
+    );
     fn window_load_frame_tiles(&mut self, state: &mut FieldState, game: &Game);
     fn map_load_window_colours(&mut self, state: &mut FieldState, game: &Game);
     fn field_make_window_frame(&mut self, state: &mut FieldState);
@@ -70,11 +80,21 @@ pub trait FieldPlaceSetupHost {
     fn field_make_letter_map(&mut self, state: &mut FieldState);
     fn field_load_small_sprites(&mut self, state: &mut FieldState);
     fn window_load_pointer_tiles(&mut self, state: &mut FieldState);
-    fn field_take_screen(&mut self, state: &mut FieldState);
-    fn map_walk_and_scroll(&mut self, state: &mut FieldState, field_map: &mut FieldMap);
-    fn field_run_objects(&mut self, state: &mut FieldState);
+    fn field_take_screen(&mut self, state: &mut FieldState, field_map: &FieldMap);
+    fn map_walk_and_scroll(
+        &mut self,
+        state: &mut FieldState,
+        game: &Game,
+        field_map: &mut FieldMap,
+    );
+    fn field_run_objects(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        field_map: &mut FieldMap,
+    );
     fn field_move_colours(&mut self, state: &mut FieldState);
-    fn field_frame_ends(&mut self) -> Flow;
+    fn field_frame_ends(&mut self, state: &mut FieldState) -> Flow;
     fn set_play_time_stopped(&mut self, stopped: bool);
 }
 
@@ -88,7 +108,7 @@ pub fn field_load_place(
     host.field_find_record(state, game);
     host.field_start_music(state, game);
     host.field_load_tile_graphics(state, game);
-    host.map_load_layer3_tiles(state, game);
+    host.map_load_layer3_tiles(state, field_map, game);
     host.map_load_colours(state, game);
     host.map_clear_layer_state(state, field_map);
     host.map_layers_load(state, field_map, game);
@@ -213,7 +233,7 @@ fn build_picture(
     host.object_palettes_free(state);
     host.object_lists_clear(state);
     host.object_states_clear(state);
-    host.objects_show_at_start(state, game);
+    host.objects_show_at_start(state, game, field_map);
     host.window_load_frame_tiles(state, game);
     host.map_load_window_colours(state, game);
     host.field_make_window_frame(state);
@@ -221,25 +241,26 @@ fn build_picture(
     host.field_make_letter_map(state);
     host.field_load_small_sprites(state);
     host.window_load_pointer_tiles(state);
-    host.field_take_screen(state);
+    host.field_take_screen(state, field_map);
 }
 
 fn brighten(
     state: &mut FieldState,
+    game: &Game,
     field_map: &mut FieldMap,
     host: &mut dyn FieldPlaceSetupHost,
 ) {
     let control = state.field_party.player_control;
     state.field_screen.brightness = state.field_screen.brightness.wrapping_add(1);
     state.field_party.player_control = false;
-    host.map_walk_and_scroll(state, field_map);
+    host.map_walk_and_scroll(state, game, field_map);
     state.field_party.player_control = control;
 }
 
 fn show(
     chain: &mut FlowChain,
     state: &mut FieldState,
-    game: &Game,
+    game: &mut Game,
     field_map: &mut FieldMap,
     objects_move: bool,
     host: &mut dyn FieldPlaceSetupHost,
@@ -250,14 +271,14 @@ fn show(
     let (mut at, keep) = chain.enter::<()>();
     let flow = match at {
         BUILD => {
-            build_picture(state, game, field_map, host);
+            build_picture(state, &*game, field_map, host);
             at = if state.no_fade_in { THERE } else { BRIGHTEN };
-            host.field_frame_ends()
+            host.field_frame_ends(state)
         }
         BRIGHTEN => {
-            brighten(state, field_map, host);
+            brighten(state, &*game, field_map, host);
             if objects_move {
-                host.field_run_objects(state);
+                host.field_run_objects(state, game, &mut *field_map);
             } else {
                 host.field_move_colours(state);
             }
@@ -272,7 +293,7 @@ fn show(
                 if state.field_screen.brightness >= FULL_BRIGHTNESS {
                     at = THERE;
                 }
-                host.field_frame_ends()
+                host.field_frame_ends(state)
             }
         }
         _ => {
@@ -290,7 +311,7 @@ fn show(
 pub fn field_show_again(
     chain: &mut FlowChain,
     state: &mut FieldState,
-    game: &Game,
+    game: &mut Game,
     field_map: &mut FieldMap,
     host: &mut dyn FieldPlaceSetupHost,
 ) -> Flow {
@@ -302,7 +323,7 @@ pub fn field_show_again(
 pub fn field_show_place(
     chain: &mut FlowChain,
     state: &mut FieldState,
-    game: &Game,
+    game: &mut Game,
     field_map: &mut FieldMap,
     host: &mut dyn FieldPlaceSetupHost,
 ) -> Flow {
@@ -336,7 +357,12 @@ mod tests {
         fn field_load_tile_graphics(&mut self, _state: &mut FieldState, _game: &Game) {
             self.calls.push("tiles");
         }
-        fn map_load_layer3_tiles(&mut self, _state: &mut FieldState, _game: &Game) {
+        fn map_load_layer3_tiles(
+            &mut self,
+            _state: &mut FieldState,
+            _field_map: &mut FieldMap,
+            _game: &Game,
+        ) {
             self.calls.push("layer3");
         }
         fn map_load_colours(&mut self, _state: &mut FieldState, _game: &Game) {
@@ -402,7 +428,12 @@ mod tests {
         fn object_states_clear(&mut self, _state: &mut FieldState) {
             self.calls.push("states_clear");
         }
-        fn objects_show_at_start(&mut self, _state: &mut FieldState, _game: &Game) {
+        fn objects_show_at_start(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &Game,
+            _field_map: &FieldMap,
+        ) {
             self.calls.push("objects_start");
         }
         fn window_load_frame_tiles(&mut self, _state: &mut FieldState, _game: &Game) {
@@ -426,19 +457,29 @@ mod tests {
         fn window_load_pointer_tiles(&mut self, _state: &mut FieldState) {
             self.calls.push("pointer_tiles");
         }
-        fn field_take_screen(&mut self, _state: &mut FieldState) {
+        fn field_take_screen(&mut self, _state: &mut FieldState, _field_map: &FieldMap) {
             self.calls.push("take_screen");
         }
-        fn map_walk_and_scroll(&mut self, _state: &mut FieldState, _field_map: &mut FieldMap) {
+        fn map_walk_and_scroll(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &Game,
+            _field_map: &mut FieldMap,
+        ) {
             self.calls.push("walk");
         }
-        fn field_run_objects(&mut self, _state: &mut FieldState) {
+        fn field_run_objects(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _field_map: &mut FieldMap,
+        ) {
             self.calls.push("objects");
         }
         fn field_move_colours(&mut self, _state: &mut FieldState) {
             self.calls.push("colours_move");
         }
-        fn field_frame_ends(&mut self) -> Flow {
+        fn field_frame_ends(&mut self, _state: &mut FieldState) -> Flow {
             self.calls.push("ends");
             Flow::Waits
         }
@@ -634,7 +675,7 @@ mod tests {
     #[test]
     fn show_again_builds_fades_without_moving_objects_and_stops() {
         let mut state = FieldState::default();
-        let game = Game::default();
+        let mut game = Game::default();
         let mut map = FieldMap {
             main: 5,
             sub: 2,
@@ -645,7 +686,7 @@ mod tests {
         let mut frames = 0;
         loop {
             let flow = chain.run(|chain| {
-                field_show_again(chain, &mut state, &game, &mut map, &mut host)
+                field_show_again(chain, &mut state, &mut game, &mut map, &mut host)
             });
             frames += 1;
             if flow == Flow::Done {
@@ -689,16 +730,16 @@ mod tests {
     fn show_place_moves_objects_and_leaving_early_ends_fade() {
         let mut state = FieldState::default();
         state.field_screen.brightness = 14;
-        let game = Game::default();
+        let mut game = Game::default();
         let mut map = FieldMap::default();
         let mut host = make_host();
         let mut chain = FlowChain::new();
         assert_eq!(
-            chain.run(|chain| field_show_place(chain, &mut state, &game, &mut map, &mut host)),
+            chain.run(|chain| field_show_place(chain, &mut state, &mut game, &mut map, &mut host)),
             Flow::Waits
         );
         assert_eq!(
-            chain.run(|chain| field_show_place(chain, &mut state, &game, &mut map, &mut host)),
+            chain.run(|chain| field_show_place(chain, &mut state, &mut game, &mut map, &mut host)),
             Flow::Waits
         );
         assert_eq!(state.field_screen.brightness, FULL_BRIGHTNESS);
@@ -708,7 +749,7 @@ mod tests {
         );
         assert!(!host.calls.contains(&"colours_move"));
         assert_eq!(
-            chain.run(|chain| field_show_place(chain, &mut state, &game, &mut map, &mut host)),
+            chain.run(|chain| field_show_place(chain, &mut state, &mut game, &mut map, &mut host)),
             Flow::Done
         );
         assert_eq!(host.stopped, vec![false]);
@@ -718,11 +759,11 @@ mod tests {
         let mut host = make_host();
         let mut chain = FlowChain::new();
         assert_eq!(
-            chain.run(|chain| field_show_again(chain, &mut state, &game, &mut map, &mut host)),
+            chain.run(|chain| field_show_again(chain, &mut state, &mut game, &mut map, &mut host)),
             Flow::Waits
         );
         assert_eq!(
-            chain.run(|chain| field_show_again(chain, &mut state, &game, &mut map, &mut host)),
+            chain.run(|chain| field_show_again(chain, &mut state, &mut game, &mut map, &mut host)),
             Flow::Done
         );
         assert_eq!(state.field_screen.brightness, 1);

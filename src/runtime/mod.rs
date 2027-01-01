@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 pub mod field_host;
 pub mod field_run;
+pub mod field_place;
 use std::time::Instant;
 
 use crate::battle::state::BattleState;
@@ -419,6 +420,38 @@ mod tests {
         rt.field_state.script_data[31] = 5;
         assert_eq!(rt.execute_field_command(30).at, 32);
         assert_eq!(rt.state.game.game.song, 5);
+    }
+
+    #[test]
+    fn runtime_loads_and_shows_a_default_place() {
+        let mut rt = runtime();
+        rt.load_field_place();
+        assert_eq!(rt.field_place_index, 0);
+        assert_eq!(rt.field_state.script_place, 0);
+        let mut chain = crate::system::flow::FlowChain::new();
+        let mut flow = crate::system::flow::Flow::Waits;
+        for _ in 0..20 {
+            flow = rt.show_field_place(&mut chain);
+            if flow == crate::system::flow::Flow::Done {
+                break;
+            }
+        }
+        assert_eq!(flow, crate::system::flow::Flow::Done);
+        assert_eq!(
+            rt.state.run.system.frame_work_now(),
+            Some(crate::system::frame::FrameWorkId::Field)
+        );
+        assert_eq!(rt.field_state.field_screen.brightness, 15);
+        // Showing again after a menu runs the still-map path as well.
+        let mut chain = crate::system::flow::FlowChain::new();
+        let mut flow = crate::system::flow::Flow::Waits;
+        for _ in 0..20 {
+            flow = rt.show_field_again(&mut chain);
+            if flow == crate::system::flow::Flow::Done {
+                break;
+            }
+        }
+        assert_eq!(flow, crate::system::flow::Flow::Done);
     }
 
     #[test]
