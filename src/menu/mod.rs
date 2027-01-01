@@ -26,6 +26,10 @@ pub mod list_slide;
 pub mod member_values;
 pub mod memory_setup;
 pub mod mode_choice;
+pub mod exchange_screen;
+pub mod order_drawing;
+pub mod order_moves;
+pub mod order_screen;
 pub mod pad_cursor;
 pub mod picture_fade;
 pub mod picture_transfers;
@@ -302,6 +306,8 @@ pub struct MenuState {
     pub shop_sums: shop_sums::ShopSumState,
     pub settings: settings_screen::MenuSettingsState,
     pub pad_new: u16,
+    pub order: order_screen::MenuOrderState,
+    pub exchange: exchange_screen::MenuExchangeState,
 }
 
 impl MenuState {
@@ -350,6 +356,8 @@ impl MenuState {
             shop_sums: shop_sums::ShopSumState::default(),
             settings: settings_screen::MenuSettingsState::default(),
             pad_new: 0,
+            order: order_screen::MenuOrderState::default(),
+            exchange: exchange_screen::MenuExchangeState::default(),
         }
     }
 
