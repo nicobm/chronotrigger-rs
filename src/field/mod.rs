@@ -8,6 +8,7 @@ pub mod colour_parts;
 pub mod choice_pointer;
 pub mod credits_lines;
 pub mod dialogue_shades;
+pub mod dialogue_window;
 pub mod event_belongings;
 pub mod event_branches;
 pub mod event_characters;
@@ -33,10 +34,12 @@ pub mod event_player_control;
 pub mod event_run;
 pub mod event_screen_colour;
 pub mod event_sound;
+pub mod event_special_scenes;
 pub mod event_start;
 pub mod event_values;
 pub mod event_variables;
 pub mod event_waits;
+pub mod field_interrupts;
 pub mod field_sound;
 pub mod field_video;
 pub mod field_view;
@@ -68,6 +71,7 @@ pub mod sprite_palettes;
 pub mod talk_and_chests;
 pub mod tile_animation;
 pub mod tile_graphics_load;
+pub mod tunnel_picture;
 pub mod walk_ground;
 pub mod window_tile_map;
 pub mod walk_pad;
@@ -197,6 +201,16 @@ pub const ANIMATE_BY_MOVEMENT: u8 = 0;
 pub const ANIMATE_LOOP: u8 = 1;
 pub const ANIMATE_COUNTED: u8 = 2;
 pub const ANIMATE_STILL: u8 = 3;
+
+/// `TunnelKind`: the four flights through the tunnel of light.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TunnelKind {
+    Long = 0,
+    Middle = 1,
+    Short = 2,
+    Flickering = 3,
+}
 
 pub const DEPTH_ORDINARY: u8 = 0;
 pub const DEPTH_BEHIND: u8 = 1;
@@ -944,6 +958,7 @@ pub struct FieldState {
     pub script_place: u16,
     pub script_size: u32,
     pub field_view_align: u8,
+    pub touches_seen: u8,
 }
 
 impl Default for FieldState {
@@ -986,6 +1001,7 @@ impl Default for FieldState {
             script_place: 0,
             script_size: 0,
             field_view_align: 0,
+            touches_seen: 0,
         }
     }
 }
