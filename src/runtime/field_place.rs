@@ -8,7 +8,7 @@
 use crate::data::tables::field::{PlaceChest, PlaceRecord, PLACES};
 use crate::field::FieldColoursTables;
 use crate::field::event_movies::WAY_NONE;
-use crate::field::field_interrupts::FieldInterruptsState;
+use crate::field::field_interrupts::{FieldInterruptsHost, FieldInterruptsState};
 use crate::field::field_video::{field_cut_show, field_sprites_show, FieldVideo};
 use crate::field::main_loop::field_run_objects_after_events;
 use crate::field::map_tiles_draw::MapDrawTables;
@@ -18,7 +18,7 @@ use crate::field::screen_lines::field_lines_show;
 use crate::field::screen_shapes::field_effect_show;
 use crate::field::tile_animation::TileAnimationState;
 use crate::field::{FieldMap, FieldState, MapCopy, MapHost, WalkStep};
-use crate::input::pads::{PadButtons, PadsState};
+use crate::input::pads::{MenuPadState, PadButtons, PadsState};
 use crate::menu::text_codes::MenuTextState;
 use crate::menu::MenuState;
 use crate::runtime::field_host::FieldHost;
@@ -57,7 +57,7 @@ pub struct PlaceSetupHost<'a> {
     pub language: &'a LanguageState,
     pub first_names: &'a [[u8; NAME_LETTERS]; NAMES],
     pub pads: &'a PadsState,
-    pub buttons: &'a PadButtons,
+    pub menu_pad: &'a mut MenuPadState,
     pub system: &'a mut SystemState,
     pub play_time_stopped: &'a mut bool,
     pub place: &'a mut PlaceRecord,
@@ -95,6 +95,86 @@ impl crate::field::field_sound::FieldMusicHost for PlaceSetupHost<'_> {
 
     fn sound_want_effect_set(&mut self, set: crate::sound::SoundEffectSet) {
         crate::sound::sound_want_effect_set(set);
+    }
+}
+
+impl PlaceSetupHost<'_> {
+    fn update_record(&mut self, game: &Game) {
+        let index = usize::from(game.arrival.place % PLACES as u16);
+        let record = field_find_record(&self.tables.places.place_records, game)
+            .copied()
+            .unwrap_or_default();
+        *self.place = record;
+        *self.place_index = index;
+    }
+}
+
+impl FieldInterruptsHost for PlaceSetupHost<'_> {
+    fn menu_read_pad(&mut self, game: &Game, buttons: &mut PadButtons) {
+        self.menu_pad
+            .read_joypad(self.pads, &game.settings.buttons, buttons);
+    }
+
+    fn field_move_tiles(&mut self) {
+        let place = *self.place;
+        crate::field::tile_animation::field_move_tiles(
+            self.tile_animation,
+            self.resources,
+            self.field_video.ground_tiles,
+            &place,
+            &self.tables.moving,
+        );
+    }
+
+    fn field_choice_show(&mut self, dialogue: &crate::field::Dialogue) {
+        crate::field::choice_pointer::field_choice_show(
+            dialogue,
+            self.field_video,
+            self.resources,
+        );
+    }
+
+    fn show(&mut self, state: &FieldState, field_map: &FieldMap) {
+        PlaceSetupHost::show(self, state, field_map);
+    }
+
+    fn field_picture_start(&mut self) {
+        crate::field::field_video::field_picture_start(self.field_video, self.picture);
+    }
+
+    fn system_frame_work_field(&mut self) {
+        let _ = self.system.set_frame_work(Some(FrameWorkId::Field));
+    }
+
+    fn field_find_record(&mut self, game: &Game) {
+        self.update_record(game);
+    }
+
+    fn window_load_frame_tiles(&mut self, game: &Game) {
+        crate::field::tile_graphics_load::window_load_frame_tiles(
+            self.field_video,
+            self.resources,
+            game,
+            &self.tables.screen,
+        );
+    }
+
+    fn window_load_pointer_tiles(&mut self) {
+        crate::field::tile_graphics_load::window_load_pointer_tiles(
+            self.field_video,
+            self.resources,
+            &self.tables.screen,
+        );
+    }
+
+    fn event_load_script(&mut self, state: &mut FieldState, game: &Game) {
+        let place = *self.place;
+        crate::field::event_start::event_load_script(
+            state,
+            game,
+            &place,
+            &self.tables.scripts,
+        );
     }
 }
 
@@ -233,12 +313,7 @@ impl PlaceSetupHost<'_> {
 
 impl FieldPlaceSetupHost for PlaceSetupHost<'_> {
     fn field_find_record(&mut self, _state: &mut FieldState, game: &Game) {
-        let index = usize::from(game.arrival.place % PLACES as u16);
-        let record = field_find_record(&self.tables.places.place_records, game)
-            .copied()
-            .unwrap_or_default();
-        *self.place = record;
-        *self.place_index = index;
+        self.update_record(game);
     }
 
     fn field_start_music(&mut self, state: &FieldState, game: &mut Game) {
@@ -476,11 +551,9 @@ impl FieldPlaceSetupHost for PlaceSetupHost<'_> {
     }
 
     fn field_take_screen(&mut self, state: &mut FieldState, field_map: &FieldMap) {
-        let _ = self.system.set_frame_work(Some(FrameWorkId::Field));
-        self.field_interrupts.bare_before = crate::input::pads::BUTTONS_ALL;
-        state.pad_pressed = 0;
-        crate::field::field_video::field_picture_start(self.field_video, self.picture);
-        self.show(state, field_map);
+        let mut intr = std::mem::take(&mut *self.field_interrupts);
+        crate::field::field_interrupts::field_take_screen(&mut intr, state, field_map, self);
+        *self.field_interrupts = intr;
     }
 
     fn map_walk_and_scroll(
@@ -551,7 +624,7 @@ impl FieldPlaceSetupHost for PlaceSetupHost<'_> {
                 first_names: self.first_names,
                 menu_text: &mut *self.menu_text,
                 pads: self.pads,
-                buttons: self.buttons,
+                buttons: &self.pads.buttons,
             };
             crate::field::event_run::event_queue_objects(state);
             crate::field::event_run::event_run_queue(state, &mut runner);
@@ -610,6 +683,7 @@ struct StateParts<'a> {
     resources: &'a mut VideoResources,
     wipe: &'a mut WipeState,
     pads: &'a PadsState,
+    menu_pad: &'a mut MenuPadState,
     system: &'a mut SystemState,
     view: &'a View,
 }
@@ -629,6 +703,7 @@ impl<'a> StateParts<'a> {
             picture,
             resources,
             wipe,
+            menu_pad,
             ..
         } = game;
         let RunState {
@@ -650,6 +725,7 @@ impl<'a> StateParts<'a> {
             resources,
             wipe,
             pads,
+            menu_pad,
             system,
             view,
         }
@@ -705,7 +781,7 @@ fn borrow_place(runtime: &mut GameRuntime) -> PlaceBorrow<'_> {
         language: parts.language,
         first_names,
         pads: parts.pads,
-        buttons: &parts.pads.buttons,
+        menu_pad: parts.menu_pad,
         system: parts.system,
         play_time_stopped: parts.play_time_stopped,
         place: field_place,
@@ -741,6 +817,41 @@ impl GameRuntime {
             field_map,
         } = borrow_place(self);
         crate::field::place_setup::field_show_place(chain, state, game, field_map, &mut host)
+    }
+
+    /// `FieldFrameWork`: one frame of pad reading, playing clock, moving
+    /// tiles and the field picture.
+    pub fn field_frame_work(&mut self, buttons: &mut PadButtons) {
+        let stopped = self.state.game.play_time_stopped;
+        let PlaceBorrow {
+            mut host,
+            state,
+            game,
+            field_map,
+        } = borrow_place(self);
+        let mut intr = std::mem::take(&mut *host.field_interrupts);
+        crate::field::field_interrupts::field_frame_work(
+            &mut intr,
+            state,
+            game,
+            stopped,
+            buttons,
+            field_map,
+            &mut host,
+        );
+        *host.field_interrupts = intr;
+    }
+
+    /// `FieldLanguageChanged`: reloads the language's field graphics and
+    /// scripts and restarts an open dialogue window.
+    pub fn field_language_changed(&mut self) {
+        let PlaceBorrow {
+            mut host,
+            state,
+            game,
+            field_map: _,
+        } = borrow_place(self);
+        crate::field::field_interrupts::field_language_changed(state, game, &mut host);
     }
 
     /// `FieldShowAgain`: shows the map again after a menu.

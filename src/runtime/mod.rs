@@ -423,6 +423,21 @@ mod tests {
     }
 
     #[test]
+    fn runtime_runs_field_frame_work_and_language_reload() {
+        let mut rt = runtime();
+        rt.load_field_place();
+        let mut buttons = crate::input::pads::PadButtons::default();
+        rt.field_frame_work(&mut buttons);
+        assert_eq!(rt.state.game.game.time.frames, 1);
+        assert!(rt.field_interrupts.tiles_rest);
+        rt.field_frame_work(&mut buttons);
+        assert_eq!(rt.state.game.game.time.frames, 2);
+        assert!(!rt.field_interrupts.tiles_rest);
+        rt.field_language_changed();
+        assert_eq!(rt.field_state.script_place, 0);
+    }
+
+    #[test]
     fn runtime_loads_and_shows_a_default_place() {
         let mut rt = runtime();
         rt.load_field_place();

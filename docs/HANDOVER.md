@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 791 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 792 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 93.37% verified;
   every non-excluded reference C file has a row and all are verified. Phone
@@ -218,8 +218,10 @@ is committed.
     implements `FieldPlaceSetupHost` and `MapHost` for loading and showing a
     place (`load_field_place`, `show_field_place`, `show_field_again`), with
     the fade/object path split into `field_run_objects_after_events` so the
-    event runner borrows stay disjoint. Next: field frame work/interrupts,
-    requests/main loop and leave-scene/scene hosts, then menus.
+    event runner borrows stay disjoint. `FieldInterruptsHost` is wired as
+    well (`field_frame_work`, `field_language_changed`), with pad reading,
+    moving tiles, choice hand, picture start/show and language reload.
+    Next: requests/main-loop and leave-scene/scene hosts, then menus.
   - tools: Rust `port-ledger`, `verify-ledger`, `check_data`, `repo_guard`,
     `rust/RULES.md` (rust-anything port rules)
 
