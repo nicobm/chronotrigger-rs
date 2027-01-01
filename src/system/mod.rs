@@ -12,3 +12,4 @@ pub mod types;
 pub mod window_shapes;
 pub mod window_wipe;
 pub mod quick_save;
+pub mod main_loop;

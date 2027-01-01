@@ -34,9 +34,9 @@ is committed.
 
 ## Current state (main branch)
 
-- 751 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 754 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
-- Translation ledger: 93.33% reference C bytes present, 89.31% verified;
+- Translation ledger: 93.33% reference C bytes present, 89.45% verified;
   every reference C file now has a row (two movie GPU-bound pieces and the
   scene routine alias boundary are marked `partial`, phone touch excluded)
   (`cargo run --bin port-ledger -- --check` and
@@ -51,7 +51,9 @@ is committed.
 - Ported and merged into `main`:
   - system: types, game structs/helpers, playing clock, flow with cloneable
     safe records, settings.sav record, language selection/names, window
-    shapes/wipe/RNG, print FNV-1a, frame ownership state
+    shapes/wipe/RNG, print FNV-1a, frame ownership state, and the full
+    init/restart/frame/update/run-ahead/draw/mix loop order with a
+    `SystemMainHost` boundary
   - input: controls, bindings, pads, menu pad layout/reading, typing; phone
     touch overlay excluded for Linux desktop
   - data: CTDATA container reader/writer, sound tables, all typed non-sound

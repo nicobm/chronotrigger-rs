@@ -385,7 +385,7 @@ native/ct/src/menu/text_numbers.c	src/menu/text_numbers.rs	verified	Menu number/
 native/ct/src/menu/tile_blocks.c	src/menu/tile_blocks.rs	verified	Menu page fill/copy/swap, row colour/attributes and face drawing ported with tests
 native/ct/src/menu/window_commands.c	src/menu/window_commands.rs	verified	Window frame/inside drawing, design colours, window command setup and command-list dispatch ported with tests
 native/ct/src/system/language.c	src/system/language.rs	verified	Language wanted/selection/names, next-language cycling and language change/update dispatch ported with tests
-native/ct/src/system/main.c	src/startup.rs;src/platform/window.rs;src/platform/audio.rs	partial	Startup subsystem diagnostics, bounded failure log, probe/status hooks and frame-work handoff ported with tests; full game loop, pause/movie integration and run-ahead wiring wait for field/menu/scene
+native/ct/src/system/main.c	src/startup.rs;src/platform/window.rs;src/platform/audio.rs;src/system/main_loop.rs	verified	Startup diagnostics/failure log, platform probes and hooks, and the full init/restart/frame/update/run-ahead/draw/mix loop order ported with a SystemMainHost boundary and tests
 native/ct/src/system/print.c	src/system/print.rs	partial	data/quick-save FNV-1a print ported with tests; platform program-code print is not needed by the Rust executable
 native/ct/src/system/settings.c	src/system/settings.rs	verified	48-byte settings record, validation, save/load, full screen and CRT flag ported with tests
 native/ct/src/sound/song_play.c	src/sound/song_play.rs;src/sound/sound_request.rs	verified	Song request/keep/second-part semantics covered by sound_request tests
