@@ -415,7 +415,7 @@ native/ct/src/video/view.c	src/video/view.rs	verified	Window shape to wide/tall 
 native/ct/src/video/picture_draw.c	src/video/draw.rs	verified	Tile layers, sprites, per-line overrides, window masking and colour mathematics drawn to a logical RGBA8 framebuffer with tests
 native/ct/src/video/picture_ground.c	src/video/draw.rs	partial	Turned ground and figures are sampled at logical pixel centres instead of window-resolution GPU geometry; documented phase limitation
 native/ct/src/video/picture_windows.c	src/video/draw.rs	partial	Window shapes, light and cuts follow per-line rules at logical resolution; reference draws window-resolution shapes
-native/ct/src/video/picture_handles.c	-	excluded	nshvc tile/map handle cache is replaced by typed arena IDs in VideoResources; no engine handles exist on the Rust target
+native/ct/src/video/picture_handles.c	src/video/picture.rs	verified	nshvc tile/map handle cache replaced by safe typed TileSetId/TileMapId arena IDs in VideoResources with unit tests; no C engine handles to cache or recreate
 native/ct/src/world/chance_places.c	src/world/script.rs	verified	Chance place routines ported with script value/branch tests
 native/ct/src/world/dactyl_followers.c	src/world/dactyl.rs	verified	Follower Dactyls, their courses, take-off, landing and 48-frame speeds ported with tests
 native/ct/src/world/dactyl_leader.c	src/world/epoch.rs	verified	Leader Dactyl states, flight, landing and shadow ported with epoch tests
