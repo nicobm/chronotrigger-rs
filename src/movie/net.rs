@@ -1,11 +1,14 @@
 //! `movie_net.c`: the frame drawn anew at four times its size by the small net.
 //!
-//! This is the CPU path of the reference: the seven layers run synchronously
-//! over two bands while the weights table turns with the scene. The wide
+//! This is the CPU path of the reference: the seven layers run as two band
+//! jobs on worker threads while the game continues, and `end` waits for and
+//! rejoins them while the weights table turns with the scene. The wide
 //! temporal GPU net (`CT_MOVIE_GPU`, its compute shader and binary models) is
 //! not part of the pure-Rust CPU presentation target.
 
 #![allow(clippy::needless_range_loop)]
+
+use std::thread::{self, JoinHandle};
 
 use crate::movie::net_weights::{
     NET_ADDED, NET_LAYERS, NET_SCENES, NET_STEPS, NET_SUMS, NET_WEIGHTS, NET_WEIGHTS_DATA,
@@ -57,13 +60,20 @@ impl BandScratch {
     }
 }
 
+struct BandJob {
+    band: BandScratch,
+    texels: Vec<u32>,
+}
+
 /// The small net's tables, scratch buffers and output frame.
 pub struct MovieNet {
     weights: Vec<f32>,
     added: Vec<f32>,
     texels: Vec<u32>,
-    bands: [BandScratch; BANDS],
+    bands: Option<[BandScratch; BANDS]>,
+    jobs: Option<[JoinHandle<BandJob>; BANDS]>,
     done: bool,
+    failed: bool,
 }
 
 impl Default for MovieNet {
@@ -79,37 +89,119 @@ impl MovieNet {
             weights: vec![0.0; NET_WEIGHTS],
             added: vec![0.0; NET_SUMS],
             texels: vec![0; MOVIE_NET_HEIGHT * MOVIE_NET_WIDTH],
-            bands: [BandScratch::new(), BandScratch::new()],
+            bands: Some([BandScratch::new(), BandScratch::new()]),
+            jobs: None,
             done: true,
+            failed: false,
         }
     }
 
     /// `movie_net_select`: the CPU net is selected at width 0; the wide GPU
     /// models are not available in this build.
     pub fn select(&mut self, width: u32) -> bool {
-        self.end();
+        let _ = self.end();
+        self.jobs = None;
         self.done = width == 0;
+        self.failed = width != 0;
         self.done
     }
 
-    /// Whether the last frame is ready.
+    /// Whether the last frame is ready (`movie_net_is_done`).
     #[must_use]
     pub fn is_done(&self) -> bool {
-        self.done
+        if let Some(jobs) = &self.jobs {
+            jobs.iter().all(JoinHandle::is_finished)
+        } else {
+            self.done
+        }
     }
 
-    /// `movie_net_begin`: chooses the scene's table and makes the frame.
+    /// `movie_net_begin`: chooses the scene's table and starts both band jobs.
     pub fn begin(&mut self, parts: &MovieParts, movie: Movie, number: u32) {
-        self.end();
+        let _ = self.end();
         self.choose_table(movie, number);
-        self.make_band(parts, 0);
-        self.make_band(parts, 1);
-        self.done = true;
+        let [band0, band1] = self.bands.take().unwrap_or_else(|| {
+            [BandScratch::new(), BandScratch::new()]
+        });
+        let weights = self.weights.clone();
+        let added = self.added.clone();
+        let parts0 = parts.clone();
+        let parts1 = parts.clone();
+        let weights0 = weights.clone();
+        let weights1 = weights;
+        let added0 = added.clone();
+        let added1 = added;
+        let spawn_band = |band_number: usize,
+                          mut band: BandScratch,
+                          parts: MovieParts,
+                          weights: Vec<f32>,
+                          added: Vec<f32>| {
+            thread::Builder::new()
+                .name(format!("ct-movie-band-{band_number}"))
+                .spawn(move || {
+                    let texels =
+                        compute_band(&parts, band_number, &weights, &added, &mut band);
+                    BandJob { band, texels }
+                })
+        };
+        let first = spawn_band(0, band0, parts0, weights0, added0);
+        let second = spawn_band(1, band1, parts1, weights1, added1);
+        match (first, second) {
+            (Ok(first), Ok(second)) => {
+                self.jobs = Some([first, second]);
+                self.done = false;
+                self.failed = false;
+            }
+            (first, second) => {
+                if let Ok(first) = first {
+                    let _ = first.join();
+                }
+                if let Ok(second) = second {
+                    let _ = second.join();
+                }
+                self.jobs = None;
+                self.bands = Some([BandScratch::new(), BandScratch::new()]);
+                self.done = true;
+                self.failed = true;
+            }
+        }
     }
 
-    /// `movie_net_end`: waits for the frame and hands back its texels.
+    /// `movie_net_end`: waits for both band jobs and hands back the frame.
     pub fn end(&mut self) -> Option<&[u32]> {
-        if self.done { Some(&self.texels) } else { None }
+        if let Some([first, second]) = self.jobs.take() {
+            let first = first.join();
+            let second = second.join();
+            self.done = true;
+            match (first, second) {
+                (Ok(a), Ok(b)) => {
+                    let rows = NET_TIMES * BAND * MOVIE_NET_WIDTH;
+                    let both = rows * BANDS;
+                    if self.texels.len() != both {
+                        self.texels = vec![0; both];
+                    }
+                    if let (Some(target), Some(source)) = (
+                        self.texels.get_mut(..rows),
+                        a.texels.get(..rows),
+                    ) {
+                        target.copy_from_slice(source);
+                    }
+                    if let (Some(target), Some(source)) = (
+                        self.texels.get_mut(rows..both),
+                        b.texels.get(..rows),
+                    ) {
+                        target.copy_from_slice(source);
+                    }
+                    self.bands = Some([a.band, b.band]);
+                    self.failed = false;
+                }
+                _ => {
+                    self.bands = Some([BandScratch::new(), BandScratch::new()]);
+                    self.failed = true;
+                }
+            }
+        }
+        if self.failed { None } else { Some(&self.texels) }
     }
 
     #[must_use]
@@ -189,40 +281,45 @@ impl MovieNet {
         self.mix_table(usize::from(current.table), part);
     }
 
-    fn make_band(&mut self, parts: &MovieParts, number: usize) {
-        let from = number * BAND;
-        let top = if number == 0 { 0 } else { from - BEYOND };
-        let rows = if number + 1 == BANDS {
-            PICTURE_HEIGHT
-        } else {
-            from + BAND + BEYOND
-        } - top;
-        let weights = std::mem::take(&mut self.weights);
-        let added = std::mem::take(&mut self.added);
-        let band = &mut self.bands[number];
-        put_in(parts, band, top, rows);
-        let zero_from = (rows + 1) * LINE * FIRST_INPUTS;
-        for slot in band
-            .input
-            .iter_mut()
-            .skip(zero_from)
-            .take(LINE * FIRST_INPUTS)
-        {
-            *slot = 0.0;
-        }
-        run_layers(band, rows, &weights, &added);
-        make_colour(band, parts, top, rows);
-        for row in NET_TIMES * from..NET_TIMES * (from + BAND) {
-            make_row(
-                band,
-                row,
-                top,
-                &mut self.texels[row * MOVIE_NET_WIDTH..(row + 1) * MOVIE_NET_WIDTH],
-            );
-        }
-        self.weights = weights;
-        self.added = added;
+
+}
+
+fn compute_band(
+    parts: &MovieParts,
+    number: usize,
+    weights: &[f32],
+    added: &[f32],
+    band: &mut BandScratch,
+) -> Vec<u32> {
+    let from = number * BAND;
+    let top = if number == 0 { 0 } else { from - BEYOND };
+    let rows = if number + 1 == BANDS {
+        PICTURE_HEIGHT
+    } else {
+        from + BAND + BEYOND
+    } - top;
+    put_in(parts, band, top, rows);
+    let zero_from = (rows + 1) * LINE * FIRST_INPUTS;
+    for slot in band
+        .input
+        .iter_mut()
+        .skip(zero_from)
+        .take(LINE * FIRST_INPUTS)
+    {
+        *slot = 0.0;
     }
+    run_layers(band, rows, weights, added);
+    make_colour(band, parts, top, rows);
+    let first_row = NET_TIMES * from;
+    let row_count = NET_TIMES * BAND;
+    let mut out = vec![0u32; row_count * MOVIE_NET_WIDTH];
+    for row in first_row..first_row + row_count {
+        let local = row - first_row;
+        let start = local * MOVIE_NET_WIDTH;
+        let end = start + MOVIE_NET_WIDTH;
+        make_row(band, row, top, &mut out[start..end]);
+    }
+    out
 }
 
 fn dot_index(row: usize, numbers: usize) -> usize {
@@ -583,6 +680,21 @@ fn make_row(band: &BandScratch, row: usize, top: usize, out: &mut [u32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn band_jobs_run_asynchronously_and_rejoin_at_end() {
+        let mut net = MovieNet::new();
+        let parts = MovieParts::new();
+        net.begin(&parts, Movie::Opening, 0);
+        let texels = net.end().expect("band jobs complete");
+        assert_eq!(texels.len(), MOVIE_NET_HEIGHT * MOVIE_NET_WIDTH);
+        assert!(net.is_done());
+        // A second frame reuses the returned scratch records.
+        net.begin(&parts, Movie::Opening, 1);
+        let again = net.end().expect("second frame");
+        assert_eq!(again.len(), MOVIE_NET_HEIGHT * MOVIE_NET_WIDTH);
+        assert!(net.is_done());
+    }
 
     #[test]
     fn net_select_and_sum_row_convolution_work() {

@@ -34,7 +34,7 @@ is committed.
 
 ## Current state (main branch)
 
-- 773 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
+- 774 library tests + 2 repo guard tests pass; `cargo clippy --all-targets --
   -D warnings` passes; Vulkan default and pure-GL feature checks build.
 - Translation ledger: 93.37% reference C bytes present, 92.30% verified;
   every reference C file now has a row. The only remaining partial is the
@@ -109,7 +109,7 @@ is committed.
     stop-all hooks, MovieTouchGame) with a typed `MovieHost` boundary and
     `input/touch_game.rs` layout/spot/deed types; `quality.rs` cinematic tier
     selection/timing/preference, `net.rs` the CPU small net with its MIT
-    weight tables, and `draw.rs` frame pacing, shader-matched sheet EASU
+    weight tables and asynchronous two-band jobs, and `draw.rs` frame pacing, shader-matched sheet EASU
     enlargement, edge look, bilinear film grain, destination pixel centres and
     software presentation. Remaining movie work: the wide temporal GPU net
     (partial), plus app-loop/audio integration.
