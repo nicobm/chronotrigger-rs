@@ -145,7 +145,9 @@ pub fn world_fade_out_run(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
 
 /// `WorldFadeInRun`.
 pub fn world_fade_in_run(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
-    if ctx.world.screen_fades != 0 {
+    // Only a darkening fade blocks a fade-in; the fading-in flag is this very
+    // object and must not cancel itself on the next frame.
+    if ctx.world.screen_fades & FADING_OUT != 0 {
         ctx.world.screen_fades &= !FADING_IN;
         return true;
     }
@@ -554,6 +556,29 @@ mod tests {
         ctx.world.screen_fades = 0;
         assert!(world_fade_in_run(&mut ctx, index));
         assert_eq!(ctx.picture.brightness, 15);
+
+        // A normal fade-in keeps its own flag while it steps up to brightest.
+        ctx.picture.brightness = 0;
+        let index = slot_of(&ctx, WorldObjectKind::FadeIn);
+        let mut object = ctx.world.world_objects[index];
+        object.kind = WorldObjectKind::FadeIn as u8;
+        object.state = 0;
+        object.frames = 0;
+        object.numbers[0] = 1;
+        ctx.world.world_objects[index] = object;
+        assert!(!world_fade_in_run(&mut ctx, index));
+        assert_eq!(ctx.picture.brightness, 0);
+        assert_ne!(ctx.world.screen_fades & FADING_IN, 0);
+        for _ in 0..40 {
+            if let Some(object) = ctx.world.world_objects.get_mut(index) {
+                object.frames = 1;
+            }
+            if world_fade_in_run(&mut ctx, index) {
+                break;
+            }
+        }
+        assert_eq!(ctx.picture.brightness, 15);
+        assert_eq!(ctx.world.screen_fades & FADING_IN, 0);
 
         let index = slot_of(&ctx, WorldObjectKind::IntoBlocks);
         ctx.world.world_objects[index].kind = WorldObjectKind::IntoBlocks as u8;
