@@ -300,9 +300,9 @@ native/ct/src/battle/states_given.c	src/battle/states_given.rs	verified	Battle s
 native/ct/src/battle/fighter_state_marks.c	src/battle/fighter_state_marks.rs	verified	Near-death marks, state clock marking, sleep turn stop, confusion script reset and stopped movement mark ported with tests
 native/ct/src/battle/hit_chance.c	src/battle/hit_chance.rs	verified	Enemy kind shrug-off, accuracy/evasion state modifiers and hit roll ported with tests
 native/ct/src/system/state.c	src/state.rs;src/system/quick_save.rs;src/sound/sound_state.rs	verified	Raw-memory groups/pointer room replaced by owned cloneable AppState snapshots, typed arena IDs and host boundaries (QuickSaveHost and SoundStateHost); snapshot and quick-save flows tested
-native/ct/src/input/touch_art.c	-	excluded	Phone/tablet touch control artwork; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
-native/ct/src/input/touch_signs.c	-	excluded	Phone/tablet touch control signs; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
-native/ct/src/input/touch_draw.c	-	excluded	Phone/tablet touch control overlay drawing; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
+native/ct/src/input/touch_art.c	src/input/touch_art.rs	enhanced	Native enhancement kept separate: touch control artwork, stick round/knob pixels and beat clocks ported with tests; desktop runtime has no touch overlay
+native/ct/src/input/touch_signs.c	src/input/touch_signs.rs	enhanced	Native enhancement kept separate: drawn touch control signs and turns ported with tests; desktop runtime has no touch overlay
+native/ct/src/input/touch_draw.c	src/input/touch_draw.rs	enhanced	Native enhancement kept separate: touch control overlay images, alpha fade and control placement ported with tests; desktop runtime has no touch overlay
 native/ct/src/input/touch_asked.c	src/input/touch_asked.rs	enhanced	Native enhancement kept separate: script-asked touch controls table and timers ported with tests; desktop runtime has no touch overlay
 native/ct/src/input/touch_game.c	src/input/touch_game.rs	enhanced	Native enhancement kept separate: touch game layout/spot metadata; desktop runtime has no touch overlay
 native/ct/src/menu/menu_touch.c	-	excluded	Phone/tablet touch menu controls; Linux desktop target has no touch overlay (matches input/touch.c exclusion)
