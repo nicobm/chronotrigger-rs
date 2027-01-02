@@ -4,3 +4,5 @@ Sound table loading	headless	test:src/data/sound_tables.rs::loads_sound_tables_f
 Sound driver synthesis	headless	test:src/sound/driver/main.rs::driver_start_initial_state	Driver start/mix setup covered; real table/song render smoke checked locally outside the repo
 Title screen boot	live	test:src/runtime/live.rs::title_screen_boots_from_live_game_dat	Boots the title scene and renders a non-blank frame from the player's game.dat (skips when absent)
 Gameplay field frame	live	test:src/runtime/live.rs::gameplay_field_frame_renders_from_live_game_dat	Loads, shows and renders a field frame from the player's game.dat (skips when absent)
+Original name entry pad flow	live	test:src/runtime/live.rs::original_name_entry_uses_pad_keys_without_keyboard_typing	Enters the first character name with pad-only input in original mode (skips when absent)
+New game world intro and opening field	live	test:src/runtime/live.rs::new_game_reaches_opening_field_from_live_game_dat	After the name, checks the world intro renders a non-black framebuffer while fading in, then reaches the opening field (skips when absent)

@@ -10,6 +10,6 @@ used for the published numbers.
 | :--- | ---: | ---: | ---: |
 | Golden format / pipeline checks | 37 | 37 | 100.00% |
 | Headless scenarios | 3 | 3 | 100.00% |
-| Live-asset scenarios | 2 | 2 | 100.00% |
-| All required scenarios | 5 | 5 | 100.00% |
+| Live-asset scenarios | 4 | 4 | 100.00% |
+| All required scenarios | 7 | 7 | 100.00% |
 <!-- VERIFY-LEDGER:END -->
