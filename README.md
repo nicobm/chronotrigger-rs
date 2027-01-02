@@ -139,10 +139,10 @@ snapshot and the Rust module ledger.
 | Reference runtime C files (`native/ct/src/**/*.c`) | 2828628 | 83606 | 100.00% |
 | Rust implementation present (SNES core, verified + ported + partial) | 2443846 / 2443846 | 72996 / 72996 | 100.00% |
 | SNES-original core: Rust verified by tests | 2443846 / 2443846 | 72996 / 72996 | 100.00% |
-| Enhanced native extras (kept separate, not part of the SNES target) | 211546 / 2828628 | 5736 / 83606 | 7.48% |
-| Excluded phone/tablet touch modules (not ported) | 173236 / 2828628 | 4874 / 83606 | 6.12% |
+| Enhanced native extras (kept separate, not part of the SNES target) | 249957 / 2828628 | 6770 / 83606 | 8.84% |
+| Excluded phone/tablet touch modules (not ported) | 134825 / 2828628 | 3840 / 83606 | 4.77% |
 
-> Scope: the SNES-original target is the certified SNES behaviour record; it is 100.00% translated and verified (2443846 / 2443846 bytes). The 211546 bytes of enhanced native extras (wide view scenery, pause/quick-save, PlayStation movies and movie enhancement, keyboard typing, native language switch, touch layout metadata) are kept as separate optional modules and are not part of the SNES target. 173236 bytes of phone/tablet touch overlay modules are not ported. The raw reference total is 2828628 bytes. The ledger measures translated reference source, not runtime/playability parity.
+> Scope: the SNES-original target is the certified SNES behaviour record; it is 100.00% translated and verified (2443846 / 2443846 bytes). The 249957 bytes of enhanced native extras (wide view scenery, pause/quick-save, PlayStation movies and movie enhancement, keyboard typing, native language switch, touch layout metadata) are kept as separate optional modules and are not part of the SNES target. 134825 bytes of phone/tablet touch overlay modules are not ported. The raw reference total is 2828628 bytes. The ledger measures translated reference source, not runtime/playability parity.
 
 | Area | Reference bytes | SNES core verified | Enhanced extras | Excluded touch |
 | :--- | ---: | ---: | ---: | ---: |
@@ -150,7 +150,7 @@ snapshot and the Rust module ledger.
 | btlgfx | 608129 | 574417 | 1358 | 32354 |
 | data | 66490 | 56154 | 10336 | 0 |
 | field | 445237 | 419536 | 25701 | 0 |
-| input | 102250 | 15675 | 8932 | 77643 |
+| input | 102250 | 15675 | 47343 | 39232 |
 | menu | 470556 | 407317 | 0 | 63239 |
 | movie | 94803 | 0 | 94803 | 0 |
 | pause | 47507 | 0 | 47507 | 0 |

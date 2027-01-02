@@ -15,6 +15,7 @@ pub use crate::btlgfx::battle_language;
 pub use crate::data::tables::touch_texts;
 pub use crate::field::{event_movies, map_rooms, map_sides, touch as field_touch};
 pub use crate::input::typing;
+pub use crate::input::touch;
 pub use crate::input::touch_asked;
 pub use crate::input::touch_game;
 pub use crate::movie;

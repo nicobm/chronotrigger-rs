@@ -341,15 +341,15 @@ fn scale_rgba_to_argb_aspect(
     let src_width = u64::from(src.width);
     let draw_height = u64::from(draw_height);
     let draw_width = u64::from(draw_width);
-    let mut y_acc = u64::from(top) * src_height;
-    let mut sy = (y_acc / draw_height) as u32;
-    y_acc %= draw_height;
+    // Destination loops start at (left, top), so the source accumulators
+    // start at zero: pillarboxing must not shift or crop the picture.
+    let mut y_acc = 0u64;
+    let mut sy = 0u32;
     for y in top..top.saturating_add(draw_height as u32) {
         let row_src = sy as usize * src.width as usize;
         let row_dst = y as usize * width as usize;
-        let mut x_acc = u64::from(left) * src_width;
-        let mut sx = (x_acc / draw_width) as usize;
-        x_acc %= draw_width;
+        let mut x_acc = 0u64;
+        let mut sx = 0usize;
         for x in left..left.saturating_add(draw_width as u32) {
             let si = (row_src + sx) * 4;
             let di = (row_dst + x as usize) * 4;
@@ -1618,6 +1618,27 @@ mod tests {
         assert_eq!(&destination[center..center + 4], &[255, 255, 255, 255]);
         let right_bar = (4 * 16 + 15) * 4;
         assert_eq!(&destination[right_bar..right_bar + 4], &[0, 0, 0, 255]);
+        // Distinct source pixels: pillarboxing must map the whole source,
+        // not start partway into it (which looked like a cropped picture).
+        let mut source = Framebuffer::new(4, 3);
+        for y in 0..3u32 {
+            for x in 0..4u32 {
+                let at = (y * 4 + x) as usize * 4;
+                let value = (y * 4 + x) as u8;
+                source.pixels[at..at + 4].copy_from_slice(&[value, value, value, 255]);
+            }
+        }
+        let mut destination = vec![0u8; 16 * 9 * 4];
+        scale_rgba_to_argb_aspect(&source, &mut destination, 16, 9, true);
+        // Content starts at x=2 in a 16x9 window and maps all 4x3 source dots.
+        let first = 2 * 4;
+        assert_eq!(destination[first + 2], 0);
+        let last = (8 * 16 + 13) * 4;
+        assert_eq!(destination[last + 2], 11);
+        for x in [0, 1, 14, 15] {
+            let bar = 4 * 16 + x;
+            assert_eq!(&destination[bar * 4..bar * 4 + 4], &[0, 0, 0, 255]);
+        }
     }
 
     #[cfg(feature = "platform")]

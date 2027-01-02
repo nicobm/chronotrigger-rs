@@ -16,9 +16,10 @@ pub enum TouchLayout {
 }
 
 /// `TouchSpot`: a touch button, one bit in `TouchGame::spots`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub enum TouchSpot {
+    #[default]
     Hand = 0,
     Prompt,
     Menu,

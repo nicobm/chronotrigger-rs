@@ -482,7 +482,7 @@ impl Controls {
             self.follow_controller(input, index);
         }
         self.find_controller();
-        touch.read(input);
+        touch.read_with_typing(input, typing);
         self.note_devices(touch);
         self.held_before = self.held;
         self.held = self.key_actions(typing, japanese);

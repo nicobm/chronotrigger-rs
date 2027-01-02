@@ -274,6 +274,14 @@ impl GameRuntime {
     /// `controls_read`: reads typing, keyboard and connected gamepads.
     pub fn controls_read(&mut self, input: &crate::platform::input::Input) {
         let japanese = self.state.game.language.japanese;
+        let view = self.state.run.view;
+        let env = crate::input::touch::TouchEnv::new(
+            crate::platform::display_info(),
+            view,
+            &self.state.game.picture,
+            japanese,
+        );
+        self.state.run.touch.set_environment(env);
         let crate::state::RunState {
             controls,
             typing,
