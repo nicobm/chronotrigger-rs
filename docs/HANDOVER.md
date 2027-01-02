@@ -39,7 +39,7 @@ is committed.
 
 ## Current state (main branch)
 
-- **815 library tests** pass in the single Vulkan build (including 2
+- **817 library tests** pass in the single Vulkan build (including 2
   live-asset runtime tests that run when the player's own `game.dat` is
   present through `CT_ASSETS_DIR` and skip otherwise), plus 2 repo guard
   tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build
@@ -59,7 +59,10 @@ is committed.
   against `src/ct` is still pending before claiming bit-exact original bugs
   (`cargo run --bin verify-ledger -- --check`).
 - Build command: `cargo build --release` (Vulkan only, touch support compiled
-  in; `--original` disables touch at runtime).
+  in; `--original` disables touch at runtime). Default keyboard controls are
+  arrows/WASD for movement, J/K/L/I and Z/X/C/V for the face buttons, Enter for
+  Start, Shift for Select and Q/E for L/R; `--original` keeps 4:3 with black
+  side bars in fullscreen widescreen windows.
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB
@@ -279,25 +282,20 @@ have been merged into `main`; their old worktrees can be pruned.
 
 ## Next steps
 
-1. Wire the **battle runtime host** (`BattleHost`, `OpenCloseHost`,
-   `ScreenStartHost`, and the btlgfx sub-hosts over one composed
-   `BattleGfxState` plus the existing `BattleState`/`BattleRequest`): start
-   from `field/place_requests.c` fight flow, own persistent battle flow chains,
-   implement `FrameWorkId::BattleGfx` in `OriginalApp`, then smoke-test a
-   battle with the local `game.dat`.
-2. Continue the real app loop (`system/main.c` equivalent) around that:
-   pause/quick-save enhanced hooks stay separate, audio thread/mixer hooks,
-   renderer presentation checks, input/run-ahead snapshots (`AppState` clone),
-   fullscreen/CRT filter, and live-asset verification with the user's local
-   data. World `WorldRun` menu/era-map/dial flow and the world menu host are
-   wired; verify them live once a save/world route is reachable.
+1. Verify a full live-data battle route and longer save/menu/world routes
+   through the local `game.dat`; the battle handover, rules and btlgfx display
+   host composition, all menu screens, scene flows and world menu host are
+   wired.
+2. Continue the real app loop (`system/main.c` equivalent): enhanced
+   pause/quick-save and movie hooks stay separate, audio thread/mixer hooks,
+   renderer presentation checks, input/run-ahead snapshots (`AppState`
+   clone) and fullscreen/CRT filter polish.
 3. Complete quick-save serialization for game state + sound state, and
    native-compatible save slots (`game1..3.sav`, common.sav) as enhanced
-   extras. The optional DS "Restored" third-language script generator is
-   ported in `src/convert/restored/`; wire it to optional CLI paths when a
-   player supplies the DS cartridge and localization decisions.
-4. Reach 100% ledger with tests; run live verification with the user's local
-   data; keep `tools/repo_guard.rs` green.
+   extras. The DS "Restored" third-language script generator is ported and
+   wired to optional install paths (`--jp`, `--ds`, `--localization`).
+4. Keep `tools/repo_guard.rs`, `port-ledger --check` and `verify-ledger
+   --check` green (golden/headless/live scenario evidence is complete).
 
 ## Commands
 

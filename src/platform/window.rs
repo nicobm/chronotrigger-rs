@@ -14,6 +14,7 @@ use crate::platform::input::Input;
 
 static PENDING_FULL_SCREEN: Mutex<Option<bool>> = Mutex::new(None);
 static TOUCH_INPUT_ENABLED: AtomicBool = AtomicBool::new(true);
+static PRESERVE_4_3: AtomicBool = AtomicBool::new(false);
 
 /// Enables or disables raw Wayland touch input globally. The SNES-original
 /// launch disables touch so only keyboard/gamepad drive it.
@@ -44,6 +45,9 @@ pub struct WindowConfig {
     pub height: u32,
     pub full_screen: bool,
     pub touch: bool,
+    /// Fit the picture into a 4:3 rectangle with black bars when the window
+    /// has another aspect ratio (the SNES-original presentation).
+    pub aspect_4_3: bool,
 }
 
 impl Default for WindowConfig {
@@ -53,6 +57,7 @@ impl Default for WindowConfig {
             height: INITIAL_HEIGHT,
             full_screen: true,
             touch: true,
+            aspect_4_3: false,
         }
     }
 }
@@ -64,6 +69,7 @@ pub const ORIGINAL_WINDOW: WindowConfig = WindowConfig {
     height: 768,
     full_screen: true,
     touch: false,
+    aspect_4_3: true,
 };
 
 /// Updates the shared display state before the runtime starts settings or
@@ -75,6 +81,12 @@ pub fn configure_display(config: WindowConfig) {
     crate::platform::set_full_screen_state(config.full_screen);
     let _ = take_full_screen_request();
     set_touch_input_enabled(config.touch);
+    PRESERVE_4_3.store(config.aspect_4_3, Ordering::Relaxed);
+}
+
+#[must_use]
+pub fn preserve_4_3() -> bool {
+    PRESERVE_4_3.load(Ordering::Relaxed)
 }
 
 /// Human-readable graphics backend selected at compile time.
@@ -258,23 +270,64 @@ pub fn run_headless(app: &mut impl App, frames: u32, mut feed: impl FnMut(u32) -
     }
 }
 
+/// The centred rectangle of the given aspect ratio inside a window.
+fn fit_aspect(width: u32, height: u32, ratio_w: u32, ratio_h: u32) -> (u32, u32, u32, u32) {
+    if width == 0 || height == 0 || ratio_w == 0 || ratio_h == 0 {
+        return (0, 0, 0, 0);
+    }
+    let window_wide = u64::from(width) * u64::from(ratio_h);
+    let window_tall = u64::from(height) * u64::from(ratio_w);
+    if window_wide > window_tall {
+        let draw_width = (u64::from(height) * u64::from(ratio_w) / u64::from(ratio_h))
+            .min(u64::from(width))
+            .max(1) as u32;
+        let x = (width - draw_width) / 2;
+        (x, 0, draw_width, height)
+    } else if window_wide < window_tall {
+        let draw_height = (u64::from(width) * u64::from(ratio_h) / u64::from(ratio_w))
+            .min(u64::from(height))
+            .max(1) as u32;
+        let y = (height - draw_height) / 2;
+        (0, y, width, draw_height)
+    } else {
+        (0, 0, width, height)
+    }
+}
+
 /// Scales a logical RGBA framebuffer into a little-endian `wl_shm`
 /// `Argb8888` canvas (`B, G, R, A` bytes) using nearest-neighbour sampling.
-fn scale_rgba_to_argb(src: &Framebuffer, dst: &mut [u8], width: u32, height: u32) {
+fn scale_rgba_to_argb_aspect(
+    src: &Framebuffer,
+    dst: &mut [u8],
+    width: u32,
+    height: u32,
+    keep_4_3: bool,
+) {
     let pixels = width as usize * height as usize;
     if pixels == 0 || dst.len() < pixels * 4 {
         return;
     }
+    for pixel in dst[..pixels * 4].as_chunks_mut::<4>().0 {
+        pixel.fill(0);
+        pixel[3] = 0xFF;
+    }
     if src.width == 0 || src.height == 0 || src.pixels.len() < src.width as usize * src.height as usize * 4 {
-        dst[..pixels * 4].fill(0);
         return;
     }
-    for y in 0..height {
-        let sy = ((u64::from(y) * u64::from(src.height)) / u64::from(height.max(1))) as u32;
+    let (left, top, draw_width, draw_height) = if keep_4_3 {
+        fit_aspect(width, height, 4, 3)
+    } else {
+        (0, 0, width, height)
+    };
+    if draw_width == 0 || draw_height == 0 {
+        return;
+    }
+    for y in top..top.saturating_add(draw_height) {
+        let sy = ((u64::from(y - top) * u64::from(src.height)) / u64::from(draw_height)) as u32;
         let row_src = sy as usize * src.width as usize;
         let row_dst = y as usize * width as usize;
-        for x in 0..width {
-            let sx = ((u64::from(x) * u64::from(src.width)) / u64::from(width.max(1))) as u32;
+        for x in left..left.saturating_add(draw_width) {
+            let sx = ((u64::from(x - left) * u64::from(src.width)) / u64::from(draw_width)) as u32;
             let si = (row_src + sx as usize) * 4;
             let di = (row_dst + x as usize) * 4;
             if let (Some(s), Some(d)) = (
@@ -776,7 +829,7 @@ mod backend {
                     }
                 }
             };
-            super::scale_rgba_to_argb(&self.framebuffer, canvas, width, height);
+            super::scale_rgba_to_argb_aspect(&self.framebuffer, canvas, width, height, super::preserve_4_3());
             if let Some(frame) = self.window_frame.as_mut()
                 && frame.is_dirty()
                 && !frame.is_hidden()
@@ -1428,9 +1481,12 @@ mod tests {
                 height: 768,
                 full_screen: true,
                 touch: false,
+                aspect_4_3: true,
             }
         );
         assert_eq!(config.width * 3, config.height * 4);
+        assert!(config.aspect_4_3);
+        assert!(!WindowConfig::default().aspect_4_3);
         assert!(WindowConfig::default().full_screen);
         assert!(WindowConfig::default().touch);
         assert_eq!(
@@ -1445,11 +1501,27 @@ mod tests {
         let mut source = Framebuffer::new(2, 1);
         source.pixels.copy_from_slice(&[10, 20, 30, 255, 40, 50, 60, 255]);
         let mut destination = vec![0u8; 4 * 4];
-        scale_rgba_to_argb(&source, &mut destination, 2, 2);
+        scale_rgba_to_argb_aspect(&source, &mut destination, 2, 2, false);
         assert_eq!(&destination[0..4], &[30, 20, 10, 255]);
         assert_eq!(&destination[4..8], &[60, 50, 40, 255]);
         assert_eq!(&destination[8..12], &[30, 20, 10, 255]);
         assert_eq!(&destination[12..16], &[60, 50, 40, 255]);
+    }
+
+    #[test]
+    fn original_scaling_keeps_4_3_with_side_bars() {
+        assert_eq!(fit_aspect(1920, 1080, 4, 3), (240, 0, 1440, 1080));
+        assert_eq!(fit_aspect(1024, 768, 4, 3), (0, 0, 1024, 768));
+        assert_eq!(fit_aspect(800, 800, 4, 3), (0, 100, 800, 600));
+        let mut source = Framebuffer::new(4, 3);
+        source.pixels.fill(255);
+        let mut destination = vec![0u8; 16 * 9 * 4];
+        scale_rgba_to_argb_aspect(&source, &mut destination, 16, 9, true);
+        assert_eq!(&destination[..4], &[0, 0, 0, 255]);
+        let center = (4 * 16 + 8) * 4;
+        assert_eq!(&destination[center..center + 4], &[255, 255, 255, 255]);
+        let right_bar = (4 * 16 + 15) * 4;
+        assert_eq!(&destination[right_bar..right_bar + 4], &[0, 0, 0, 255]);
     }
 
     #[cfg(feature = "platform")]

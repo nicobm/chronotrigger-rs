@@ -30,9 +30,20 @@ Both launch modes start fullscreen.
 ```
 
 Press `F11` or `Alt+Enter` in either mode to toggle fullscreen. In
-`--original`, leaving fullscreen restores a 1024x768 4:3 window. Keyboard and
-gamepad remain active. Use `--assets <DIR>` or `CT_ASSETS_DIR` if `game.dat` is
-not in the default location.
+`--original`, leaving fullscreen restores a 1024x768 4:3 window, and fullscreen
+keeps the 4:3 aspect ratio with black bars at the sides on widescreen displays.
+Keyboard and gamepad remain active. Use `--assets <DIR>` or `CT_ASSETS_DIR` if
+`game.dat` is not in the default location.
+
+## Controls
+
+- Move: arrow keys or `W` `A` `S` `D`
+- Face buttons: `J` `K` `L` `I` or `Z` `X` `C` `V`
+  (`J`/`Z` confirm/east, `K`/`X` cancel/south, `L`/`C` exchange/west,
+  `I`/`V` menu/top)
+- `Enter`: Start; `Shift`: Select
+- `Q`/`E`: shoulder buttons L/R
+- `F11` or `Alt+Enter`: toggle fullscreen
 
 ## Install the game data
 
@@ -73,10 +84,11 @@ startup checks pass. `chronotrigger-rs --original` launches the SNES-original
 runtime in 4:3 fullscreen; toggling fullscreen off with `F11` or `Alt+Enter`
 puts it in a 1024x768 window. The original runtime loads data, settings,
 language, sound and the 256x224 picture, runs the title scenes, field
-places/scripts, menu screens, scene flows and world flow, and presents through
-the Wayland `wl_shm` window. The battle rules/display host composition is the
-remaining core runtime wiring step; a scripted battle stops the field flow
-with a diagnostic until that host is wired rather than skipping the fight.
+places/scripts, menu screens, scene flows, world flow and battle handover
+through rules and btlgfx display composition, and presents through the Wayland
+`wl_shm` window. A scripted battle can be won or lost and returns to the field
+through the battle-return flow. Enhanced pause/quick-save and movie overlays
+remain separate extras.
 
 `build.rs` checks for a Vulkan loader and ICD JSON on the host and warns when
 Vulkan is not detected on the build machine.

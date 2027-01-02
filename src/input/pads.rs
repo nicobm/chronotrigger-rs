@@ -34,7 +34,7 @@ const ACTION_BUTTONS: [Buttons; ACTIONS] = [
     BUTTON_L,
     BUTTON_R,
     BUTTON_SELECT,
-    0,
+    BUTTON_START,
 ];
 
 /// The pad's mapping from actions to buttons (`action_buttons`).
@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn action_button_table_matches_pads_h() {
         assert_eq!(action_button(Action::Up), BUTTON_UP);
-        assert_eq!(action_button(Action::Pause), 0);
+        assert_eq!(action_button(Action::Pause), BUTTON_START);
     }
 
     #[test]

@@ -80,11 +80,42 @@ pub struct Bindings {
     pub controls: [u16; ACTIONS],
 }
 
+/// The keyboard layout used before the face buttons and Select moved to
+/// J/K/L/I, Z/X/C/V, Enter and Shift; loaded settings with exactly this
+/// layout migrate to the new defaults.
+pub(crate) const LEGACY_DEFAULT_KEYS: [u8; ACTIONS] = [
+    0x26, 0x28, 0x25, 0x27, b'X', b'Z', b'S', b'A', b'Q', b'W', 0x09, 0x0D,
+];
+
+/// Fixed keyboard aliases always available beside the rebindable layout:
+/// both arrow keys and WASD move, J/K/L/I and Z/X/C/V are the four face
+/// buttons, Enter is Start and Shift is Select.
+const KEY_ALIASES: &[(u8, usize)] = &[
+    (0x26, ACTION_UP),
+    (b'W', ACTION_UP),
+    (0x28, ACTION_DOWN),
+    (b'S', ACTION_DOWN),
+    (0x25, ACTION_LEFT),
+    (b'A', ACTION_LEFT),
+    (0x27, ACTION_RIGHT),
+    (b'D', ACTION_RIGHT),
+    (b'J', ACTION_CONFIRM),
+    (b'Z', ACTION_CONFIRM),
+    (b'K', ACTION_CANCEL),
+    (b'X', ACTION_CANCEL),
+    (b'L', ACTION_EXCHANGE),
+    (b'C', ACTION_EXCHANGE),
+    (b'I', ACTION_MENU),
+    (b'V', ACTION_MENU),
+    (KEY_RETURN, ACTION_PAUSE),
+    (KEY_SHIFT, ACTION_MAP),
+];
+
 impl Default for Bindings {
     fn default() -> Self {
         Self {
             keys: [
-                0x26, 0x28, 0x25, 0x27, b'X', b'Z', b'S', b'A', b'Q', b'W', 0x09, 0x0D,
+                0x26, 0x28, 0x25, 0x27, b'J', b'K', b'I', b'L', b'Q', b'E', KEY_SHIFT, KEY_RETURN,
             ],
             controls: [
                 ctl::UP as u16,
@@ -148,6 +179,7 @@ const KEYS: usize = 256;
 const CONTROLS: usize = 16;
 const KEY_TAB: u8 = 0x09;
 const KEY_RETURN: u8 = 0x0D;
+const KEY_SHIFT: u8 = 0x10;
 const KEY_ALT: u8 = 0x12;
 const KEY_ESCAPE: u8 = 0x1B;
 const KEY_SPACE: u8 = 0x20;
@@ -390,6 +422,13 @@ impl Controls {
         if !typing_letters {
             for action in 0..ACTIONS {
                 let key = self.bindings.keys.get(action).copied().unwrap_or(0xFF);
+                if self.key_down(key)
+                    && !(typing_on && TypingState::is_typing_key(key))
+                {
+                    on |= 1u16 << action;
+                }
+            }
+            for &(key, action) in KEY_ALIASES {
                 if self.key_down(key)
                     && !(typing_on && TypingState::is_typing_key(key))
                 {
@@ -666,9 +705,10 @@ mod tests {
         assert!(Controls::valid(&Bindings::default()));
         let mut controls = Controls::default();
         let old = controls.bindings.keys[ACTION_CONFIRM];
+        let cancel = controls.bindings.keys[ACTION_CANCEL];
         controls.bind_key(Action::Cancel, old);
         assert_eq!(controls.bindings.keys[ACTION_CANCEL], old);
-        assert_eq!(controls.bindings.keys[ACTION_CONFIRM], b'Z');
+        assert_eq!(controls.bindings.keys[ACTION_CONFIRM], cancel);
         assert!(Controls::valid(&controls.bindings));
     }
 
@@ -679,16 +719,46 @@ mod tests {
         assert_eq!(Controls::stick_way(0.3, STICK_RIGHT, STICK_LEFT, STICK_RIGHT), 0);
     }
 
-    #[test]
-    fn x_key_maps_to_confirm_action() {
+    fn read_key(controls: &mut Controls, key: u8) -> u16 {
         let mut input = Input::default();
-        input.keys[usize::from(b'X' >> 5)] = 1u32 << (b'X' & 31);
+        input.keys[usize::from(key >> 5)] = 1u32 << (key & 31);
         let mut typing = TypingState::default();
         let mut touch = TouchState::default();
-        let mut controls = Controls::default();
         controls.read(&input, &mut typing, &mut touch, false);
-        assert_eq!(controls.held() >> ACTION_CONFIRM & 1, 1);
-        controls.read(&Input::default(), &mut typing, &mut touch, false);
+        controls.held()
+    }
+
+    #[test]
+    fn movement_face_buttons_start_and_select_map_as_requested() {
+        let mut controls = Controls::default();
+        for (key, action) in [
+            (b'W', ACTION_UP),
+            (b'S', ACTION_DOWN),
+            (b'A', ACTION_LEFT),
+            (b'D', ACTION_RIGHT),
+            (0x26, ACTION_UP),
+            (0x28, ACTION_DOWN),
+            (0x25, ACTION_LEFT),
+            (0x27, ACTION_RIGHT),
+        ] {
+            assert_eq!(read_key(&mut controls, key) >> action & 1, 1);
+        }
+        for (key, action) in [
+            (b'J', ACTION_CONFIRM),
+            (b'Z', ACTION_CONFIRM),
+            (b'K', ACTION_CANCEL),
+            (b'X', ACTION_CANCEL),
+            (b'L', ACTION_EXCHANGE),
+            (b'C', ACTION_EXCHANGE),
+            (b'I', ACTION_MENU),
+            (b'V', ACTION_MENU),
+            (KEY_RETURN, ACTION_PAUSE),
+            (KEY_SHIFT, ACTION_MAP),
+        ] {
+            assert_eq!(read_key(&mut controls, key) >> action & 1, 1);
+        }
+        let mut typing = TypingState::default();
+        controls.read(&Input::default(), &mut typing, &mut TouchState::default(), false);
         assert_eq!(controls.held(), 0);
     }
 
@@ -710,7 +780,7 @@ mod tests {
         assert_eq!(controls.controller(), -1);
 
         // Keyboard input is active with no gamepad connected.
-        input.keys[usize::from(b'X' >> 5)] = 1u32 << (b'X' & 31);
+        input.keys[usize::from(b'J' >> 5)] = 1u32 << (b'J' & 31);
         controls.read(&input, &mut typing, &mut touch, false);
         assert_eq!(controls.held() >> ACTION_CONFIRM & 1, 1);
 
@@ -725,7 +795,7 @@ mod tests {
         assert_eq!(controls.held() >> ACTION_CONFIRM & 1, 1);
 
         // Without the keyboard, only a connected controller contributes.
-        input.keys[usize::from(b'X' >> 5)] = 0;
+        input.keys[usize::from(b'J' >> 5)] = 0;
         controls.read(&input, &mut typing, &mut touch, false);
         assert_eq!(controls.held() >> ACTION_CONFIRM & 1, 0);
         assert_eq!(controls.held() >> ACTION_CANCEL & 1, 0);
@@ -765,12 +835,12 @@ mod tests {
         controls.read(&input, &mut typing, &mut touch, false);
         assert_eq!(controls.held(), 0);
         assert_eq!(controls.controller(), -1);
-        input.keys[usize::from(b'X' >> 5)] = 1u32 << (b'X' & 31);
+        input.keys[usize::from(b'J' >> 5)] = 1u32 << (b'J' & 31);
         controls.read(&input, &mut typing, &mut touch, false);
         assert_eq!(controls.held() >> ACTION_CONFIRM & 1, 1);
 
         // A new connection with seq 2 is another hold until buttons release.
-        input.keys[usize::from(b'X' >> 5)] = 0;
+        input.keys[usize::from(b'J' >> 5)] = 0;
         input.controllers[0] = crate::platform::ControllerInput {
             on: true,
             buttons: ctl::SOUTH,

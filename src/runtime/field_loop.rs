@@ -1303,6 +1303,35 @@ impl FieldEffectHost for EffectHost<'_> {
     }
 }
 
+/// `FieldStartGame`: clears the game record up to the story, keeping the
+/// story and the fields the native engine added after it.
+fn reset_game_for_start(game: &mut Game) {
+    let story = game.story;
+    let names_japanese = game.names_japanese;
+    let other_names = game.other_names;
+    *game = Game::default();
+    game.story = story;
+    game.names_japanese = names_japanese;
+    game.other_names = other_names;
+}
+
+/// `MenuLookForSavedGames`'s reading of the saved games and the last place
+/// used, before its game-memory part.
+fn check_saved_games(
+    state: &mut crate::menu::save_files::MenuSaveFilesState,
+    text: &mut MenuTextState,
+    store: &mut dyn crate::menu::save_files::SaveFileStore,
+) -> bool {
+    let mut any = false;
+    for place in 0..crate::system::game::SAVED_PLACES {
+        any = crate::menu::save_files::menu_save_check(state, text, store, place as u8)
+            == crate::menu::save_files::SavedState::Good
+            || any;
+    }
+    text.last_saved_place = text.saved_last_place;
+    any
+}
+
 impl FieldMainLoopHost for FieldLoopHost<'_> {
     fn field_reset_state(
         &mut self,
@@ -1647,9 +1676,7 @@ impl FieldMainLoopHost for FieldLoopHost<'_> {
     }
 
     fn start_game(&mut self, game: &mut Game) {
-        let story = game.story;
-        *game = Game::default();
-        game.story = story;
+        reset_game_for_start(game);
         *self.play_time_stopped = false;
         crate::sound::sound_start();
         let tables = self.tables;
@@ -1660,16 +1687,7 @@ impl FieldMainLoopHost for FieldLoopHost<'_> {
             .map(crate::battle::party_records::game_character_of)
             .collect();
         let mut store = crate::menu::save_files::PlatformSaveStore;
-        let mut any = false;
-        for place in 0..crate::system::game::SAVED_PLACES {
-            any = crate::menu::save_files::menu_save_check(
-                &mut self.menu.save_files,
-                self.menu_text,
-                &mut store,
-                place as u8,
-            ) == crate::menu::save_files::SavedState::Good
-                || any;
-        }
+        let any = check_saved_games(&mut self.menu.save_files, self.menu_text, &mut store);
         if any {
             crate::menu::memory_setup::menu_clear_event_memory(game);
         } else {
@@ -2012,5 +2030,73 @@ impl WorldRunHost for WorldMenuHost<'_> {
         );
         ctx.language = **language;
         flow
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::menu::save_files::{
+        MenuSaveFilesState, SaveFileStore, SavedState, saved_common_write,
+    };
+
+    #[derive(Default)]
+    struct MemoryStore {
+        files: std::collections::HashMap<String, Vec<u8>>,
+    }
+
+    impl SaveFileStore for MemoryStore {
+        fn read(&mut self, name: &str, buffer: &mut [u8]) -> i32 {
+            let Some(bytes) = self.files.get(name) else {
+                return -1;
+            };
+            let count = bytes.len().min(buffer.len());
+            buffer[..count].copy_from_slice(&bytes[..count]);
+            count as i32
+        }
+
+        fn write(&mut self, name: &str, data: &[u8]) -> bool {
+            self.files.insert(name.to_owned(), data.to_vec());
+            true
+        }
+
+        fn delete(&mut self, name: &str) {
+            self.files.remove(name);
+        }
+    }
+
+    #[test]
+    fn start_game_keeps_story_and_restores_last_saved_place() {
+        let mut game = Game::default();
+        game.story[3] = 9;
+        game.names_japanese = true;
+        game.other_names[0][0] = 0x42;
+        game.money = 1234;
+        reset_game_for_start(&mut game);
+        assert_eq!(game.story[3], 9);
+        assert!(game.names_japanese);
+        assert_eq!(game.other_names[0][0], 0x42);
+        assert_eq!(game.money, 0);
+
+        let mut store = MemoryStore::default();
+        let mut saved_state = MenuSaveFilesState::default();
+        let text = MenuTextState {
+            saved_new_game_plus: true,
+            saved_rounds: 2,
+            saved_last_place: 2,
+            ..MenuTextState::default()
+        };
+        saved_common_write(&mut saved_state, &text, &mut store);
+
+        let mut state = MenuSaveFilesState::default();
+        let mut loaded = MenuTextState::default();
+        let any = check_saved_games(&mut state, &mut loaded, &mut store);
+        assert!(!any);
+        assert_eq!(loaded.saved_last_place, 2);
+        assert_eq!(loaded.last_saved_place, 2);
+        assert!(loaded.saved_new_game_plus);
+        assert_eq!(loaded.saved_rounds, 2);
+        assert_eq!(state.states, [SavedState::Never; 3]);
     }
 }

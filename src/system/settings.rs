@@ -128,7 +128,13 @@ impl SettingsState {
         };
         self.wants_cathode_ray = parsed.cathode_ray;
         self.loaded_from_file = true;
-        *bindings = parsed.bindings;
+        if parsed.bindings.keys == crate::input::controls::LEGACY_DEFAULT_KEYS {
+            let controls = parsed.bindings.controls;
+            *bindings = Bindings::default();
+            bindings.controls = controls;
+        } else {
+            *bindings = parsed.bindings;
+        }
     }
 
     #[must_use]
