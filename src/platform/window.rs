@@ -30,8 +30,8 @@ pub fn touch_input_enabled() -> bool {
     TOUCH_INPUT_ENABLED.load(Ordering::Relaxed)
 }
 
-const INITIAL_WIDTH: u32 = 960;
-const INITIAL_HEIGHT: u32 = 720;
+const INITIAL_WIDTH: u32 = 1366;
+const INITIAL_HEIGHT: u32 = 768;
 const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
 
 /// Window geometry and opening fullscreen mode.
@@ -48,6 +48,9 @@ pub struct WindowConfig {
     /// Fit the picture into a 4:3 rectangle with black bars when the window
     /// has another aspect ratio (the SNES-original presentation).
     pub aspect_4_3: bool,
+    /// Allow direct keyboard typing in name entry (enhanced mode); the
+    /// SNES-original mode uses the keyboard only as the pad.
+    pub keyboard_typing: bool,
 }
 
 impl Default for WindowConfig {
@@ -58,6 +61,7 @@ impl Default for WindowConfig {
             full_screen: true,
             touch: true,
             aspect_4_3: false,
+            keyboard_typing: true,
         }
     }
 }
@@ -70,6 +74,7 @@ pub const ORIGINAL_WINDOW: WindowConfig = WindowConfig {
     full_screen: true,
     touch: false,
     aspect_4_3: true,
+    keyboard_typing: false,
 };
 
 /// Updates the shared display state before the runtime starts settings or
@@ -538,7 +543,7 @@ mod backend {
         globals::registry_queue_init, Connection, Dispatch, Proxy, QueueHandle, WEnum,
     };
     use smithay_client_toolkit::reexports::csd_frame::{
-        DecorationsFrame, FrameAction, FrameClick, ResizeEdge,
+        DecorationsFrame, FrameAction, FrameClick, ResizeEdge, WindowState,
     };
     use smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_toplevel::ResizeEdge as XdgResizeEdge;
     use smithay_client_toolkit::{
@@ -854,8 +859,19 @@ mod backend {
                     self.window.set_fullscreen(None);
                 } else {
                     let (width, height) = (self.windowed_width.get(), self.windowed_height.get());
-                    self.window.set_min_size(Some((width, height)));
-                    self.window.set_max_size(Some((width, height)));
+                    let (outer_width, outer_height) = match self.window_frame.as_mut() {
+                        Some(frame) => {
+                            // The frame still remembers fullscreen from the last
+                            // configure; measure the windowed borders now.
+                            frame.update_state(WindowState::empty());
+                            frame.add_borders(width, height)
+                        }
+                        None => (width, height),
+                    };
+                    let outer_width = outer_width.max(1);
+                    let outer_height = outer_height.max(1);
+                    self.window.set_min_size(Some((outer_width, outer_height)));
+                    self.window.set_max_size(Some((outer_width, outer_height)));
                     self.window.unset_fullscreen();
                 }
             }
@@ -1482,11 +1498,18 @@ mod tests {
                 full_screen: true,
                 touch: false,
                 aspect_4_3: true,
+                keyboard_typing: false,
             }
         );
         assert_eq!(config.width * 3, config.height * 4);
         assert!(config.aspect_4_3);
+        assert!(!config.keyboard_typing);
         assert!(!WindowConfig::default().aspect_4_3);
+        assert!(WindowConfig::default().keyboard_typing);
+        assert_eq!(
+            (WindowConfig::default().width, WindowConfig::default().height),
+            (1366, 768)
+        );
         assert!(WindowConfig::default().full_screen);
         assert!(WindowConfig::default().touch);
         assert_eq!(

@@ -65,7 +65,6 @@ impl OriginalApp {
         let language = if data.has(wanted_language) {
             wanted_language
         } else {
-            eprintln!("game.dat has no Restored data: the game is in English");
             Language::English
         };
         let tables = RuntimeTables::load(data, language)
@@ -73,6 +72,11 @@ impl OriginalApp {
         let mut runtime = GameRuntime::new(tables);
         runtime.state.run.settings = settings;
         runtime.state.run.controls.bindings = bindings;
+        runtime
+            .state
+            .run
+            .typing
+            .set_keyboard_typing(config.keyboard_typing);
         set_language(&mut runtime.state.game.language, language);
         crate::sound::sound_state::sound_state_start();
         if let Err(error) = runtime.install_sound_tables(data) {

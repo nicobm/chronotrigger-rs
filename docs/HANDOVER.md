@@ -39,7 +39,7 @@ is committed.
 
 ## Current state (main branch)
 
-- **817 library tests** pass in the single Vulkan build (including 2
+- **819 library tests** pass in the single Vulkan build (including 2
   live-asset runtime tests that run when the player's own `game.dat` is
   present through `CT_ASSETS_DIR` and skip otherwise), plus 2 repo guard
   tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build
@@ -62,7 +62,10 @@ is committed.
   in; `--original` disables touch at runtime). Default keyboard controls are
   arrows/WASD for movement, J/K/L/I and Z/X/C/V for the face buttons, Enter for
   Start, Shift for Select and Q/E for L/R; `--original` keeps 4:3 with black
-  side bars in fullscreen widescreen windows.
+  side bars in fullscreen widescreen windows, uses a 1024x768 4:3 windowed
+  fallback and disables direct keyboard text typing in name entry; the
+  default enhanced launch uses a 1366x768 widescreen windowed fallback and
+  accepts direct keyboard typing in name entry.
 - Terminal launch with `chronotrigger-rs` (also `chrono-trigger`) runs a
   seven-line startup subsystem report (version, video adapter/backend, audio
   backend, input, assets, config, completion); any `[FAIL]` writes one 8 KiB

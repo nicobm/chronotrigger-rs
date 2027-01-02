@@ -106,7 +106,7 @@ fn language_label(language: Language) -> &'static str {
 }
 
 fn version_label() -> String {
-    format!("chronotrigger-rs v{} (commit {})", env!("CARGO_PKG_VERSION"), env!("CT_GIT_COMMIT"))
+    format!("chronotrigger-rs (commit {})", env!("CT_GIT_COMMIT"))
 }
 
 fn wayland_available() -> bool {
@@ -342,13 +342,6 @@ pub fn run_startup(assets_dir: Option<&Path>) -> StartupReport {
             } else {
                 Language::English
             };
-            if wanted_language != effective_language {
-                eprintln!(
-                    "game.dat has no {} data: the game is in {}",
-                    language_label(wanted_language),
-                    language_label(effective_language)
-                );
-            }
             data_sections = loaded.header().sections;
             data_bytes = loaded.header().bytes;
             match SoundTables::load(loaded) {
@@ -452,7 +445,7 @@ pub fn run_startup(assets_dir: Option<&Path>) -> StartupReport {
     };
     report_lines.push(format!(
         "[ OK ] Config: {config_source} — language={}, fullscreen={}, filter={}",
-        language_label(wanted_language),
+        language_label(effective_language),
         if full_screen { "ON" } else { "OFF" },
         if cathode_ray { "ON" } else { "OFF" }
     ));
@@ -922,7 +915,7 @@ mod tests {
     fn failure_log_contains_report_and_is_capped_at_8kib() {
         let diag = StartupDiagnostics {
             report_lines: vec![
-                String::from("chronotrigger-rs v0.1.0 — Chrono Trigger"),
+                String::from("chronotrigger-rs (commit abcdef0) — Chrono Trigger"),
                 String::from("[FAIL] Assets: game.dat — missing"),
             ],
             failures: vec![String::from("Assets"), String::from("Video")],
@@ -968,7 +961,7 @@ mod tests {
 
     #[test]
     fn version_and_language_labels_are_stable() {
-        assert!(version_line().starts_with("chronotrigger-rs v"));
+        assert!(version_line().starts_with("chronotrigger-rs (commit "));
         assert_eq!(language_label(Language::English), "English");
         assert_eq!(language_label(Language::Japanese), "Japanese");
         assert_eq!(language_label(Language::Restored), "Restored");

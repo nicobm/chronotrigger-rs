@@ -17,19 +17,46 @@ const TYPING_KEYS: [(Key, Action); 6] = [
     (0x09, Action::Next),
 ];
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct TypingState {
     typed: [char; TYPED_MOST],
     typed_count: u8,
     asked: u8,
     keyboard_wanted: bool,
     keyboard_there: bool,
+    keyboard_typing: bool,
+}
+
+impl Default for TypingState {
+    fn default() -> Self {
+        Self {
+            typed: ['\0'; TYPED_MOST],
+            typed_count: 0,
+            asked: 0,
+            keyboard_wanted: false,
+            keyboard_there: false,
+            keyboard_typing: true,
+        }
+    }
 }
 
 impl TypingState {
+    /// Enables or disables direct keyboard typing for names. The enhanced
+    /// mode enables it; `--original` disables it so the keyboard acts only as
+    /// the SNES pad.
+    pub fn set_keyboard_typing(&mut self, enabled: bool) {
+        self.keyboard_typing = enabled;
+        if !enabled {
+            self.typed_count = 0;
+            self.asked = 0;
+            self.keyboard_wanted = false;
+            self.keyboard_there = false;
+        }
+    }
+
     #[must_use]
     pub fn on(&self) -> bool {
-        self.asked != 0
+        self.keyboard_typing && self.asked != 0
     }
 
     #[must_use]
@@ -39,15 +66,23 @@ impl TypingState {
 
     #[must_use]
     pub fn needs_keyboard(&self, japanese: bool) -> bool {
-        !japanese && !settings_has_window() && !platform::display_info().keyboard
+        self.keyboard_typing
+            && !japanese
+            && !settings_has_window()
+            && !platform::display_info().keyboard
     }
 
     pub fn switch_keyboard(&mut self) {
-        self.keyboard_wanted = !self.keyboard_wanted;
+        if self.keyboard_typing {
+            self.keyboard_wanted = !self.keyboard_wanted;
+        }
     }
 
     pub fn next_letter(&mut self) -> char {
         const ASKED_FOR: u8 = 4;
+        if !self.keyboard_typing {
+            return '\0';
+        }
         let next = self.typed.first().copied().unwrap_or('\0');
         self.asked = ASKED_FOR;
         if self.typed_count == 0 {
@@ -137,6 +172,11 @@ impl TypingState {
     pub fn read(&mut self, input: &Input, japanese: bool) {
         let letters = platform::take_typed();
         let characters = platform::take_characters();
+        if !self.keyboard_typing {
+            self.typed_count = 0;
+            self.asked = 0;
+            return;
+        }
         if self.asked != 0 {
             self.asked -= 1;
         }
@@ -193,5 +233,21 @@ mod tests {
         let mut typing = TypingState::default();
         typing.add_letter('1', true, true, false);
         assert_eq!(typing.next_letter(), '!');
+    }
+
+    #[test]
+    fn original_mode_disables_direct_keyboard_typing() {
+        let mut typing = TypingState::default();
+        typing.add_letter('A', false, false, false);
+        typing.set_keyboard_typing(false);
+        assert_eq!(typing.next_letter(), '\0');
+        assert!(!typing.on());
+        assert!(!typing.letters(false));
+        let input = Input::default();
+        typing.read(&input, false);
+        assert_eq!(typing.next_letter(), '\0');
+        typing.set_keyboard_typing(true);
+        typing.add_letter('B', false, true, false);
+        assert_eq!(typing.next_letter(), 'B');
     }
 }

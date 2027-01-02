@@ -23,6 +23,13 @@ fn live_app() -> Result<Option<OriginalApp>, String> {
     OriginalApp::load_with_config(Some(dir), ORIGINAL_WINDOW).map(Some)
 }
 
+fn tap(input: &mut Input, key: u8) {
+    let word = usize::from(key >> 5);
+    let bit = 1u32 << (key & 31);
+    input.keys[word] |= bit;
+    input.keys_pressed[word] |= bit;
+}
+
 fn lit_pixels(framebuffer: &Framebuffer) -> usize {
     framebuffer
         .pixels
@@ -109,4 +116,67 @@ fn gameplay_field_frame_renders_from_live_game_dat() -> Result<(), String> {
         return Err(String::from("field framebuffer is blank"));
     }
     Ok(())
+}
+
+#[test]
+fn original_name_entry_uses_pad_keys_without_keyboard_typing() -> Result<(), String> {
+    let _guard = LIVE_LOCK
+        .lock()
+        .map_err(|_| String::from("live test lock poisoned"))?;
+    let saves = crate::platform::saves::save_dir();
+    if ["game1.sav", "game2.sav", "game3.sav"]
+        .iter()
+        .any(|name| saves.join(name).is_file())
+    {
+        return Ok(());
+    }
+    let Some(mut app) = live_app()? else {
+        return Ok(());
+    };
+    if app.runtime.state.run.typing.letters(false) {
+        return Err(String::from(
+            "original mode must not use direct keyboard typing",
+        ));
+    }
+    let mut input = Input::default();
+    let mut cooldown = 0u32;
+    let mut saw_name = false;
+    for _ in 0..3000 {
+        input.keys = [0; 8];
+        input.keys_pressed = [0; 8];
+        input.keys_released = [0; 8];
+        let menu = (
+            app.runtime.menu.menu_screen,
+            app.runtime.menu.menu_step,
+        );
+        if menu == (13, 1) {
+            saw_name = true;
+            if app.runtime.state.run.typing.on() {
+                return Err(String::from(
+                    "original name entry must not enter keyboard typing mode",
+                ));
+            }
+        }
+        if cooldown == 0 {
+            if app.runtime.scene.title_shows || menu == (13, 2) || menu == (13, 4) {
+                tap(&mut input, b'J');
+                cooldown = 20;
+            } else if menu == (13, 1) {
+                tap(&mut input, 0x0D);
+                cooldown = 20;
+            }
+        } else {
+            cooldown -= 1;
+        }
+        app.update_frame(&input);
+        if app.runtime.menu.menu_screen == 15
+            || (saw_name && app.runtime.menu.open.menu_closed)
+        {
+            return Ok(());
+        }
+    }
+    Err(format!(
+        "name entry did not advance with pad keys (screen {}/{}, saw name {saw_name})",
+        app.runtime.menu.menu_screen, app.runtime.menu.menu_step
+    ))
 }

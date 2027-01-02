@@ -29,7 +29,8 @@ Both launch modes start fullscreen.
 ./target/release/chronotrigger-rs --original
 ```
 
-Press `F11` or `Alt+Enter` in either mode to toggle fullscreen. In
+Press `F11` or `Alt+Enter` in either mode to toggle fullscreen. In the default
+enhanced mode, leaving fullscreen restores a 1366x768 widescreen window. In
 `--original`, leaving fullscreen restores a 1024x768 4:3 window, and fullscreen
 keeps the 4:3 aspect ratio with black bars at the sides on widescreen displays.
 Keyboard and gamepad remain active. Use `--assets <DIR>` or `CT_ASSETS_DIR` if
@@ -44,6 +45,11 @@ Keyboard and gamepad remain active. Use `--assets <DIR>` or `CT_ASSETS_DIR` if
 - `Enter`: Start; `Shift`: Select
 - `Q`/`E`: shoulder buttons L/R
 - `F11` or `Alt+Enter`: toggle fullscreen
+
+In `--original` the keyboard acts exactly like the SNES pad, including in
+name entry: `WASD`/arrows move the letter cursor, `J`/`Z` confirms, and `Enter`
+finishes the name. The default enhanced launch also accepts direct keyboard
+letter typing in name entry.
 
 ## Install the game data
 
