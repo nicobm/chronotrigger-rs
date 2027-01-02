@@ -39,7 +39,7 @@ is committed.
 
 ## Current state (main branch)
 
-- **834 library tests** pass in the single Vulkan build (including 2
+- **840 library tests** pass in the single Vulkan build (including 4
   live-asset runtime tests that run when the player's own `game.dat` is
   present through `CT_ASSETS_DIR` and skip otherwise), plus 2 repo guard
   tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build
@@ -52,9 +52,9 @@ is committed.
   keyboard/gamepad only.
 - Translation ledger: **SNES-original core 100.00% translated and verified**
   (2,443,846 / 2,443,846 bytes, 72,996 / 72,996 lines). **Enhanced extras kept
-  separate**: 198,236 bytes (7.01%). **Excluded touch overlay modules**: 186,546
-  bytes (6.59%). Raw reference total rows 2,828,628 bytes; `port-ledger
-  --check` reports all three categories. The ledger measures translated
+  separate**: 289,189 bytes (10.22%). **Excluded touch overlay modules**:
+  95,593 bytes (3.38%). Raw reference total rows 2,828,628 bytes;
+  `port-ledger --check` reports all three categories. The ledger measures translated
   source, not runtime/playability parity; the `ORIGINAL_BUGS.md` fix audit
   against `src/ct` is still pending before claiming bit-exact original bugs
   (`cargo run --bin verify-ledger -- --check`).
