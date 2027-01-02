@@ -275,6 +275,14 @@ pub fn run_headless(app: &mut impl App, frames: u32, mut feed: impl FnMut(u32) -
     }
 }
 
+/// Bar-pillarboxing is only for the fullscreen 4:3 presentation. A windowed
+/// launch already has an exact 4:3 client rectangle (1024x768 for --original),
+/// so it must fill the whole window without black bars.
+#[must_use]
+fn present_keeps_4_3(aspect_4_3: bool, full_screen: bool) -> bool {
+    aspect_4_3 && full_screen
+}
+
 /// The centred rectangle of the given aspect ratio inside a window.
 fn fit_aspect(width: u32, height: u32, ratio_w: u32, ratio_h: u32) -> (u32, u32, u32, u32) {
     if width == 0 || height == 0 || ratio_w == 0 || ratio_h == 0 {
@@ -720,6 +728,8 @@ mod backend {
             qh: &QueueHandle<Self>,
             configure: WindowConfigure,
         ) {
+            let full_screen = display_info().full_screen;
+            let windowed = (self.windowed_width, self.windowed_height);
             let (width, height) = if configure.decoration_mode == DecorationMode::Client {
                 if self.window_frame.is_none() {
                     match FallbackFrame::new(
@@ -734,11 +744,28 @@ mod backend {
                 }
                 if let Some(frame) = self.window_frame.as_mut() {
                     frame.set_hidden(false);
-                    frame.update_state(configure.state);
+                    let mut state = configure.state;
+                    if !full_screen {
+                        // A stale fullscreen bit from the configure that is
+                        // leaving fullscreen would hide the window's borders
+                        // and make us subtract them from a client-sized hint.
+                        state.remove(WindowState::FULLSCREEN);
+                    }
+                    frame.update_state(state);
                     frame.update_wm_capabilities(configure.capabilities);
-                    let (width, height) = match configure.new_size {
-                        (Some(width), Some(height)) => frame.subtract_borders(width, height),
-                        _ => (Some(self.width), Some(self.height)),
+                    let (width, height) = if full_screen {
+                        match configure.new_size {
+                            (Some(width), Some(height)) => {
+                                frame.subtract_borders(width, height)
+                            }
+                            _ => (Some(windowed.0), Some(windowed.1)),
+                        }
+                    } else {
+                        // Windowed launches keep a fixed client size (1024x768
+                        // for --original, 1366x768 for enhanced). The compositor
+                        // hint may be outer geometry or a stale fullscreen size;
+                        // always render the exact client rectangle instead.
+                        (Some(windowed.0), Some(windowed.1))
                     };
                     let width = width.unwrap_or(NonZeroU32::MIN);
                     let height = height.unwrap_or(NonZeroU32::MIN);
@@ -752,9 +779,9 @@ mod backend {
                         outer.1 as i32,
                     );
                     (width, height)
-                } else {
-                    let width = configure.new_size.0.unwrap_or(self.width);
-                    let height = configure.new_size.1.unwrap_or(self.height);
+                } else if full_screen {
+                    let width = configure.new_size.0.unwrap_or(windowed.0);
+                    let height = configure.new_size.1.unwrap_or(windowed.1);
                     self.window.xdg_surface().set_window_geometry(
                         0,
                         0,
@@ -762,13 +789,27 @@ mod backend {
                         height.get() as i32,
                     );
                     (width, height)
+                } else {
+                    self.window.xdg_surface().set_window_geometry(
+                        0,
+                        0,
+                        windowed.0.get() as i32,
+                        windowed.1.get() as i32,
+                    );
+                    windowed
                 }
             } else {
                 if let Some(frame) = self.window_frame.as_mut() {
                     frame.set_hidden(true);
                 }
-                let width = configure.new_size.0.unwrap_or(self.width);
-                let height = configure.new_size.1.unwrap_or(self.height);
+                let (width, height) = if full_screen {
+                    (
+                        configure.new_size.0.unwrap_or(windowed.0),
+                        configure.new_size.1.unwrap_or(windowed.1),
+                    )
+                } else {
+                    windowed
+                };
                 self.window.xdg_surface().set_window_geometry(
                     0,
                     0,
@@ -834,7 +875,11 @@ mod backend {
                     }
                 }
             };
-            super::scale_rgba_to_argb_aspect(&self.framebuffer, canvas, width, height, super::preserve_4_3());
+            let keep_4_3 = super::present_keeps_4_3(
+                super::preserve_4_3(),
+                display_info().full_screen,
+            );
+            super::scale_rgba_to_argb_aspect(&self.framebuffer, canvas, width, height, keep_4_3);
             if let Some(frame) = self.window_frame.as_mut()
                 && frame.is_dirty()
                 && !frame.is_hidden()
@@ -1529,6 +1574,14 @@ mod tests {
         assert_eq!(&destination[4..8], &[60, 50, 40, 255]);
         assert_eq!(&destination[8..12], &[30, 20, 10, 255]);
         assert_eq!(&destination[12..16], &[60, 50, 40, 255]);
+    }
+
+    #[test]
+    fn bars_stay_in_fullscreen_only() {
+        assert!(present_keeps_4_3(true, true));
+        assert!(!present_keeps_4_3(true, false));
+        assert!(!present_keeps_4_3(false, true));
+        assert!(!present_keeps_4_3(false, false));
     }
 
     #[test]
