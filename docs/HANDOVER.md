@@ -39,7 +39,7 @@ is committed.
 
 ## Current state (main branch)
 
-- **819 library tests** pass in the single Vulkan build (including 2
+- **820 library tests** pass in the single Vulkan build (including 2
   live-asset runtime tests that run when the player's own `game.dat` is
   present through `CT_ASSETS_DIR` and skip otherwise), plus 2 repo guard
   tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build
@@ -93,9 +93,8 @@ is committed.
   mode hosts are wired with pad-state synchronization.
   `src/runtime/menu.rs` and `src/runtime/scene.rs` implement the menu-open/task
   and scene host boundaries; `src/runtime/field_place.rs` implements place
-  loading/showing. Known runtime gaps: the remaining core runtime gap is the battle
-  rules/btlgfx host composition: a scripted battle currently halts the field
-  flow with a one-time diagnostic instead of silently skipping the fight.
+  loading/showing. Battle handover, rules and btlgfx display composition are
+  wired (a scripted battle can be won or lost and returns to the field).
   Enhanced pause/quick-save/movie hosts are intentionally not wired into the
   SNES-original runtime.
 - Ported and merged into `main`:

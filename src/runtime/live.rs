@@ -180,3 +180,69 @@ fn original_name_entry_uses_pad_keys_without_keyboard_typing() -> Result<(), Str
         app.runtime.menu.menu_screen, app.runtime.menu.menu_step
     ))
 }
+
+#[test]
+fn new_game_reaches_opening_field_from_live_game_dat() -> Result<(), String> {
+    let _guard = LIVE_LOCK
+        .lock()
+        .map_err(|_| String::from("live test lock poisoned"))?;
+    let saves = crate::platform::saves::save_dir();
+    if ["game1.sav", "game2.sav", "game3.sav"]
+        .iter()
+        .any(|name| saves.join(name).is_file())
+    {
+        return Ok(());
+    }
+    let Some(mut app) = live_app()? else {
+        return Ok(());
+    };
+    let mut input = Input::default();
+    let mut cooldown = 0u32;
+    let mut saw_world = false;
+    for _ in 0..4000 {
+        input.keys = [0; 8];
+        input.keys_pressed = [0; 8];
+        input.keys_released = [0; 8];
+        let (title, menu) = {
+            let runtime = &app.runtime;
+            (
+                runtime.scene.title_shows,
+                (runtime.menu.menu_screen, runtime.menu.menu_step),
+            )
+        };
+        if cooldown == 0 {
+            if title || menu == (13, 2) || menu == (13, 4) {
+                tap(&mut input, b'J');
+                cooldown = 20;
+            } else if menu == (13, 1) {
+                tap(&mut input, 0x0D);
+                cooldown = 20;
+            }
+        } else {
+            cooldown -= 1;
+        }
+        app.update_frame(&input);
+        let runtime = &app.runtime;
+        let state = &runtime.state;
+        let (frame_work, place, story_game) = (
+            state.run.system.frame_work_now(),
+            state.game.game.arrival.place,
+            state.game.game.story[0x61],
+        );
+        if frame_work == Some(FrameWorkId::World) {
+            saw_world = true;
+        }
+        if saw_world
+            && state.game.game.begun
+            && story_game == 1
+            && frame_work == Some(FrameWorkId::Field)
+            && place < 496
+        {
+            return Ok(());
+        }
+    }
+    Err(format!(
+        "new game did not reach the opening field after the world intro (place {})",
+        app.runtime.state.game.game.arrival.place
+    ))
+}
