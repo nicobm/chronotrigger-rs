@@ -92,7 +92,7 @@ game.
 - Pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit` on
   `wayland-backend`'s `rs` backend, `calloop` event loop, `wl_shm` framebuffer
   presentation) and pure-Rust XKB keymap handling (`wayland-keyboard`).
-- `wgpu` Vulkan backend probe, `oxisound` + `oxisound-pulse` audio over
+- Vulkan loader and ICD probe, `oxisound` + `oxisound-pulse` audio over
   PulseAudio/PipeWire sockets.
 - Every repository tool is written in Rust.
 

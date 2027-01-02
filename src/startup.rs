@@ -755,7 +755,7 @@ mod tests {
                 String::from("[FAIL] Assets: game.dat — missing"),
             ],
             failures: vec![String::from("Assets"), String::from("Video")],
-            video_backend: "Vulkan (wgpu)",
+            video_backend: "Vulkan",
             video_adapter: None,
             video_error: Some(String::from("adapter: no device")),
             audio_status: Err(String::from("oxisound-pulse: no server")),

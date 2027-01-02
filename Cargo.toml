@@ -42,11 +42,9 @@ platform = [
     "dep:smithay-client-toolkit",
     "dep:wayland-client",
     "dep:wayland-keyboard",
-    "dep:wgpu",
-    "dep:pollster",
 ]
-# Pure Vulkan renderer (the only graphics backend).
-vulkan = ["platform", "wgpu/vulkan"]
+# Pure Vulkan build (the only graphics backend).
+vulkan = ["platform"]
 
 [dependencies]
 wayland-client = { version = "0.31.15", default-features = false, optional = true }
@@ -57,11 +55,6 @@ wayland-keyboard = { version = "0.3.3", default-features = false, features = [
     "client",
     "xkb",
 ], optional = true }
-wgpu = { version = "31.0.1", optional = true, default-features = false, features = [
-    "std",
-    "wgsl",
-] }
-pollster = { version = "0.4.0", optional = true }
 oxisound = { version = "0.2.1", default-features = false }
 oxisound-pulse = "0.2.1"
 

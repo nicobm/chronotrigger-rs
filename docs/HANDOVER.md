@@ -126,8 +126,7 @@ is committed.
   - platform: pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit`
     on `wayland-backend`'s `rs` backend, `calloop` event loop), `wayland-keyboard`
     pure-Rust XKB keymap handling, `wl_shm` framebuffer presentation, headless
-    loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread; `wgpu`
-    remains the Vulkan backend probe
+    loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread; the Vulkan loader and ICD probe remains the startup check
   - pause: complete pause screen under `src/pause/` — `mod.rs` state machine
     (open/close, repeat, quick-save/title/quit flows, key capture, sound hold),
     `art.rs` 256x224 screen/windows/letters/faces, `panel.rs` offers/layout/
