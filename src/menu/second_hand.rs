@@ -96,6 +96,32 @@ fn hand_at(
     mark_at(state, picture, sprite, place, lines_down, SPRITE_TILE_HAND, look);
 }
 
+/// `MenuHandPlace_a16`: the word of a place with two added to it. The
+/// original adds 2 to the whole word, so the carry from the column can move
+/// the line down, and the line is not moved up by one as `MenuHandPlace` does.
+fn hand_at_wide(
+    state: &MenuState,
+    picture: &mut Picture,
+    sprite: u8,
+    place: u8,
+    look: u8,
+) {
+    let at = state
+        .hand_places
+        .get(usize::from(place) % MENU_HANDS)
+        .copied()
+        .unwrap_or_default();
+    let word = u16::from_le_bytes([at.x, at.y]).wrapping_add(2);
+    menu_sprite_show(
+        picture,
+        usize::from(sprite),
+        i32::from(word as u8),
+        i32::from((word >> 8) as u8),
+        SPRITE_TILE_HAND,
+        look,
+    );
+}
+
 fn second_look(state: &MenuState) -> u8 {
     LOOK_IN_FRONT
         | if state.second_hand.second_hand_mirrored {
@@ -259,12 +285,11 @@ pub fn menu_all_hands_task(
     for hand in 0..PARTY {
         count_down(state, hand, BLINK_FRAMES);
         if hand < usize::from(party_count) && (state.second_hand.hands_hidden >> hand) & 1 == 0 {
-            hand_at(
+            hand_at_wide(
                 state,
                 picture,
                 SPRITE_SECOND_HAND + hand as u8,
                 state.second_hand.second_hand_row.wrapping_add(hand as u8),
-                0,
                 LOOK_IN_FRONT,
             );
         }
@@ -279,43 +304,57 @@ pub fn menu_start_scroll_bar(state: &mut MenuState, host: &mut dyn MenuTaskStart
     host.menu_task_start(SLOT_BAR, TASK_SCROLL_BAR);
 }
 
+/// The two lines of the scroll arrows, from `place_arrows` in the original.
+/// The sum of the high product and the first line carries into the low
+/// product, and that carry runs on into the lower arrow's eight lines.
+fn menu_place_arrows(state: &MenuState) -> (u8, u8, bool) {
+    let position = state.second_hand.scroll_bar_position;
+    let step = state.second_hand.scroll_bar_step;
+    let fraction = (step & 0xFF) as u8;
+    let lines = (step >> 8) as u8;
+    let high = ((u16::from(position) * u16::from(fraction)) >> 8) as u8;
+    let low = ((u16::from(position) * u16::from(lines)) & 0xFF) as u8;
+    let line = state.second_hand.scroll_bar_line;
+
+    let (sum, carry) = high.overflowing_add(line);
+    let with_carry = u16::from(sum) + u16::from(low) + u16::from(carry);
+    let upper = with_carry as u8;
+    let carry_after = with_carry > 0xFF;
+    let lower = upper
+        .wrapping_add(8)
+        .wrapping_add(u8::from(carry_after));
+    (upper, lower, state.second_hand.scroll_bar_end != 0)
+}
+
 /// `MenuScrollBarTask`: the task that shows with two blinking arrows how far
 /// a list has gone and which way it goes on.
 pub fn menu_scroll_bar_task(state: &mut MenuState, picture: &mut Picture) -> Flow {
     const BLINK: u8 = 8;
-    const LINES_APART: i32 = 8;
-    const WHOLE: i32 = 256;
-    let line = i32::from(state.second_hand.scroll_bar_line)
-        + i32::from(state.second_hand.scroll_bar_position)
-            * i32::from(state.second_hand.scroll_bar_step)
-            / WHOLE;
     if state.second_hand.scroll_bar_clock == 0 {
         state.second_hand.scroll_bar_clock = BLINK;
         state.second_hand.scroll_bar_seen = !state.second_hand.scroll_bar_seen;
     }
     state.second_hand.scroll_bar_clock = state.second_hand.scroll_bar_clock.wrapping_sub(1);
-    if state.second_hand.scroll_bar_seen
+    let (upper, lower, can_place) = menu_place_arrows(state);
+    let looks = state.second_hand.scroll_bar_seen
         && !state.second_hand.scroll_bar_off
-        && state.second_hand.scroll_bar_position != 0
-    {
+        && can_place;
+    if looks && state.second_hand.scroll_bar_position != 0 {
         menu_sprite_show(
             picture,
             usize::from(SPRITE_ARROWS),
             i32::from(state.second_hand.scroll_bar_column),
-            line,
+            i32::from(upper),
             SPRITE_TILE_ARROW,
             LOOK_IN_FRONT,
         );
     }
-    if state.second_hand.scroll_bar_seen
-        && !state.second_hand.scroll_bar_off
-        && state.second_hand.scroll_bar_position < state.second_hand.scroll_bar_end
-    {
+    if looks && state.second_hand.scroll_bar_position < state.second_hand.scroll_bar_end {
         menu_sprite_show(
             picture,
             usize::from(SPRITE_ARROWS) + 1,
             i32::from(state.second_hand.scroll_bar_column),
-            line + LINES_APART,
+            i32::from(lower),
             SPRITE_TILE_ARROW,
             LOOK_IN_FRONT | LOOK_VFLIP,
         );
@@ -373,11 +412,19 @@ mod tests {
         menu_start_all_hands(&mut state, &mut host);
         assert_eq!(state.second_hand.hand_clocks, [3, 1, 2]);
         assert_eq!(state.second_hand.hands_hidden, 1 << 1);
+        state.second_hand.second_hand_row = 0;
+        state.hand_places[0] = HandPlace {
+            x: 30,
+            y: 40,
+            ..HandPlace::default()
+        };
         menu_all_hands_task(&mut state, &mut picture, 3);
         assert!(state.cursor.cursor_hidden);
         assert_eq!(state.second_hand.hands_hidden, 2);
         assert!(picture.sprites[usize::from(SPRITE_SECOND_HAND)].shown);
         assert!(!picture.sprites[usize::from(SPRITE_SECOND_HAND) + 1].shown);
+        assert_eq!(picture.sprites[usize::from(SPRITE_SECOND_HAND)].x, 32);
+        assert_eq!(picture.sprites[usize::from(SPRITE_SECOND_HAND)].y, 40);
 
         picture.sprites[usize::from(SPRITE_HAND)].hflip = true;
         menu_start_order_hand(&mut state, &picture, &mut host);
@@ -400,5 +447,29 @@ mod tests {
         assert!(picture.sprites[usize::from(SPRITE_ARROWS)].shown);
         assert!(picture.sprites[usize::from(SPRITE_ARROWS) + 1].shown);
         assert_eq!(host.tasks.len(), 5);
+
+        // The original carries the overflow of the upper sum down into the
+        // lower arrow, so the lower arrow is one line further than +8.
+        state.second_hand.scroll_bar_column = 7;
+        state.second_hand.scroll_bar_line = 20;
+        state.second_hand.scroll_bar_end = 100;
+        state.second_hand.scroll_bar_position = 60;
+        state.second_hand.scroll_bar_step = 0x0400;
+        state.second_hand.scroll_bar_clock = 5;
+        state.second_hand.scroll_bar_seen = true;
+        state.second_hand.scroll_bar_off = false;
+        menu_scroll_bar_task(&mut state, &mut picture);
+        assert_eq!(picture.sprites[usize::from(SPRITE_ARROWS)].y, 4);
+        assert_eq!(picture.sprites[usize::from(SPRITE_ARROWS) + 1].y, 13);
+
+        // With no last position the original draws no arrows at all.
+        picture.sprites[usize::from(SPRITE_ARROWS)].shown = false;
+        picture.sprites[usize::from(SPRITE_ARROWS) + 1].shown = false;
+        state.second_hand.scroll_bar_end = 0;
+        state.second_hand.scroll_bar_clock = 5;
+        state.second_hand.scroll_bar_seen = true;
+        menu_scroll_bar_task(&mut state, &mut picture);
+        assert!(!picture.sprites[usize::from(SPRITE_ARROWS)].shown);
+        assert!(!picture.sprites[usize::from(SPRITE_ARROWS) + 1].shown);
     }
 }

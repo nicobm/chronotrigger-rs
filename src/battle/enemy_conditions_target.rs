@@ -1,5 +1,6 @@
 //! `enemy_conditions_target.c`: script conditions about one or more fighters.
 
+use crate::btlgfx::figures::FIGHTERS;
 use crate::battle::host::BattleHost;
 use crate::battle::state::{
     BattleState, ROW_AILMENTS, STATE_STOPPED, fighter_field_value,
@@ -98,6 +99,81 @@ impl BattleState {
         self.so_for_one(condition, host, setup, numbers, Self::has_points_at_most)
     }
 
+    /// Original `BattleTargetTakeMarked` after conditions that failed to mark
+    /// whom they found: the list is taken by the drawn fighter order, and with
+    /// a single unmarked entry it ends as fighter 1.
+    fn take_marked_without_mark(&mut self) -> bool {
+        let count = usize::from(self.chosen_targets.count);
+        if count == 0 {
+            self.script_result = self.script_result.wrapping_add(1);
+            return false;
+        }
+        if count == 1 {
+            let mut at = 0usize;
+            let mut entry;
+            loop {
+                entry = self.chosen_targets.fighters[at];
+                if entry & 0x80 != 0 {
+                    break;
+                }
+                at += 1;
+                entry = at as u8;
+                if usize::from(entry) == count {
+                    break;
+                }
+            }
+            self.chosen_targets.fighters[0] = entry & 0x7F;
+            self.chosen_targets.count = 1;
+            return true;
+        }
+        let mut at = 0usize;
+        let mut order = 0usize;
+        loop {
+            let entry = self.chosen_targets.fighters[at] & 0x0F;
+            if entry == self.fighter_order_drawn[order] {
+                let marked = self.chosen_targets.fighters[order];
+                if marked & 0x80 != 0 {
+                    self.chosen_targets.fighters[0] = marked & 0x7F;
+                    self.chosen_targets.count = 1;
+                    return true;
+                }
+            }
+            order += 1;
+            if order >= FIGHTERS {
+                order = 0;
+                at += 1;
+                if at >= FIGHTERS {
+                    self.script_result = self.script_result.wrapping_add(1);
+                    return false;
+                }
+            }
+        }
+    }
+
+    fn byte_condition(
+        &mut self,
+        condition: &ScriptCondition,
+        host: &mut dyn BattleHost,
+        setup: u8,
+        numbers: &[u8],
+        question: impl Fn(&Self, u8, &ScriptCondition) -> bool,
+    ) -> bool {
+        self.battle_target_by_number(condition.who, host, setup, numbers);
+        let count = usize::from(self.chosen_targets.count);
+        if count == 0 {
+            return false;
+        }
+        for n in 0..count {
+            let fighter = self.chosen_targets.fighters[n];
+            if question(self, fighter, condition) {
+                // Original bug: the candidate was not marked, so taking the
+                // marked one depended on the drawn order and often failed.
+                return self.take_marked_without_mark();
+            }
+        }
+        false
+    }
+
     fn figure_at_least(&self, fighter: u8, condition: &ScriptCondition) -> bool {
         fighter_field_value(&self.fighters.fighters[usize::from(fighter)], condition.field)
             .is_some_and(|figure| u16::from(figure) >= condition.number)
@@ -111,7 +187,7 @@ impl BattleState {
         setup: u8,
         numbers: &[u8],
     ) -> bool {
-        self.so_for_one(condition, host, setup, numbers, Self::figure_at_least)
+        self.byte_condition(condition, host, setup, numbers, Self::figure_at_least)
     }
 
     fn figure_at_most(&self, fighter: u8, condition: &ScriptCondition) -> bool {
@@ -127,7 +203,7 @@ impl BattleState {
         setup: u8,
         numbers: &[u8],
     ) -> bool {
-        self.so_for_one(condition, host, setup, numbers, Self::figure_at_most)
+        self.byte_condition(condition, host, setup, numbers, Self::figure_at_most)
     }
 
     fn figure_is(&self, fighter: u8, condition: &ScriptCondition) -> bool {
@@ -143,7 +219,7 @@ impl BattleState {
         setup: u8,
         numbers: &[u8],
     ) -> bool {
-        self.so_for_one(condition, host, setup, numbers, Self::figure_is)
+        self.byte_condition(condition, host, setup, numbers, Self::figure_is)
     }
 }
 
@@ -151,6 +227,7 @@ impl BattleState {
 #[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
+    use crate::btlgfx::figures::{FIGHTER_NONE, FIRST_ENEMY};
     use crate::system::flow::Flow;
 
     struct Host;
@@ -199,5 +276,62 @@ mod tests {
         assert!(state.battle_condition_byte_is(&condition, &mut host, 0, &numbers));
         condition.number = 8;
         assert!(!state.battle_condition_byte_is(&condition, &mut host, 0, &numbers));
+    }
+
+    #[test]
+    fn half_life_passes_over_stopped_as_original() {
+        let mut state = BattleState::default();
+        state.script_enemy = 0;
+        state.who_stands[FIRST_ENEMY] = 9;
+        state.fighters.fighters[FIRST_ENEMY].hp = 4;
+        state.fighters.fighters[FIRST_ENEMY].hp_most = 10;
+        state.fighters.fighters[FIRST_ENEMY].states[ROW_AILMENTS] =
+            crate::battle::state::STATE_STOPPED;
+        let condition = ScriptCondition {
+            kind: 1,
+            who: 2,
+            ..ScriptCondition::default()
+        };
+        let mut host = Host;
+        let numbers = vec![0u8; 256];
+        assert!(!state.battle_condition_half_life(&condition, &mut host, 0, &numbers));
+        state.fighters.fighters[FIRST_ENEMY].states[ROW_AILMENTS] = 0;
+        assert!(state.battle_condition_half_life(&condition, &mut host, 0, &numbers));
+    }
+
+    #[test]
+    fn byte_conditions_do_not_mark_candidates_as_original() {
+        let mut state = BattleState::default();
+        state.script_enemy = 0;
+        state.who_stands[FIRST_ENEMY] = 3;
+        state.fighters.fighters[FIRST_ENEMY].level = 7;
+        let mut host = Host;
+        let numbers = vec![0u8; 256];
+        let condition = ScriptCondition {
+            kind: 8,
+            who: 2,
+            field: crate::battle::state::FIELD_LEVEL,
+            number: 7,
+            ..ScriptCondition::default()
+        };
+        assert!(state.battle_condition_byte_at_least(&condition, &mut host, 0, &numbers));
+        // Single unmarked entry is taken as fighter 1, not the candidate.
+        assert_eq!(state.chosen_targets.fighters[0], 1);
+
+        state.chosen_targets.fighters = [0, 1, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE];
+        state.chosen_targets.count = 2;
+        state.fighter_order_drawn = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        state.who_stands[0] = 0;
+        state.who_stands[1] = 1;
+        state.fighters.fighters[0].level = 1;
+        state.fighters.fighters[1].level = 7;
+        let multi = ScriptCondition {
+            kind: 8,
+            who: 1,
+            field: crate::battle::state::FIELD_LEVEL,
+            number: 7,
+            ..ScriptCondition::default()
+        };
+        assert!(!state.battle_condition_byte_at_least(&multi, &mut host, 0, &numbers));
     }
 }

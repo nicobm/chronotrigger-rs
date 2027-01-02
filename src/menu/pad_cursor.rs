@@ -19,7 +19,13 @@ use crate::video::picture::{Picture, Sprite};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CursorState {
     pub menu_cursor: u8,
+    /// The second byte of the cursor word (`menu_cursor + 1`). The original
+    /// keeps the previous place here when the hand moves.
+    pub menu_cursor_high: u8,
     pub cursor_before: u8,
+    /// The byte after `cursor_before` (`$7E:0082`, battle scratch in the
+    /// original, which the menus never touch).
+    pub cursor_before_high: u8,
     pub cursor_stays: bool,
     pub cursor_hidden: bool,
     pub cursor_mirrored: bool,
@@ -155,6 +161,7 @@ fn menu_cursor_move(state: &mut MenuState, pad_again: Buttons) {
             .copied()
             .unwrap_or_default();
         let to = way_from(&place, state.cursor.direction_number);
+        state.cursor.menu_cursor_high = state.cursor.menu_cursor;
         state.cursor.menu_cursor = to & !HAND_EDGE;
         if to & HAND_EDGE != 0 {
             state.cursor.pressed_directions |= PRESSED_EDGE;

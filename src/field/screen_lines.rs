@@ -193,24 +193,28 @@ fn bend(
     const FRAMES_A_TURN: f32 = 64.0;
     const LINES_A_TURN: f32 = 16.0;
     const PARTS: f32 = 256.0;
-    const EFFECT_CIRCLE_SHOWS_LAYER: u8 = 12;
-    let as_layer = if layer == LAYER_2 && field_effect.number == EFFECT_CIRCLE_SHOWS_LAYER {
-        LAYER_1
-    } else {
-        layer
-    };
+    let _ = field_effect;
+    // The original's shared wave table always used layer 3's place, even
+    // when only layer 2 waved.
+    let as_layer = LAYER_3;
     let turned = (f32::from(field_screen.wave_line) / FRAMES_A_TURN)
         - (field_layer_slide_y(video, field_map, as_layer) as f32 / LINES_A_TURN);
     let first = picture.first_line(view);
     let last = picture.last_line(view);
-    let scroll_x = i32::from(picture.layer[as_layer].scroll_x);
+    let scroll_x = picture.layer[as_layer].scroll_x;
     let mut dots = Vec::new();
     let mut parts = Vec::new();
+    let mut carry: u32 = 0;
     for line in first..=last {
         let across = REACH
             * (FULL_TURN * (turned + line as f32 / LINES_A_TURN)).sin();
         let whole = across.floor();
-        dots.push((line, scroll_x + whole as i32));
+        // The original's 16-bit sum of the sine offset and the scroll
+        // position carried over to the next line without being cleared.
+        let offset = whole as i16 as u16;
+        let sum = u32::from(scroll_x as u16) + u32::from(offset) + carry;
+        carry = u32::from(sum > 0xFFFF);
+        dots.push((line, (sum as u16 as i16) as i32));
         parts.push((
             line,
             ((across - whole) * PARTS).min(PARTS - 1.0) as i32,
@@ -328,7 +332,7 @@ mod tests {
         assert_eq!(picture.middle_right, 255);
         assert_eq!(
             picture.lines(LINE_SCROLL_X + LAYER_2 as u32).get(0),
-            Some(100)
+            Some(0)
         );
         assert_eq!(picture.lines(LINE_MAIN).get(40), Some(1));
         assert_eq!(picture.lines(LINE_MAIN + LAYER_3 as u32).get(47), Some(1));
@@ -346,6 +350,56 @@ mod tests {
             &mut picture,
             &view,
         );
+        assert_eq!(picture.lines(LINE_SCROLL_X + LAYER_2 as u32).get(4), Some(6));
+        // With layer 3's scroll at 100 the wave follows layer 3, and a
+        // negative offset leaves its carry for the next line.
+        picture.layer[LAYER_3].scroll_x = 100;
+        field_lines_show(
+            true,
+            &dialogue,
+            &waves,
+            &effect,
+            &layer1,
+            &video,
+            &mut picture,
+            &view,
+        );
         assert_eq!(picture.lines(LINE_SCROLL_X + LAYER_2 as u32).get(4), Some(106));
+        let mut carry_screen = FieldScreen::default();
+        carry_screen.waves[LAYER_2] = true;
+        carry_screen.wave_line = 40;
+        picture.layer[LAYER_3].scroll_x = 0;
+        field_lines_show(
+            true,
+            &dialogue,
+            &carry_screen,
+            &effect,
+            &layer1,
+            &video,
+            &mut picture,
+            &view,
+        );
+        let line1_at_zero = picture
+            .lines(LINE_SCROLL_X + LAYER_2 as u32)
+            .get(1)
+            .unwrap_or(0);
+        picture.layer[LAYER_3].scroll_x = 100;
+        field_lines_show(
+            true,
+            &dialogue,
+            &carry_screen,
+            &effect,
+            &layer1,
+            &video,
+            &mut picture,
+            &view,
+        );
+        // The negative offset on line 0 carries one extra dot into line 1
+        // when the scroll is nonzero.
+        let line1_at_100 = picture
+            .lines(LINE_SCROLL_X + LAYER_2 as u32)
+            .get(1)
+            .unwrap_or(0);
+        assert_eq!(line1_at_100 - line1_at_zero, 101);
     }
 }

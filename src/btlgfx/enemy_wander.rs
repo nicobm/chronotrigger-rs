@@ -359,11 +359,20 @@ fn battle_gfx_enemy_orbit(context: &mut EnemyWanderContext<'_>, enemy: usize) {
     const ON_CIRCLE: u32 = 16;
     let fighter = FIRST_ENEMY + enemy;
     let move_kind = context.figures.enemy_motion[enemy].wanted_move;
-    let radius = if move_kind == MOVE_ORBIT_WIDE { WIDE_RADIUS } else { RADIUS };
     let flies = move_kind == MOVE_ORBIT_FLYING;
     if let Some(own) = context.figures.enemy_motion.get_mut(enemy) {
         own.pace.kept = false;
     }
+    // The original kept one radius for all orbiting enemies, set only when
+    // an enemy had not turned aside; one that had went on with whatever
+    // radius another had set last.
+    let radius = if context.figures.enemy_motion[enemy].turned_aside != 0 {
+        i32::from(context.ways.orbit_radius)
+    } else {
+        let radius = if move_kind == MOVE_ORBIT_WIDE { WIDE_RADIUS } else { RADIUS };
+        context.ways.orbit_radius = radius as u8;
+        radius
+    };
     let angle = if context.figures.enemy_motion[enemy].turned_aside != 0 {
         context.figures.enemy_motion[enemy].heading
     } else {

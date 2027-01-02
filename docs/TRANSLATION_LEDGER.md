@@ -20,8 +20,11 @@ not runtime or playability parity.
 The gameplay target is the SNES-original behaviour record (`src/ct`/`asm/ct`).
 The core coverage rows subtract both `enhanced` and `excluded` bytes. Enhanced
 modules are retained and tested where listed, but do not count toward the SNES
-target; `native/ct`'s documented fixes to original SNES bugs still need a
-behaviour audit against `src/ct` before claiming bit-exact parity.
+target. The documented fixes to original SNES bugs in `native/ct` have been
+audited against `src/ct`/`asm/ct` and deterministic original behaviours were
+restored in the core; see [ORIGINAL_BUGS_AUDIT.md](ORIGINAL_BUGS_AUDIT.md) for
+the restored behaviours and the documented safe-Rust limits where the original
+depended on out-of-bounds/stale memory or hardware bank effects.
 
 <!-- PORT-LEDGER:START -->
 | Measure | Reference C bytes | Reference C lines | Coverage |

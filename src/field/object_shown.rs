@@ -219,8 +219,10 @@ pub fn objects_move_and_show(
     shown_colours: &mut [u16; 256],
 ) {
     let count = usize::from(state.object_count).min(FIELD_OBJECTS);
+    let mut last_party = false;
     for number in 0..count {
         let object = state.field_objects[number].clone();
+        last_party = !object.out_of_play && object.object_type <= crate::field::OBJECT_THIRD;
         if !object.out_of_play && object.object_type == OBJECT_FREE {
             continue;
         }
@@ -257,7 +259,9 @@ pub fn objects_move_and_show(
             object_row_enter(state, number);
         }
     }
-    bring_party_forward(state);
+    if !last_party {
+        bring_party_forward(state);
+    }
 }
 
 /// `ObjectsShowAtStart`: shows the objects that are to be seen when a place
@@ -534,5 +538,62 @@ mod tests {
         assert_eq!(state.field_objects[0].pose, NO_POSE);
         object_sprites_clear(&mut state);
         assert!(!state.field_objects[0].has_sprites);
+
+        // The party is not brought forward when the last object is a party member.
+        let mut party_state = FieldState {
+            object_count: 2,
+            palette_numbers_stay: true,
+            ..FieldState::default()
+        };
+        party_state.field_party.members = [0, 1, crate::field::NO_OBJECT];
+        for (index, object) in party_state.field_objects.iter_mut().take(2).enumerate() {
+            *object = FieldObject {
+                object_type: if index == 0 {
+                    crate::field::OBJECT_LEADER
+                } else {
+                    crate::field::OBJECT_SECOND
+                },
+                drawing_state: 1,
+                x: 0x0100,
+                y: 0x0100,
+                row: crate::field::object_rows::NO_ROW_FIELD,
+                before: crate::field::NO_OBJECT,
+                after: crate::field::NO_OBJECT,
+                ..FieldObject::default()
+            };
+        }
+        objects_move_and_show(
+            &mut party_state,
+            &map,
+            screen,
+            &video,
+            &tables,
+            &mut screen_colours,
+            &mut shown_colours,
+        );
+        let row = party_state.field_objects[0].row;
+        let row_at = usize::try_from(i32::from(row) - crate::field::OBJECT_ROW_FIRST).unwrap_or(0);
+        assert_eq!(party_state.row_first[row_at], 1);
+        party_state.object_count = 3;
+        party_state.field_objects[2] = FieldObject {
+            object_type: crate::field::OBJECT_PERSON,
+            drawing_state: 1,
+            x: 0x0100,
+            y: 0x0100,
+            row: crate::field::object_rows::NO_ROW_FIELD,
+            before: crate::field::NO_OBJECT,
+            after: crate::field::NO_OBJECT,
+            ..FieldObject::default()
+        };
+        objects_move_and_show(
+            &mut party_state,
+            &map,
+            screen,
+            &video,
+            &tables,
+            &mut screen_colours,
+            &mut shown_colours,
+        );
+        assert_eq!(party_state.row_first[row_at], 0);
     }
 }

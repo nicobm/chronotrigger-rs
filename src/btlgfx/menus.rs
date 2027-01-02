@@ -190,6 +190,7 @@ pub struct BattleTargets {
     pub changed: bool,
     pub named: u8,
     pub framed: u8,
+    pub target_hands_turn: u8,
 }
 
 impl Default for BattleTargets {
@@ -209,6 +210,7 @@ impl Default for BattleTargets {
             changed: false,
             named: 0,
             framed: 0,
+            target_hands_turn: 0,
         }
     }
 }

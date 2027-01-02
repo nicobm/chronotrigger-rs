@@ -165,7 +165,7 @@ pub fn menu_items_open(
     menu_list_size(
         state,
         BAG_ROWS_IN_SIGHT,
-        (BAG_PLACES as u16) / places,
+        (ITEMS_COUNT as u16).div_ceil(places),
         BAR_LINES,
     );
     state.cursor.list_last_cursor =
@@ -591,6 +591,14 @@ mod tests {
         assert_eq!(flow, Flow::Done);
         assert_eq!(state.menu_step, CHOOSE_FIRST);
         assert!(host.commands.contains(&LIST_ITEM_SCREEN));
+        // The original list stops at the 242nd of the bag's 256 places.
+        assert_eq!(state.cursor.list_last_top, 232);
+        assert_eq!(state.cursor.list_last_cursor, 9);
+        let mut jp = text.clone();
+        jp.jp = true;
+        menu_items_open(&mut state, &mut jp, &mut game, &mut picture, &mut host);
+        assert_eq!(state.cursor.list_last_top, 111);
+        assert_eq!(state.cursor.list_last_cursor, 18);
         menu_items_show_panel(
             &mut state,
             &mut text,

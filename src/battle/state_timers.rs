@@ -333,4 +333,24 @@ mod tests {
         let _ = state.battle_timer_first_barrier();
         let _ = state.battle_timer_second_barrier();
     }
+
+    #[test]
+    fn magic_point_gain_haste_comes_only_from_gear_as_original() {
+        let mut state = BattleState::default();
+        state.fighter_order_drawn[0] = 0;
+        state.fighters_counted = 1;
+        state.timer_places[TIMER_GAINS_MP] = 1;
+        state.clocks[TIMER_GAINS_MP][0].length = 100;
+        state.clocks[TIMER_GAINS_MP][0].rounds = 2;
+        state.fighters.fighters[0].states[ROW_HELP] = STATE_HASTE;
+        let mut host = Host { waits: false, acted: 0 };
+        let mut chain = FlowChain::new();
+        let game = crate::system::game::Game::default();
+        let _ = state.battle_timer_gain_magic_points(&mut chain, &mut host, &game);
+        assert_eq!(state.clocks[TIMER_GAINS_MP][0].left, 100);
+        state.clock_is_served(TIMER_GAINS_MP);
+        state.fighters.fighters[0].gear_states[0] = STATE_HASTE;
+        let _ = state.battle_timer_gain_magic_points(&mut chain, &mut host, &game);
+        assert_eq!(state.clocks[TIMER_GAINS_MP][0].left, 50);
+    }
 }

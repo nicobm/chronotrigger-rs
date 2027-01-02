@@ -358,10 +358,11 @@ mod tests {
             context.windows.slanting_line.border,
             Point { x: 200, y: 112 }
         );
+        // A line straight to the right leaves the upper half as it was.
         assert_eq!(
             context.windows.window_row(0, 111),
             Some(&crate::btlgfx::screen::window_straight(
-                crate::btlgfx::screen::edge_whole()
+                crate::btlgfx::screen::edge_nothing()
             ))
         );
         battle_gfx_screen_turning_line(&mut own, &[9, 0, 0x82], &mut context);

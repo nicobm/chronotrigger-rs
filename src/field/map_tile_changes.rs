@@ -47,13 +47,7 @@ const DOOR_KINDS: [DoorKind; 5] = [
     },
 ];
 
-fn map_set_tile(
-    field_map: &mut FieldMap,
-    host: &mut dyn MapHost,
-    layer: usize,
-    tile: TileSpot,
-    number: u16,
-) {
+fn set_tile(field_map: &mut FieldMap, layer: usize, tile: TileSpot, number: u16) {
     if let Some(row) = field_map.tiles.get_mut(layer).and_then(|tiles| {
         tiles
             .get_mut(usize::from(tile.row))
@@ -61,6 +55,16 @@ fn map_set_tile(
     }) {
         *row = number;
     }
+}
+
+fn map_set_tile(
+    field_map: &mut FieldMap,
+    host: &mut dyn MapHost,
+    layer: usize,
+    tile: TileSpot,
+    number: u16,
+) {
+    set_tile(field_map, layer, tile, number);
     host.map_draw_tiles(
         field_map,
         layer,
@@ -119,6 +123,48 @@ pub fn map_open_door(
                     up,
                 );
                 map_set_tile(field_map, host, LAYER_1, beside, kind.open[row][1]);
+            }
+        }
+        return;
+    }
+}
+
+/// `FieldReopenDoor`: puts the open door's tiles on the map without sound or
+/// drawing. The narrow door's upper tile is the lower-half tile written twice.
+pub fn map_reopen_door(field_map: &mut FieldMap, door: TileSpot) {
+    let foot = field_map
+        .tiles
+        .get(LAYER_1)
+        .and_then(|tiles| tiles.get(usize::from(door.row)))
+        .and_then(|line| line.get(usize::from(door.column)))
+        .copied()
+        .unwrap_or(0);
+    for kind in &DOOR_KINDS {
+        if kind.closed != foot {
+            continue;
+        }
+        if kind.closed == 0x1E6 {
+            set_tile(field_map, LAYER_1, door, 0x1E7);
+            let above = crate::field::map_inside(
+                field_map,
+                i32::from(door.column),
+                i32::from(door.row) - 1,
+            );
+            set_tile(field_map, LAYER_1, above, 0x1E7);
+        } else {
+            for row in 0..usize::from(kind.rows) {
+                let up = i32::from(door.row) - row as i32;
+                let column =
+                    crate::field::map_inside(field_map, i32::from(door.column), up);
+                set_tile(field_map, LAYER_1, column, kind.open[row][0]);
+                if kind.beside != 0 {
+                    let beside = crate::field::map_inside(
+                        field_map,
+                        i32::from(door.column) + i32::from(kind.beside),
+                        up,
+                    );
+                    set_tile(field_map, LAYER_1, beside, kind.open[row][1]);
+                }
             }
         }
         return;

@@ -182,10 +182,22 @@ fn step_to_goals(field_map: &mut FieldMap, walk_step: &mut WalkStep) {
     }
 }
 
-fn shake(field_map: &FieldMap, field_screen: &mut FieldScreen, frame: u8) {
-    let aside = field_map.shakes && frame & 1 == 0;
-    field_screen.shake_x = i16::from(aside && frame & 4 != 0);
-    field_screen.shake_y = i16::from(aside && frame & 2 != 0);
+fn shake(field_map: &FieldMap, field_screen: &mut FieldScreen, frame: u8) -> (i32, i32) {
+    field_screen.shake_x = 0;
+    field_screen.shake_y = 0;
+    if !field_map.shakes {
+        return (0, 0);
+    }
+    let sign = if frame & 1 != 0 { -1 } else { 1 };
+    let mut x = if frame & 4 != 0 { sign * 16 } else { 0 };
+    let mut y = if frame & 2 != 0 { sign * 16 } else { 0 };
+    if field_map.view_left() == 0 {
+        x = 0;
+    }
+    if field_map.view_top() == 0 {
+        y = 0;
+    }
+    (x, y)
 }
 
 fn take_dots(rest: &mut i8, step: i32) -> i32 {
@@ -222,18 +234,18 @@ pub fn map_layer_travel(
     if field_map.goal_state != SCROLL_NO_GOAL {
         step_to_goals(field_map, walk_step);
     }
-    shake(field_map, field_screen, frame);
+    let (shake_x, shake_y) = shake(field_map, field_screen, frame);
     for layer in 0..FIELD_LAYERS {
         let of = &mut field_map.layers[layer];
         let step_x = if of.on_its_own {
             0
         } else {
-            i32::from(walk_step.x)
+            i32::from(walk_step.x) + shake_x
         };
         let step_y = if of.on_its_own {
             0
         } else {
-            i32::from(walk_step.y)
+            i32::from(walk_step.y) + shake_y
         };
         dots_x[layer] = take_dots(
             &mut of.rest_x,
@@ -390,13 +402,41 @@ mod tests {
         assert_eq!(map.layers[2].event_x, 0);
         assert_eq!(map.layers[2].event_y, 0);
         map.shakes = true;
+        map.layers[0].x = 16;
+        map.layers[0].y = 16;
         let mut screen = FieldScreen::default();
-        shake(&map, &mut screen, 4);
-        assert_eq!((screen.shake_x, screen.shake_y), (1, 0));
-        shake(&map, &mut screen, 2);
-        assert_eq!((screen.shake_x, screen.shake_y), (0, 1));
-        shake(&map, &mut screen, 5);
+        assert_eq!(shake(&map, &mut screen, 4), (16, 0));
         assert_eq!((screen.shake_x, screen.shake_y), (0, 0));
+        assert_eq!(shake(&map, &mut screen, 2), (0, 16));
+        assert_eq!(shake(&map, &mut screen, 7), (-16, -16));
+        assert_eq!(shake(&map, &mut screen, 5), (-16, 0));
+        assert_eq!(shake(&map, &mut screen, 1), (0, 0));
+        // A layer that is on its own does not shake.
+        let mut map_shake = open_map();
+        map_shake.shakes = true;
+        map_shake.layers[0].x = 16;
+        map_shake.layers[1].on_its_own = true;
+        let mut screen = FieldScreen::default();
+        let mut walk = WalkStep::default();
+        let mut host = Host { waiting: 0 };
+        map_shake.layers[1].x = 0;
+        map_shake.layers[2].x = 0;
+        map_layer_travel(&mut map_shake, &mut screen, &mut walk, 4, &mut host);
+        assert_eq!(map_shake.layers[0].x, 17);
+        assert_eq!(map_shake.layers[1].x, 0);
+        assert_eq!(map_shake.layers[2].x, 1);
+        // Turning the shake off leaves the layers where it last moved them.
+        map_shake.shakes = false;
+        map_layer_travel(&mut map_shake, &mut screen, &mut walk, 0, &mut host);
+        assert_eq!(map_shake.layers[0].x, 17);
+        // No shake at the start edge of the view.
+        let mut edge = open_map();
+        edge.shakes = true;
+        edge.layers[0].x = 0;
+        edge.layers[0].y = 0;
+        let mut screen = FieldScreen::default();
+        map_layer_travel(&mut edge, &mut screen, &mut walk, 6, &mut host);
+        assert_eq!((edge.layers[0].x, edge.layers[0].y), (0, 0));
         map.layers[1].rest_x = 8;
         let mut dots = 0;
         dots += take_dots(&mut map.layers[1].rest_x, 8);

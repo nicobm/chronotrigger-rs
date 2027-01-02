@@ -8,7 +8,6 @@ use crate::data::tables::items::{FigureRaise, ItemFacts, ITEM_NOT_FOR_SALE, ITEM
 use crate::data::tables::menus::{HandPlace, MenuList, SHOPS};
 use crate::data::tables::text::NAME_ROW;
 use crate::data::tables::CHARACTERS;
-use crate::menu::bag_items::{menu_bag_find, NOT_IN_BAG};
 use crate::menu::pad_cursor::{menu_hide_sprites, menu_list_size};
 use crate::menu::picture_transfers::menu_shift_columns;
 use crate::menu::shop_count::{shop_no_explanation, ShopCountHost};
@@ -353,16 +352,22 @@ fn shop_write_ware(
     );
 }
 
-/// `ShopCountOwned`: finds how many of each ware are in the bag.
+/// `ShopCountOwned`: finds how many of each ware are in the bag. After a
+/// place that has the ware with a count of 0 the original goes on looking for
+/// that count (so for empty places) instead of the ware.
 pub fn shop_count_owned(state: &mut MenuState, game: &Game) {
     for n in 0..usize::from(state.shop.ware_count) {
-        let item = state.shop.shop_wares[n];
-        let place = menu_bag_find(game, item);
-        let owned = if place != NOT_IN_BAG {
-            game.bag_counts.get(place as usize).copied().unwrap_or(0)
-        } else {
-            0
-        };
+        let mut wanted = state.shop.shop_wares[n];
+        let mut owned = 0u8;
+        for place in 0..BAG_PLACES {
+            if game.bag_items[place] == wanted {
+                owned = game.bag_counts[place];
+                wanted = owned;
+                if owned != 0 {
+                    break;
+                }
+            }
+        }
         state.shop.shop_wares_owned[n] = owned;
     }
 }
@@ -594,5 +599,17 @@ mod tests {
         shop_sell_open(&mut state, &mut text, &game, &facts, &names, &mut host);
         assert_eq!(state.shop.sell_count, 1);
         assert_eq!(state.shop.sell_items[0], 5);
+
+        // With a count of 0 at the first place of the ware the original
+        // searches for the 0 count (an empty place) rather than the ware.
+        let mut game = Game::default();
+        game.bag_items[0] = 5;
+        game.bag_counts[0] = 0;
+        game.bag_items[1] = 5;
+        game.bag_counts[1] = 3;
+        state.shop.ware_count = 1;
+        state.shop.shop_wares[0] = 5;
+        shop_count_owned(&mut state, &game);
+        assert_eq!(state.shop.shop_wares_owned[0], 0);
     }
 }

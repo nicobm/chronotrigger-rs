@@ -8,7 +8,7 @@ use crate::data::tables::world::{
     WORLD_MOST_MARKS,
 };
 pub use crate::data::tables::world::{PLACE_NAMES, WORLD_BIG_COLUMNS, WORLD_BIG_ROWS};
-use crate::system::game::{Game, Spot, FIRST_WORLD, PARTY};
+use crate::system::game::{Spot, FIRST_WORLD, PARTY};
 use crate::video::lines::{Cell, LineValues, LINES_FIRST};
 use crate::video::picture::{RoundForm, TileMapId, TileSetId, VideoResources};
 use crate::video::picture::Picture;
@@ -372,6 +372,16 @@ impl WorldLinesKind {
     pub const fn as_u8(self) -> u8 {
         self as u8
     }
+}
+
+/// One pending world sound order (`world/music.c WorldOrderSound`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldSoundOrder {
+    pub command: u8,
+    pub song: u8,
+    pub volume: u8,
+    pub balance: u8,
+    pub rank: u8,
 }
 
 /// `WorldScriptGoes` (`world_scripts.h`).
@@ -740,6 +750,10 @@ pub struct WorldState {
 
     pub fields_on: u16,
     pub waves: [[i32; 128 + 224]; 2],
+    pub screen_fades: u8,
+    pub world_event_flags: [u8; 16],
+    pub ground_light: [u8; 224],
+    pub sound_order: Option<WorldSoundOrder>,
 
     pub kept_objects: [WorldObject; WORLD_OBJECTS],
     pub kept_screen: KeptScreen,
@@ -786,6 +800,10 @@ impl Default for WorldState {
             world_wings_exact: [WorldExactPlace::default(); PARTY - 1],
             fields_on: 0,
             waves: [[0; 128 + 224]; 2],
+            screen_fades: 0,
+            world_event_flags: [0; 16],
+            ground_light: [0; 224],
+            sound_order: None,
             kept_objects: std::array::from_fn(|_| WorldObject::default()),
             kept_screen: KeptScreen::default(),
             kept_lines: [WorldLineChannel::default(); LINE_CHANNELS],
@@ -893,18 +911,16 @@ impl WorldState {
         self.world_running = None;
     }
 
-    /// `world_event_flags`: the sixteen story bytes that belong to the worlds.
+    /// `world_event_flags`: the world's copy of the sixteen story bytes,
+    /// copied from the story when the map opens and written back when the
+    /// party leaves it.
     #[must_use]
-    pub fn event_flags(game: &Game) -> &[u8] {
-        game.story
-            .get(STORY_WORLD_FLAGS..STORY_WORLD_FLAGS + 16)
-            .unwrap_or(&[])
+    pub fn event_flags(world: &WorldState) -> &[u8] {
+        &world.world_event_flags
     }
 
-    pub fn event_flags_mut(game: &mut Game) -> &mut [u8] {
-        game.story
-            .get_mut(STORY_WORLD_FLAGS..STORY_WORLD_FLAGS + 16)
-            .unwrap_or(&mut [])
+    pub fn event_flags_mut(world: &mut WorldState) -> &mut [u8] {
+        &mut world.world_event_flags
     }
 
     #[must_use]

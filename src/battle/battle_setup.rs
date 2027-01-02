@@ -81,10 +81,26 @@ impl BattleState {
         } else {
             now.power
         };
-        let attack = u16::from(base)
-            + u16::from(self.fighters.fighters[index].gear.weapon_power);
-        self.fighters.fighters[index].attack =
-            if attack < MOST_STRENGTH { attack as u8 } else { MOST_STRENGTH as u8 };
+        // Original bug: the weapon's power should be read from weapon*6 + 0x262,
+        // but the record's place was used instead, reading fixed bytes out of the
+        // enemy loot table at 0xCC5E00 + record place. The sum is cut to 8 bits.
+        let record_place = [0x5E00usize, 0x5E80, 0x5F00][index.min(2)];
+        let stray = match record_place {
+            0x5E00 => tables
+                .enemy_loot
+                .first()
+                .map_or(0, |loot| loot.experience as u8),
+            0x5E80 => tables
+                .enemy_loot
+                .get(18)
+                .map_or(0, |loot| loot.money as u8),
+            0x5F00 => tables
+                .enemy_loot
+                .get(36)
+                .map_or(0, |loot| loot.dropped_item),
+            _ => 0,
+        };
+        self.fighters.fighters[index].attack = base.wrapping_add(stray);
     }
 
     fn mark_loot(&mut self, tables: &BattleTables<'_>) {
@@ -212,5 +228,35 @@ mod tests {
         assert!(state.clocks[crate::battle::state::TIMER_TURN][0].length > 0);
         assert_eq!(state.fighter_stand_in[3], 3);
         assert!(!state.money_for_experience);
+    }
+
+    #[test]
+    fn member_attack_uses_record_place_loot_bytes_and_wraps_to_eight_bits() {
+        let mut state = BattleState::default();
+        let mut game = Game::default();
+        game.march = [NOBODY; MARCHERS];
+        game.march[0] = 0;
+        game.characters[0].number = 0;
+        game.characters[0].hp = 40;
+        game.characters[0].hp_most = 50;
+        game.characters[0].abilities.power = 250;
+        game.characters[0].with_gear.power = 250;
+        game.characters[0].weapon = 0x44;
+        let request = BattleRequest::default();
+        let mut party = BattlePartyTables::default();
+        party.wait_added_by_speed = vec![[0i8; 16]; 8];
+        party.show_points = vec![[crate::data::tables::items::ShowPoints::default(); 7]; 3];
+        let mut tables = BattleTables::default();
+        let loot = vec![
+            crate::data::tables::items::EnemyLoot {
+                experience: 0x020A,
+                ..Default::default()
+            };
+            256
+        ];
+        tables.enemy_loot = &loot;
+        state.battle_set_up(&mut game, &request, &party, &tables);
+        // power 250 + loot[0].experience low byte 0x0A wraps to 4
+        assert_eq!(state.fighters.fighters[0].attack, 4);
     }
 }

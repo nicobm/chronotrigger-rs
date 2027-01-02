@@ -70,6 +70,8 @@ fn start_leap(
         goal
     };
     let mut way = battle_gfx_way_steps(from, end);
+    // Measuring a way left its length in the dash wait in the original.
+    ways.dash_wait = (ways.dash_wait & 0xFF00) | u16::from(way.longer as u8);
     let angle = battle_gfx_angle_between(from, end, data.quarter_directions);
     let mut mover = mover;
     start_rise(&mut mover, height, u32::from(way.longer));
@@ -106,7 +108,20 @@ pub fn battle_gfx_script_leap(
 ) -> u8 {
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
+    if part == crate::btlgfx::scripts::PART_TARGETS {
+        // The original did nothing for all targets together and went on by
+        // the length kept from an earlier moving command of the part.
+        return context
+            .script
+            .script
+            .parts
+            .get(part)
+            .map_or(0, |own| own.move_length);
+    }
     if ways_begin(context.ways, &list, count) {
+        if let Some(own) = context.script.script.parts.get_mut(part) {
+            own.move_length = length;
+        }
         let four_leaps = is_four_leaps(context, part);
         for &number in list.iter().take(count) {
             start_leap(

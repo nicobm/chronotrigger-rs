@@ -90,24 +90,39 @@ fn add_sprite(context: &mut MenuHandsContext<'_>, x: i32, y: i32, tile: u16, hfl
     }
 }
 
-/// A hand stands so far to the left of the middle of a body.
-fn point_at(context: &mut MenuHandsContext<'_>, fighter: u8) {
+fn hand_sprite(context: &mut MenuHandsContext<'_>, fighter: u8, slot: usize) {
     const HAND: u16 = 0;
     const LEFT_OF_BODY: i32 = 16;
     let fighter_usize = usize::from(fighter);
-    if fighter_usize < FIGHTERS {
-        let place = figure_place(&context.gfx.ways, fighter_usize);
-        let body_x = i32::from(context.pictures[fighter_usize].body_x);
-        let body_y = i32::from(context.pictures[fighter_usize].body_y);
-        add_sprite(
-            context,
-            i32::from(place.x) + body_x - LEFT_OF_BODY,
-            i32::from(place.y) + body_y,
-            HAND,
-            false,
-            false,
-        );
+    if fighter_usize >= FIGHTERS || slot >= MENU_SPRITES {
+        return;
     }
+    let place = figure_place(&context.gfx.ways, fighter_usize);
+    let body_x = i32::from(context.pictures[fighter_usize].body_x);
+    let body_y = i32::from(context.pictures[fighter_usize].body_y);
+    if let Some(own) = context.gfx.menus.menu_sprites.get_mut(slot) {
+        *own = Sprite {
+            x: (i32::from(place.x) + body_x - LEFT_OF_BODY) as i16,
+            y: (i32::from(place.y) + body_y) as i16,
+            tile: HAND,
+            palette: PALETTE_HANDS,
+            hflip: false,
+            vflip: false,
+            large: true,
+            shown: true,
+            ..Sprite::default()
+        };
+    }
+    let needed = slot as u8 + 1;
+    if context.gfx.menus.menu_sprite_count < needed {
+        context.gfx.menus.menu_sprite_count = needed;
+    }
+}
+
+/// A hand stands so far to the left of the middle of a body.
+fn point_at(context: &mut MenuHandsContext<'_>, fighter: u8) {
+    let slot = usize::from(context.gfx.menus.menu_sprite_count);
+    hand_sprite(context, fighter, slot);
 }
 
 /// `BattleGfxMarkActiveMember`: puts the marker over the member whose
@@ -274,6 +289,39 @@ fn one_target(context: &mut MenuHandsContext<'_>, target: u8) {
     }
 }
 
+/// `many_targets`: four hands, of which the last three went through the
+/// list three targets a frame.
+fn many_targets(context: &mut MenuHandsContext<'_>) {
+    const GROUP: usize = 3;
+    let shown = context.gfx.menus.battle_targets.shown;
+    let first = shown[0];
+    if first != FIGHTER_NONE {
+        hand_sprite(context, first, 0);
+    }
+    let mut index = usize::from(context.gfx.menus.battle_targets.target_hands_turn);
+    let mut hand = 1usize;
+    let mut place;
+    loop {
+        let target = shown.get(index).copied().unwrap_or(FIGHTER_NONE);
+        if target != FIGHTER_NONE {
+            hand_sprite(context, target, hand);
+        }
+        index += 1;
+        place = index;
+        if place == GROUP || place == 2 * GROUP {
+            break;
+        }
+        hand += 1;
+        if hand == 4 {
+            break;
+        }
+    }
+    if place == 2 * GROUP {
+        place = 0;
+    }
+    context.gfx.menus.battle_targets.target_hands_turn = place as u8;
+}
+
 fn target_hands(context: &mut MenuHandsContext<'_>) {
     if context.gfx.menus.battle_targets.nobody {
         return;
@@ -290,9 +338,7 @@ fn target_hands(context: &mut MenuHandsContext<'_>) {
         }
         return;
     }
-    for n in 0..FIGHTERS {
-        point_at(context, context.gfx.menus.battle_targets.shown[n]);
-    }
+    many_targets(context);
 }
 
 /// `BattleGfxMenuHands`: puts the hands of the battle's menu where they
@@ -420,6 +466,26 @@ mod tests {
         assert_eq!(shared.borrow().without_life, vec![3]);
         assert!(!context.gfx.screen.windows_low_wanted);
         assert_eq!(context.gfx.menus.menu_sprite_count, 1);
+        // A group of targets has four hands that go through the list three
+        // at a time in the original.
+        context.gfx.menus.battle_targets.shown =
+            [3, 4, 5, 6, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE,
+             FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE, FIGHTER_NONE];
+        context.gfx.ways.movers[4] = Mover {
+            x: 60,
+            y: 60,
+            ..Mover::default()
+        };
+        context.gfx.ways.movers[5] = Mover {
+            x: 70,
+            y: 70,
+            ..Mover::default()
+        };
+        context.gfx.menus.battle_targets.target_hands_turn = 0;
+        battle_gfx_menu_hands(&mut context);
+        assert_eq!(context.gfx.menus.menu_sprite_count, 4);
+        assert_eq!(context.gfx.menus.battle_targets.target_hands_turn, 3);
+        context.gfx.menus.battle_targets.picking = false;
         context.gfx.menus.battle_menu.level = LEVEL_TECHNIQUES;
         context.gfx.menus.technique_menu[0][0].number = FIRST_PAIR_TECHNIQUE as u8;
         context.gfx.menus.technique_menu[0][0].partners = [4, FIGHTER_NONE];

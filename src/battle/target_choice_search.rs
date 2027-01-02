@@ -208,4 +208,17 @@ mod tests {
         state.battle_target_nearest_other_enemy(&mut host);
         assert_eq!(state.chosen_targets.fighters[0], (FIRST_ENEMY + 1) as u8);
     }
+
+    #[test]
+    fn weakest_member_never_takes_the_first_while_another_has_hp() {
+        let mut state = BattleState::default();
+        state.fighters.fighters[0].hp = 1;
+        state.fighters.fighters[1].hp = 0;
+        state.fighters.fighters[2].hp = 50;
+        state.battle_target_weakest_member();
+        assert_eq!(state.chosen_targets.fighters[0], 2);
+        state.fighters.fighters[2].hp = 0;
+        state.battle_target_weakest_member();
+        assert_eq!(state.chosen_targets.fighters[0], 0);
+    }
 }

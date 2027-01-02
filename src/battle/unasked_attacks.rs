@@ -19,28 +19,49 @@ struct AnswerKeep {
 
 impl BattleState {
     fn anybody(&mut self, first: u8, but: u8, draw: BattleDraw<'_>) -> u8 {
-        let mut standing = [FIGHTER_NONE; FIGHTERS];
-        let mut count = 0u8;
-        for fighter in usize::from(first)..FIGHTERS {
-            if fighter as u8 != but
+        const NOBODY: u8 = 0xFF;
+        let first_index = usize::from(first);
+        let any = (first_index..FIGHTERS).any(|fighter| {
+            fighter as u8 != but
                 && self
                     .who_stands
                     .get(fighter)
                     .copied()
                     .unwrap_or(WHO_NONE)
                     != WHO_NONE
-            {
-                if let Some(slot) = standing.get_mut(usize::from(count)) {
-                    *slot = fighter as u8;
-                }
-                count = count.wrapping_add(1);
-            }
+        });
+        if !any {
+            // Original drew again until somebody standing came out; with
+            // nobody there it would never end, so end here instead.
+            return FIGHTER_NONE;
         }
-        if count == 0 {
-            FIGHTER_NONE
-        } else {
-            let index = self.battle_random_between(u16::from(count), 0, draw.setup, draw.numbers);
-            standing.get(usize::from(index)).copied().unwrap_or(FIGHTER_NONE)
+        // Original bug: drew from the whole range and tried again for each
+        // empty place, instead of drawing once from those who stood. A table
+        // that never reaches a standing place would hang the original; stop
+        // after one full turn of its 256 bytes instead.
+        let mut tries = 0usize;
+        loop {
+            tries += 1;
+            if tries > 256 {
+                return FIGHTER_NONE;
+            }
+            let drawn = if first == crate::btlgfx::figures::FIRST_ENEMY as u8 {
+                self.battle_random_between(FIGHTERS as u16, first, draw.setup, draw.numbers)
+            } else {
+                self.battle_random_between(FIGHTERS as u16, 0, draw.setup, draw.numbers)
+            };
+            if drawn != NOBODY
+                && drawn != but
+                && drawn < FIGHTERS as u8
+                && self
+                    .who_stands
+                    .get(usize::from(drawn))
+                    .copied()
+                    .unwrap_or(WHO_NONE)
+                    != WHO_NONE
+            {
+                return drawn;
+            }
         }
     }
 
@@ -265,5 +286,19 @@ mod tests {
             Flow::Done
         );
         assert!(!state.party_may_answer);
+    }
+
+    #[test]
+    fn berserk_member_redraws_over_empty_places_like_original() {
+        let mut state = BattleState::default();
+        state.who_stands[crate::btlgfx::figures::FIRST_ENEMY + 2] = 3;
+        state.fighters.fighters[0].states[crate::battle::state::ROW_BARRIERS] = STATE_BERSERK;
+        state.who_stands[0] = 0;
+        let numbers = vec![0u8, 2u8, 0u8];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        // first draw 3 (empty), second draw 3+2 = 5 (enemy place 2, stands)
+        let found = state.anybody(crate::btlgfx::figures::FIRST_ENEMY as u8, FIGHTER_NONE, draw);
+        assert_eq!(found, (crate::btlgfx::figures::FIRST_ENEMY + 2) as u8);
+        assert_eq!(state.draw_place, 2);
     }
 }

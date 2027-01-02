@@ -2,7 +2,7 @@
 //! a place to wear something, and the thing to wear.
 
 use crate::menu::bag_items::{
-    menu_copy_chosen_member, menu_list_equipment, menu_put_on, worn_item, ItemClass, WORN_PLACES,
+    menu_copy_chosen_member, menu_list_equipment, menu_put_on, worn_item, ItemClass,
 };
 use crate::menu::equip_choice::{
     class_in_row, menu_equip_draw_list, menu_equip_draw_row, menu_equip_mark_place,
@@ -368,10 +368,11 @@ fn menu_equip_move_place(
     menu_equip_mark_place(state, text);
     state.lines_on = LINES_OPEN;
     menu_show(state, MenuPart::Layer1Text, text.jp);
+    // The original adds the place and the member's row, so different pairs
+    // with the same sum do not make the preview list again.
     let now = text
-        .member_row
-        .wrapping_mul(WORN_PLACES)
-        .wrapping_add(state.cursor.menu_cursor);
+        .equipment_place
+        .wrapping_add(text.member_row);
     if now != text.place_and_member_before {
         menu_equip_preview_list(state, text, game, tables, host);
     }
@@ -538,14 +539,21 @@ pub fn menu_equip_scroll_items(
 }
 
 /// `MenuWeaponChanged`: notes for the story that a character has another
-/// weapon now. Magus's mark stays as it is.
-fn menu_weapon_changed(game: &mut Game, text: &MenuTextState) {
+/// weapon now. Magus's mark stays as it is. The original looks up the member
+/// by the on-screen cursor row rather than the actual character, so a
+/// scrolled list notes the wrong member.
+fn menu_weapon_changed(state: &MenuState, game: &mut Game, text: &MenuTextState) {
     const MAGUS: u8 = 6;
+    let member = text
+        .member_list
+        .get(usize::from(state.member_cursor))
+        .copied()
+        .unwrap_or(0xFF);
     if text.equipment_place == ItemClass::Weapon as u8
-        && text.member_shown < MAGUS
+        && member < MAGUS
         && let Some(mark) = game
             .story
-            .get_mut(story_byte::FIGHTER_MARKS + usize::from(text.member_shown))
+            .get_mut(story_byte::FIGHTER_MARKS + usize::from(member))
     {
         *mark = 0;
     }
@@ -586,7 +594,7 @@ pub fn menu_equip_choose_item(
                     }
                 }
                 host.menu_sound_play(state, EFFECT_PUT_ON);
-                menu_weapon_changed(game, text);
+                menu_weapon_changed(state, game, text);
             }
             host.menu_cursor_sound(state);
             state.cursor.menu_cursor = state.equipment_place_before;
@@ -696,6 +704,83 @@ mod tests {
         );
         assert_eq!(flow, Flow::Done);
         assert_eq!(state.menu_step, STEP_MEMBERS);
+    }
+
+    #[test]
+    fn weapon_changed_uses_cursor_row_not_member_shown() {
+        let mut resources = VideoResources::new();
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState {
+            member_list: [0; crate::system::game::MARCHERS + 1],
+            member_shown: 1,
+            equipment_place: ItemClass::Weapon as u8,
+            ..MenuTextState::default()
+        };
+        text.member_list[0] = 0;
+        text.member_list[1] = 1;
+        state.member_cursor = 0;
+        let mut game = Game::default();
+        game.story[story_byte::FIGHTER_MARKS] = 0xAA;
+        game.story[story_byte::FIGHTER_MARKS + 1] = 0xBB;
+        menu_weapon_changed(&state, &mut game, &text);
+        assert_eq!(game.story[story_byte::FIGHTER_MARKS], 0);
+        assert_eq!(game.story[story_byte::FIGHTER_MARKS + 1], 0xBB);
+    }
+
+    #[test]
+    fn move_place_uses_the_sum_of_place_and_member_row() {
+        struct SumHost {
+            scroll_starts: usize,
+        }
+        impl EquipHost for SumHost {
+            fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
+            fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
+            fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
+            fn menu_sound_one(&mut self, _state: &mut MenuState) {}
+            fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {}
+            fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
+            fn menu_task_stop(&mut self, _slots: u16) {}
+            fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {
+                self.scroll_starts += 1;
+            }
+            fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, _item: u8) {}
+            fn menu_show_face(&mut self, _state: &mut MenuState, _picture: &mut Picture, _at: u16, _character: u8, _palette: u8) {}
+        }
+
+        let mut resources = VideoResources::new();
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState {
+            member_row: 1,
+            place_and_member_before: 1,
+            ..MenuTextState::default()
+        };
+        let mut game = Game::default();
+        let mut picture = Picture::new();
+        let blocks = BlockSet::from_parts(vec![0, 0], &[]);
+        let tables = EquipTables {
+            item_facts: &[],
+            figure_raises: &[],
+            bare_hand_attack: &[],
+            item_names: &[],
+            place_names: &blocks,
+            element_pictures: &[],
+            element_colours: &[],
+        };
+        state.cursor.menu_cursor = 0;
+        state.cursor.menu_buttons = 0;
+        let mut host = SumHost { scroll_starts: 0 };
+        menu_equip_move_place(
+            &mut state,
+            &mut text,
+            &mut game,
+            &mut picture,
+            &tables,
+            &mut host,
+        );
+        // Place 0 plus member row 1 has the old sum 1, so the list was not
+        // made again even though the pair is another one.
+        assert_eq!(host.scroll_starts, 0);
+        assert_eq!(text.place_and_member_before, 1);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! `item_and_money_services.c`: the party's bag and money, for the whole game.
 
-use crate::system::game::{Game, BAG_PLACES, MOST_MONEY};
+use crate::system::game::{Game, BAG_PLACES};
 
 pub const MOST_OF_ITEM: u8 = 99;
 
@@ -25,21 +25,21 @@ pub fn battle_add_item(game: &mut Game, item: u8) -> u8 {
     if item == 0 {
         return 0;
     }
-    let place = bag_place_of(game, item);
-    if place < BAG_PLACES {
-        if game.bag_counts[place] >= MOST_OF_ITEM {
+    let found = bag_place_of(game, item);
+    if found < BAG_PLACES {
+        if game.bag_counts[found] >= MOST_OF_ITEM {
             return 0;
         }
-        game.bag_counts[place] += 1;
-        return game.bag_counts[place];
+        game.bag_counts[found] += 1;
+        return game.bag_counts[found];
     }
+    // Original bug: the empty place was never checked before writing, so in a
+    // full bag the new item overwrote the first place.
     let place = bag_place_of(game, 0);
-    if place == BAG_PLACES {
-        return 0;
-    }
+    let place = if place == BAG_PLACES { 0 } else { place };
     game.bag_items[place] = item;
-    game.bag_counts[place] = 1;
-    1
+    game.bag_counts[place] = game.bag_counts[place].wrapping_add(1);
+    game.bag_counts[place]
 }
 
 /// `BattleTakeItem`: takes one of an item out of the bag.
@@ -64,14 +64,27 @@ pub fn battle_can_pay(game: &Game, amount: u32) -> bool {
     game.money >= amount
 }
 
-/// `BattleAddMoney`: adds an amount to the party's money, up to the most.
+/// `BattleAddMoney`: adds an amount to the party's money, up to 9,999,999.
 pub fn battle_add_money(game: &mut Game, amount: u32) -> bool {
-    if amount > MOST_MONEY || game.money.saturating_add(amount) > MOST_MONEY {
-        game.money = MOST_MONEY;
-        return false;
+    if amount == 0 {
+        return true;
     }
-    game.money += amount;
-    true
+    // Original bug: the 24-bit limit 0x98967F was held to byte by byte.
+    let low_sum = (game.money & 0xFFFF) + (amount & 0xFFFF);
+    let mut low = low_sum & 0xFFFF;
+    let mut high = ((game.money >> 16) & 0xFF) + u32::from(low_sum > 0xFFFF);
+    if high < 0x98 {
+        game.money = ((high & 0xFF) << 16) | low;
+        return true;
+    }
+    high = 0x98;
+    if low < 0x9680 {
+        game.money = ((high & 0xFF) << 16) | low;
+        return true;
+    }
+    low = 0x967F;
+    game.money = (high << 16) | low;
+    false
 }
 
 /// `BattlePay`: takes an amount from the party's money if there is enough.
@@ -86,7 +99,7 @@ pub fn battle_pay(game: &mut Game, amount: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::system::game::{Game, BAG_PLACES, MOST_MONEY};
+    use crate::system::game::{Game, BAG_PLACES};
 
     #[test]
     fn bag_items_and_money_services_follow_the_bag() {
@@ -111,9 +124,31 @@ mod tests {
         assert!(battle_pay(&mut game, 40));
         assert_eq!(game.money, 60);
         assert!(!battle_pay(&mut game, 100));
-        assert!(!battle_add_money(&mut game, MOST_MONEY));
-        assert_eq!(game.money, MOST_MONEY);
+        game.money = 0x98967F;
+        assert!(!battle_add_money(&mut game, 1));
+        assert_eq!(game.money, 0x98967F);
         assert_eq!(bag_place_of(&game, 99), BAG_PLACES);
         assert_eq!(bag_place_of(&game, 0), 0);
+    }
+
+    #[test]
+    fn full_bag_overwrites_first_place_and_money_limit_is_bytewise() {
+        let mut game = Game::default();
+        for place in 0..BAG_PLACES {
+            game.bag_items[place] = 1 + (place as u8 % 200);
+            game.bag_counts[place] = 1;
+        }
+        game.bag_items[0] = 7;
+        game.bag_counts[0] = 0;
+        assert_eq!(battle_add_item(&mut game, 250), 1);
+        assert_eq!(game.bag_items[0], 250);
+        assert_eq!(game.bag_counts[0], 1);
+
+        game.money = 0x98 << 16 | 0x967E;
+        assert!(!battle_add_money(&mut game, 2));
+        assert_eq!(game.money, 0x98967F);
+        game.money = 0x99 << 16;
+        assert!(battle_add_money(&mut game, 0));
+        assert_eq!(game.money, 0x990000);
     }
 }

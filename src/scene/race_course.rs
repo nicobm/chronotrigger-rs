@@ -158,10 +158,44 @@ fn how_they_lie(race: &RaceState) -> u32 {
     lie
 }
 
+fn add16c(a: u16, b: u16, carry: &mut bool) -> u16 {
+    let total = u32::from(a) + u32::from(b) + u32::from(*carry);
+    *carry = total > 0xFFFF;
+    total as u16
+}
+
+fn sub16c(a: u16, b: u16, carry: &mut bool) -> u16 {
+    add16c(a, !b, carry)
+}
+
+fn split_place(place: i32) -> (u16, u16) {
+    (place as u32 as u16, (place as u32 >> 16) as u16)
+}
+
+fn join_place(low: u16, high: u16) -> i32 {
+    ((u32::from(high) << 16) | u32::from(low)) as i32
+}
+
+/// The original lengthways bump. The bike thrown back loses only the high
+/// word of the overlap from both of its words, so it hardly moves.
 fn bump_lengthways(front: &mut RaceBike, front_long: i32, behind: &mut RaceBike, behind_long: i32) {
-    let overlap = behind.place + behind_long - (front.place - front_long);
-    front.place += overlap;
-    behind.place -= overlap;
+    let (mut front_low, mut front_high) = split_place(front.place);
+    let (mut behind_low, mut behind_high) = split_place(behind.place);
+    let mut carry = true;
+    let front_low_start = sub16c(front_low, front_long as u16, &mut carry);
+    let front_high_start = sub16c(front_high, 0, &mut carry);
+    carry = false;
+    let mut behind_low_start = add16c(behind_low, behind_long as u16, &mut carry);
+    let mut behind_high_start = add16c(behind_high, 0, &mut carry);
+    carry = true;
+    behind_low_start = sub16c(behind_low_start, front_low_start, &mut carry);
+    behind_high_start = sub16c(behind_high_start, front_high_start, &mut carry);
+    front_low = add16c(front_low, behind_low_start, &mut carry);
+    front_high = add16c(front_high, behind_high_start, &mut carry);
+    behind_low = sub16c(behind_low, behind_high_start, &mut carry);
+    behind_high = sub16c(behind_high, behind_high_start, &mut carry);
+    front.place = join_place(front_low, front_high);
+    behind.place = join_place(behind_low, behind_high);
     std::mem::swap(&mut front.speed, &mut behind.speed);
 }
 
@@ -602,6 +636,25 @@ mod tests {
         assert!(!host.direct.is_empty());
         assert!(!host.sent.is_empty());
         assert_eq!(result.race, 0);
+    }
+
+    #[test]
+    fn lengthways_bump_throws_the_back_bike_only_by_the_overlap_high_word() {
+        let mut front = RaceBike {
+            place: 0x0002_0000,
+            speed: 0x1000,
+            ..RaceBike::default()
+        };
+        let mut behind = RaceBike {
+            place: 0x0002_FE40,
+            speed: 0x2000,
+            ..RaceBike::default()
+        };
+        bump_lengthways(&mut front, PLAYER_LONG, &mut behind, RIVAL_LONG);
+        assert_eq!(front.place, 0x0003_0001);
+        assert_eq!(behind.place, 0x0001_FE3E);
+        assert_eq!(front.speed, 0x2000);
+        assert_eq!(behind.speed, 0x1000);
     }
 
     #[test]

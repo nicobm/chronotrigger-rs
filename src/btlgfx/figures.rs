@@ -287,6 +287,7 @@ pub struct FigureMotionState {
     pub colour_round: ColourRound,
     pub special_enemy: SpecialEnemy,
     pub palettes_swapped: bool,
+    pub other_palettes_count: u8,
     pub look_wanted: [u8; FIGHTERS],
     pub look_shown: [u8; FIGHTERS],
     pub glows: [bool; FIGHTERS],

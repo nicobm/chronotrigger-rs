@@ -272,7 +272,6 @@ pub fn world_show_picture_parts(ctx: &mut WorldCtx<'_, '_>, index: usize, number
     let Some(object) = ctx.world.world_objects.get(index).copied() else {
         return;
     };
-    const ALL_SCREENS: i32 = WORLD_HEIGHT;
     let mut x = world_whole(object.x);
     let mut y = world_whole(object.y);
     let mut x_part = (object.x >> 8) & 0xFF;
@@ -300,11 +299,9 @@ pub fn world_show_picture_parts(ctx: &mut WorldCtx<'_, '_>, index: usize, number
         } else {
             ORDER_BY_HEIGHT
         },
-        height: if object.on_map {
-            y + ALL_SCREENS
-        } else {
-            y - ALL_SCREENS
-        },
+        // The original sorts the figures by the raw whole-pixel y of their
+        // object, including across the map's upper edge.
+        height: i32::from(world_whole(object.y) as u16),
         x: x as i16,
         y: y as i16,
         x_part: x_part as u8,
@@ -330,21 +327,34 @@ pub fn world_show_picture(ctx: &mut WorldCtx<'_, '_>, index: usize, number: u16)
     world_show_picture_parts(ctx, index, number, count);
 }
 
-fn is_before(first: &ShownPicture, second: &ShownPicture) -> bool {
-    if first.order != second.order {
-        return first.order < second.order;
+/// Whether `new` goes before `existing` in the original's linked list.
+/// Normal figures skip those in front and are placed by height; the original
+/// compares against unsorted figures too, which lets a lower figure be placed
+/// behind a shadow when its y is not above the shadow's.
+fn goes_before(new: &ShownPicture, existing: &ShownPicture) -> bool {
+    match new.order {
+        ORDER_IN_FRONT => existing.order != ORDER_IN_FRONT,
+        ORDER_BY_HEIGHT => existing.order != ORDER_IN_FRONT && new.height > existing.height,
+        _ => false,
     }
-    first.order == ORDER_BY_HEIGHT && first.height > second.height
 }
 
 fn sort_shown(ctx: &mut WorldCtx<'_, '_>) {
     let count = ctx.world.shown_count.min(ctx.world.shown.len());
     for n in 1..count {
         let moved = ctx.world.shown[n];
+        if moved.order == ORDER_BEHIND {
+            continue;
+        }
         let mut to = n;
-        while to != 0 && is_before(&moved, &ctx.world.shown[to - 1]) {
-            ctx.world.shown[to] = ctx.world.shown[to - 1];
-            to -= 1;
+        for (place, existing) in ctx.world.shown[..n].iter().enumerate() {
+            if goes_before(&moved, existing) {
+                to = place;
+                break;
+            }
+        }
+        for place in (to..n).rev() {
+            ctx.world.shown[place + 1] = ctx.world.shown[place];
         }
         ctx.world.shown[to] = moved;
     }
@@ -375,11 +385,7 @@ fn add_sprite(ctx: &mut WorldCtx<'_, '_>, sprite: Sprite) {
 }
 
 fn lay_out(ctx: &mut WorldCtx<'_, '_>, of: &ShownPicture, x: i32, y: i32) {
-    let size = i32::from(if of.large {
-        ctx.picture.sprite_large
-    } else {
-        ctx.picture.sprite_small
-    });
+    const KEPT_BEFORE: i32 = 15;
     let first = ctx
         .tables
         .world_pictures
@@ -395,9 +401,11 @@ fn lay_out(ctx: &mut WorldCtx<'_, '_>, of: &ShownPicture, x: i32, y: i32) {
         };
         let left = x + i32::from(part.x);
         let top = y + i32::from(part.y);
-        if left <= first_col - size
+        // The original keeps a fixed 15 dots before the edge for both 16- and
+        // 32-dot sprites; a large sprite is therefore culled too early.
+        if left < first_col - KEPT_BEFORE
             || left > last_col
-            || top < first_line - size
+            || top < first_line - KEPT_BEFORE
             || top > last_line
         {
             continue;
@@ -567,5 +575,66 @@ mod tests {
         assert_eq!(ctx.world.shown_count, 2);
         assert_eq!(ctx.world.shown[1].parts, 1);
         assert_eq!(ctx.world.shown[0].tile, 0);
+    }
+
+    fn plain_shown(order: u8, height: i32, picture: u16) -> ShownPicture {
+        ShownPicture {
+            order,
+            height,
+            picture,
+            ..ShownPicture::default()
+        }
+    }
+
+    #[test]
+    fn sprites_sort_by_raw_object_y_and_normal_figures_can_lie_behind_shadows() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        ctx.world.shown[0] = plain_shown(ORDER_BEHIND, 100, 1);
+        ctx.world.shown[1] = plain_shown(ORDER_BY_HEIGHT, 50, 2);
+        ctx.world.shown[2] = plain_shown(ORDER_BY_HEIGHT, 1023, 3);
+        ctx.world.shown[3] = plain_shown(ORDER_BY_HEIGHT, 0, 4);
+        ctx.world.shown_count = 4;
+        sort_shown(&mut ctx);
+        assert_eq!(ctx.world.shown[0].picture, 3);
+        assert_eq!(ctx.world.shown[1].picture, 1);
+        assert_eq!(ctx.world.shown[2].picture, 2);
+        assert_eq!(ctx.world.shown[3].picture, 4);
+        // Raw y is what the original orders by, not the on-screen wrapped y.
+        let mut fixture2 = Fixture::new();
+        let mut ctx2 = fixture2.ctx(&tables);
+        ctx2.world.shown[0] = plain_shown(ORDER_BY_HEIGHT, 5, 10);
+        ctx2.world.shown[1] = plain_shown(ORDER_BY_HEIGHT, 1023, 11);
+        ctx2.world.shown_count = 2;
+        sort_shown(&mut ctx2);
+        assert_eq!(ctx2.world.shown[0].picture, 11);
+        assert_eq!(ctx2.world.shown[1].picture, 10);
+    }
+
+    #[test]
+    fn large_world_sprites_keep_the_original_fixed_left_and_top_margin() {
+        let mut fixture = Fixture::new();
+        let parts = [crate::data::tables::world::WorldPart {
+            x: -16,
+            y: 0,
+            ..crate::data::tables::world::WorldPart::default()
+        }];
+        let tables = WorldTables {
+            world_parts: &parts,
+            ..WorldTables::minimal()
+        };
+        let mut ctx = fixture.ctx(&tables);
+        let index = 0;
+        let mut object = ctx.world.world_objects[index];
+        world_put_object(&mut object, 0, 10);
+        object.on_map = false;
+        object.large = true;
+        ctx.world.world_objects[index] = object;
+        world_show_picture_parts(&mut ctx, index, 0, 1);
+        world_lay_out_sprites(&mut ctx);
+        // The original hides even a 32-dot sprite once its left edge is 16
+        // dots before the screen, leaving half of it still visible.
+        assert!(!ctx.picture.sprites.iter().any(|sprite| sprite.shown));
     }
 }

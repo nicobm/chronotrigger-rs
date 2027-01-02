@@ -173,6 +173,7 @@ mod tests {
             prices: vec![0; ITEMS],
             pieces_most: 5,
             piece_price: 30,
+            quotient: 5,
         };
         let mut host = Host {
             commands: Vec::new(),

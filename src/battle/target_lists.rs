@@ -241,5 +241,19 @@ mod tests {
         assert!(!state.fighters.any_enemy_falls);
     }
 
+    #[test]
+    fn enemy_choice_reads_places_zero_to_seven_for_fighter_numbers() {
+        let mut state = BattleState {
+            enemy_order_drawn: [5, 4, 3, 2, 1, 0, 7, 6],
+            ..BattleState::default()
+        };
+        state.chosen_targets.fighters[0] = (FIRST_ENEMY_CONST + 7) as u8;
+        state.chosen_targets.count = 1;
+        assert_eq!(state.first_drawn_target(), FIGHTER_NONE);
+        state.chosen_targets.fighters[0] = (FIRST_ENEMY_CONST + 4) as u8;
+        state.chosen_targets.count = 1;
+        assert_eq!(state.first_drawn_target(), (FIRST_ENEMY_CONST + 4) as u8);
+    }
+
     const FIRST_ENEMY_CONST: usize = 3;
 }

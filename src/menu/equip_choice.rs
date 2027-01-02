@@ -242,7 +242,9 @@ pub fn menu_equip_open_list(
                 if let Some(line) = state.lines.get_mut(CHOICE_LINES) {
                     line.runs = state.slide_table;
                 }
-                let first = text.wearable_items.first().copied().unwrap_or(0);
+                // The original's index is left over from earlier work and
+                // reads 37 places beyond the first thing.
+                let first = text.wearable_items.get(37).copied().unwrap_or(0);
                 host.menu_help_show(state, text, game, resources, first);
                 state.lines_on = LINES_OPEN;
                 menu_equip_hand_places(state, text, true);
@@ -477,6 +479,74 @@ mod tests {
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
         fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, _item: u8) {}
         fn menu_show_face(&mut self, _state: &mut MenuState, _picture: &mut Picture, _at: u16, _character: u8, _palette: u8) {}
+    }
+
+    struct HelpHost {
+        helped: Vec<u8>,
+    }
+    impl EquipHost for HelpHost {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
+        fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
+        fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
+        fn menu_sound_one(&mut self, _state: &mut MenuState) {}
+        fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
+        fn menu_task_stop(&mut self, _slots: u16) {}
+        fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, item: u8) {
+            self.helped.push(item);
+        }
+        fn menu_show_face(&mut self, _state: &mut MenuState, _picture: &mut Picture, _at: u16, _character: u8, _palette: u8) {}
+    }
+
+    #[test]
+    fn open_list_help_is_original_thing_thirty_seven_places_on() {
+        let mut resources = VideoResources::new();
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState {
+            equipment_place: ItemClass::Weapon as u8,
+            ..MenuTextState::default()
+        };
+        let mut game = Game::default();
+        let mut picture = Picture::new();
+        let mut facts = vec![ItemFacts::default(); 242];
+        for fact in facts.iter_mut().take(39).skip(1) {
+            fact.wearers = 0x80;
+        }
+        for place in 0..38usize {
+            game.bag_items[place] = (place + 1) as u8;
+            game.bag_counts[place] = 1;
+        }
+        let names = vec![[0u8; 11]; 242];
+        let blocks = BlockSet::from_parts(vec![0, 0], &[]);
+        let tables = EquipTables {
+            item_facts: &facts,
+            figure_raises: &[],
+            bare_hand_attack: &[],
+            item_names: &names,
+            place_names: &blocks,
+            element_pictures: &[],
+            element_colours: &[],
+        };
+        let mut host = HelpHost { helped: Vec::new() };
+        let mut chain = FlowChain::new();
+        for _ in 0..40 {
+            if menu_equip_open_list(
+                &mut chain,
+                &mut state,
+                &mut text,
+                &game,
+                &mut picture,
+                &mut resources,
+                &tables,
+                &mut host,
+            ) == Flow::Done
+            {
+                break;
+            }
+        }
+        assert_eq!(text.wearable_count, 38);
+        assert_eq!(host.helped.first().copied(), Some(38));
     }
 
     #[test]

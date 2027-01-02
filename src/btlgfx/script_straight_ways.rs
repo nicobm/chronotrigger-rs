@@ -94,6 +94,8 @@ pub fn start_line(context: &mut ScriptContext<'_>, number: usize, goal: Point) {
     let first = script_place_on_screen(from, context.bounds);
     let last = script_place_on_screen(goal, context.bounds);
     let mut way = battle_gfx_way_steps(first, last);
+    // Measuring a way left its length in the dash wait in the original.
+    context.ways.dash_wait = (context.ways.dash_wait & 0xFF00) | u16::from(way.longer as u8);
     let angle = battle_gfx_angle_between(first, last, context.data.quarter_directions);
     let mut mover = mover;
     mover.line_steps = way_at_speed(&mut way, u32::from(mover.speed), 1);

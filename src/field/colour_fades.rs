@@ -162,11 +162,13 @@ pub fn field_light_to_level(
 fn wave_strength(move_: &mut MovingColours) -> u8 {
     move_.level = move_.level.wrapping_add(move_.step);
     let level = if move_.level & 0x80 != 0 {
-        256u32 - u32::from(move_.level)
+        move_.level.wrapping_neg()
     } else {
-        u32::from(move_.level)
+        move_.level
     };
-    ((level * 2 * u32::from(move_.end_level)) >> 8) as u8
+    // The original multiplies by `(u8)(level << 1)`, so level 0x80 wraps to 0.
+    let scaled = level.wrapping_shl(1);
+    ((u32::from(scaled) * u32::from(move_.end_level)) >> 8) as u8
 }
 
 /// `FieldDarkWave`: darkens and lightens again without end.
@@ -178,24 +180,14 @@ pub fn field_dark_wave(
 ) {
     let strength = wave_strength(move_);
     let mut now = *move_;
-    now.level = 256u16.wrapping_sub(u16::from(strength)) as u8;
-    if strength == 0 {
-        field_colours_change(
-            state,
-            screen_colours,
-            shown_colours,
-            &now,
-            &mut show_plain,
-        );
-    } else {
-        field_colours_change(
-            state,
-            screen_colours,
-            shown_colours,
-            &now,
-            &mut show_darkened,
-        );
-    }
+    now.level = strength.wrapping_neg();
+    field_colours_change(
+        state,
+        screen_colours,
+        shown_colours,
+        &now,
+        &mut show_darkened,
+    );
 }
 
 /// `FieldLightWave`: lightens and darkens again without end.
@@ -266,5 +258,56 @@ mod tests {
         assert_ne!(shown[10], 0x7FFF);
         field_light_wave(&mut state, &mut screen, &mut shown, &mut light);
         assert_eq!(light.level, 64);
+
+        // A dark wave at strength 0 darkens to black rather than showing plain.
+        screen[10] = 0x7FFF;
+        shown[10] = 0x1234;
+        let mut dark = MovingColours {
+            kind: COLOURS_DARKEN,
+            first: 10,
+            count: 1,
+            step: 0,
+            level: 0,
+            end_level: 128,
+            ..MovingColours::default()
+        };
+        field_dark_wave(&mut state, &mut screen, &mut shown, &mut dark);
+        assert_eq!(shown[10], 0);
+
+        // A peak level of 0x80 scales to 0 strength in both waves.
+        let mut peak = MovingColours {
+            first: 10,
+            count: 1,
+            step: 1,
+            level: 0x7F,
+            end_level: 200,
+            ..MovingColours::default()
+        };
+        assert_eq!(wave_strength(&mut peak), 0);
+        assert_eq!(peak.level, 0x80);
+        screen[10] = 0x7FFF;
+        shown[10] = 0x1234;
+        let mut peak_dark = MovingColours {
+            first: 10,
+            count: 1,
+            step: 0,
+            level: 0x80,
+            end_level: 200,
+            ..MovingColours::default()
+        };
+        peak_dark.kind = COLOURS_DARKEN;
+        field_dark_wave(&mut state, &mut screen, &mut shown, &mut peak_dark);
+        assert_eq!(shown[10], 0);
+        let mut peak_light = MovingColours {
+            first: 10,
+            count: 1,
+            step: 0,
+            level: 0x80,
+            end_level: 200,
+            ..MovingColours::default()
+        };
+        peak_light.kind = crate::field::sprite_palettes::COLOURS_LIGHTEN;
+        field_light_wave(&mut state, &mut screen, &mut shown, &mut peak_light);
+        assert_eq!(shown[10], 0x7FFF);
     }
 }

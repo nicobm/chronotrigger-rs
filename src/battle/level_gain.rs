@@ -4,7 +4,7 @@ use crate::btlgfx::battle_state::{Fighter, ROW_FALLEN, STATE_FALLEN, WHO_NONE};
 use crate::btlgfx::figures::{FIGHTER_NONE, MEMBERS};
 use crate::battle::rules_tables::BattleTables;
 use crate::battle::state::{
-    BattleState, MOST_EXPERIENCE, MOST_FIGURE, MOST_HIT_POINTS, MOST_MAGIC_POINTS,
+    BattleState, MOST_FIGURE, MOST_HIT_POINTS, MOST_MAGIC_POINTS,
 };
 use crate::data::tables::items::{
     BattlePartyTables, GAIN_STEPS, GainStep, MOST_LEVEL,
@@ -30,12 +30,18 @@ fn grown(first: u8, growth: u8, level: u8) -> u8 {
 }
 
 fn add_experience(all: &mut u32, gained: u32) {
-    let sum = u64::from(*all) + u64::from(gained);
-    *all = if sum < u64::from(MOST_EXPERIENCE) {
-        sum as u32
-    } else {
-        MOST_EXPERIENCE
-    };
+    // Original bug: the 24-bit limit 9999999 (0x98967F) was held to byte by
+    // byte; an overflow could be left above the limit or come out below it.
+    let low_sum = (*all & 0xFFFF) + (gained & 0xFFFF);
+    let mut low = low_sum & 0xFFFF;
+    let mut high = ((*all >> 16) & 0xFF) + u32::from(low_sum > 0xFFFF);
+    if high >= 0x98 {
+        high = 0x98;
+        if low >= 0x9680 {
+            low = 0x967F;
+        }
+    }
+    *all = ((high & 0xFF) << 16) | low;
 }
 
 fn raise_fighter_points(fighter: &mut Fighter, number: u8, level: u8, party: &BattlePartyTables) {
@@ -121,7 +127,7 @@ fn raise_reserve_points(character: &mut GameCharacter, level: u8, party: &Battle
 
 fn spend_reserve_experience(
     character: &mut GameCharacter,
-    mut in_hand: u32,
+    in_hand: u32,
     party: &BattlePartyTables,
 ) -> u8 {
     let number = character.number;
@@ -130,19 +136,18 @@ fn spend_reserve_experience(
         .get(usize::from(number))
         .copied()
         .unwrap_or_default();
-    let mut gained = 0u8;
-    while u32::from(character.level) < MOST_LEVEL as u32
+    // Original bug: a character waiting outside the battle got only one level
+    // and the rest of his share was lost.
+    if u32::from(character.level) < MOST_LEVEL as u32
         && in_hand >= u32::from(character.experience_wanted)
     {
         character.level = character.level.saturating_add(1);
         let level = character.level;
-        in_hand -= u32::from(character.experience_wanted);
         character.experience_wanted = party
             .experience_for_level
             .get(usize::from(level))
             .copied()
             .unwrap_or(0);
-        gained = gained.wrapping_add(1);
         raise_reserve_points(character, level, party);
         let first = character.raised;
         character.abilities.power = grown(first.power, growth.power, level);
@@ -152,13 +157,17 @@ fn spend_reserve_experience(
         character.abilities.magic = grown(first.magic, growth.magic, level);
         character.abilities.magic_defence =
             grown(first.magic_defence, growth.magic_defence, level);
-    }
-    character.experience_wanted = if u32::from(character.level) < MOST_LEVEL as u32 {
-        (u32::from(character.experience_wanted).saturating_sub(in_hand)) as u16
-    } else {
+        1
+    } else if u32::from(character.level) < MOST_LEVEL as u32 && in_hand < u32::from(character.experience_wanted) {
+        character.experience_wanted =
+            (u32::from(character.experience_wanted) - in_hand) as u16;
         0
-    };
-    gained
+    } else {
+        if usize::from(character.level) >= MOST_LEVEL {
+            character.experience_wanted = 0;
+        }
+        0
+    }
 }
 
 impl BattleState {
@@ -206,6 +215,7 @@ impl BattleState {
 #[cfg(test)]
 #[allow(clippy::field_reassign_with_default)]
 mod tests {
+    use super::add_experience;
     use crate::battle::rules_tables::BattleTables;
     use crate::battle::state::BattleState;
     use crate::data::tables::items::{
@@ -270,5 +280,58 @@ mod tests {
         assert_eq!(game.characters[0].experience, 15);
         assert_eq!(game.characters[0].level, 2);
         assert_eq!(game.characters[0].abilities.power, 11);
+    }
+
+    #[test]
+    fn reserve_character_gains_only_one_level_and_loses_the_rest() {
+        use crate::data::tables::items::{
+            Abilities as ItemAbilities, BattlePartyTables, GAIN_STEPS, GainStep, OWN_TECHNIQUES,
+            TechniqueGroup, TechniqueRecord,
+        };
+        let mut state = BattleState::default();
+        state.who_stands[0] = 0;
+        state.member_place_of[0] = 0;
+        state.fighters.fighters[0].number = 0;
+        state.spoils.experience = 100;
+        let mut game = Game::default();
+        game.joined = 0xC0;
+        game.characters[0].number = 0;
+        game.characters[1].number = 1;
+        game.characters[1].level = 1;
+        game.characters[1].experience_wanted = 10;
+        game.characters[1].raised.power = 10;
+        let mut party = BattlePartyTables {
+            hit_point_gains: vec![[GainStep { last_level: 0, gain: 5 }; GAIN_STEPS]; 7],
+            magic_point_gains: vec![[GainStep { last_level: 0, gain: 1 }; GAIN_STEPS]; 7],
+            growth_of_characters: vec![ItemAbilities { power: 100, ..ItemAbilities::default() }; 7],
+            experience_for_level: vec![10; 100],
+            points_for_technique: vec![[0u16; OWN_TECHNIQUES]; 7],
+            ..BattlePartyTables::default()
+        };
+        party.experience_for_level[2] = 500;
+        let techniques = vec![TechniqueRecord::default(); 124];
+        let groups = vec![TechniqueGroup::default(); 30];
+        let tables = BattleTables {
+            techniques: &techniques,
+            technique_groups: &groups,
+            ..BattleTables::default()
+        };
+        state.battle_share_rewards(&mut game, &party, &tables);
+        // share is 100*15/20 = 75; enough for level 2, but only one level is
+        // granted and its remainder is lost
+        assert_eq!(game.characters[1].experience, 75);
+        assert_eq!(game.characters[1].level, 2);
+        assert_eq!(game.characters[1].experience_wanted, 500);
+        assert_eq!(game.characters[1].abilities.power, 11);
+    }
+
+    #[test]
+    fn experience_limit_is_clamped_byte_by_byte_as_original() {
+        let mut all = 0x98u32 << 16 | 0x967Eu32;
+        add_experience(&mut all, 2);
+        assert_eq!(all, 0x98967F);
+        let mut above = 0x99u32 << 16;
+        add_experience(&mut above, 0);
+        assert_eq!(above, 0x980000);
     }
 }

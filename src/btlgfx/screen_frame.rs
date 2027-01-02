@@ -211,22 +211,17 @@ pub fn battle_gfx_limit_colour_changes(
         return;
     }
     for move_ in moving_colours.iter_mut().skip(BATTLE_MOVES) {
-        let turn = move_.kind == crate::data::tables::field::ColourMove::TurnLeft as u8
-            || move_.kind == crate::data::tables::field::ColourMove::TurnRight as u8;
-        let limit = i32::from(special_enemy.first_colour) - i32::from(turn);
+        // The original compared the plain 8-bit end of a move with the
+        // enemy's first colour; it did not allow for a turn having one more
+        // colour than its count says, so a turn ending right before the
+        // enemy's colours still drew the enemy's first one in.
+        let limit = i32::from(special_enemy.first_colour);
         let first = i32::from(move_.first);
-        let end = first + i32::from(move_.count);
+        let end = i32::from(move_.first.wrapping_add(move_.count));
         if move_.kind == 0 || first >= SPRITE_COLOURS as i32 || end <= limit {
             continue;
         }
-        move_.count = if first < limit {
-            (limit - first) as u8
-        } else {
-            0
-        };
-        if move_.count == 0 {
-            move_.kind = 0;
-        }
+        move_.count = special_enemy.first_colour.wrapping_sub(move_.first);
     }
 }
 
@@ -808,7 +803,14 @@ mod tests {
             first_colour: 110,
         };
         battle_gfx_limit_colour_changes(&special, &mut moving);
-        assert_eq!(moving[BATTLE_MOVES].count, 9);
+        assert_eq!(moving[BATTLE_MOVES].count, 10);
+        // A turn that ends right before the enemy's own colours keeps its
+        // count in the original, and so still draws the first one in.
+        moving[BATTLE_MOVES].kind = 3;
+        moving[BATTLE_MOVES].first = 100;
+        moving[BATTLE_MOVES].count = 10;
+        battle_gfx_limit_colour_changes(&special, &mut moving);
+        assert_eq!(moving[BATTLE_MOVES].count, 10);
 
         let mut resources = VideoResources::new();
         let art = BattleArt::new(&mut resources);

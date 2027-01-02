@@ -7,8 +7,8 @@ use crate::field::object_ahead::{object_column, object_row};
 use crate::field::object_shown::object_sprites_clear;
 use crate::field::{
     party_object, FieldMap, FieldObject, FieldState, CHOICE_NONE, DIALOGUE_BOTTOM, DIALOGUE_NONE,
-    DIALOGUE_TOP, LAYER_3, NO_OBJECT, OWN_SCRIPT_GATHER, PARTY_IS_THERE, PARTY_ONE_GOES,
-    PARTY_TWO_GO, SCRIPT_BYTES,
+    DIALOGUE_TOP, LAYER_3, NO_OBJECT, OWN_SCRIPT_PUSH, OWN_SCRIPT_WALK, OWN_SCRIPT_WALK_APART,
+    PARTY_IS_THERE, PARTY_ONE_GOES, PARTY_TWO_GO,
 };
 use crate::input::pads::{PadButtons, WORK_EXCHANGE, WORK_MENU};
 use crate::menu::menu_open::MENU_GAME_BEGINS;
@@ -71,8 +71,8 @@ pub trait FieldMenuTripHost {
 }
 
 /// `FieldLeaveForMenu`: gets the field ready for a menu: the leader's tile
-/// and facing are kept.
-pub fn field_leave_for_menu(state: &FieldState, game: &mut Game) {
+/// and facing are kept, and the party's places for the next party.
+pub fn field_leave_for_menu(state: &mut FieldState, game: &mut Game) {
     if let Some(index) = party_object(state, 0)
         && let Some(leader) = state.field_objects.get(index)
     {
@@ -80,20 +80,60 @@ pub fn field_leave_for_menu(state: &FieldState, game: &mut Game) {
         game.arrival.y = object_row(leader);
         game.arrival.facing = leader.facing;
     }
+    let mut kept = [None; PARTY];
+    for (member, slot) in kept.iter_mut().enumerate() {
+        if let Some(index) = party_object(state, member)
+            && let Some(object) = state.field_objects.get(index)
+        {
+            *slot = Some((
+                object.x,
+                object.y,
+                object.upper_priority,
+                object.lower_priority,
+            ));
+        }
+    }
+    for (member, entry) in kept.into_iter().enumerate() {
+        let Some((x, y, upper, lower)) = entry else {
+            continue;
+        };
+        if let Some(slot) = state.field_party.kept_x.get_mut(member) {
+            *slot = x;
+        }
+        if let Some(slot) = state.field_party.kept_y.get_mut(member) {
+            *slot = y;
+        }
+        if let Some(slot) = state.field_party.kept_upper.get_mut(member) {
+            *slot = upper;
+        }
+        if let Some(slot) = state.field_party.kept_lower.get_mut(member) {
+            *slot = lower;
+        }
+    }
 }
 
 fn load_script(state: &mut FieldState, game: &Game, host: &mut dyn FieldMenuTripHost) {
-    let start = OWN_SCRIPT_GATHER as usize;
-    let tail = state
-        .script_data
-        .get(start..SCRIPT_BYTES)
-        .map(<[u8]>::to_vec)
-        .unwrap_or_default();
+    const WORDS: [usize; 4] = [
+        OWN_SCRIPT_WALK as usize + 8,
+        OWN_SCRIPT_WALK as usize + OWN_SCRIPT_WALK_APART as usize + 8,
+        OWN_SCRIPT_WALK as usize + 2 * OWN_SCRIPT_WALK_APART as usize + 8,
+        OWN_SCRIPT_PUSH as usize + 1,
+    ];
+    let mut kept = [0u16; 4];
+    for (n, &at) in WORDS.iter().enumerate() {
+        let low = state.script_data.get(at).copied().unwrap_or(0);
+        let high = state.script_data.get(at + 1).copied().unwrap_or(0);
+        kept[n] = u16::from_le_bytes([low, high]);
+    }
     host.event_load_script(state, game);
-    if let Some(dest) = state.script_data.get_mut(start..SCRIPT_BYTES)
-        && dest.len() == tail.len()
-    {
-        dest.copy_from_slice(&tail);
+    for (n, &at) in WORDS.iter().enumerate() {
+        let bytes = kept[n].to_le_bytes();
+        if let Some(slot) = state.script_data.get_mut(at) {
+            *slot = bytes[0];
+        }
+        if let Some(slot) = state.script_data.get_mut(at + 1) {
+            *slot = bytes[1];
+        }
     }
 }
 
@@ -148,30 +188,6 @@ pub fn field_come_back_from_menu(
     end_gathering(state);
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct MemberPlace {
-    there: bool,
-    x: u16,
-    y: u16,
-    upper_priority: u8,
-    lower_priority: u8,
-}
-
-fn place_of(state: &FieldState, member: usize) -> MemberPlace {
-    let Some(object) = party_object(state, member)
-        .and_then(|index| state.field_objects.get(index))
-    else {
-        return MemberPlace::default();
-    };
-    MemberPlace {
-        there: true,
-        x: object.x,
-        y: object.y,
-        upper_priority: object.upper_priority,
-        lower_priority: object.lower_priority,
-    }
-}
-
 /// `FieldTakeNewParty`: if the menu has changed who is in the party, starts
 /// the characters' objects anew and puts the new members where the old ones
 /// stood.
@@ -185,11 +201,6 @@ pub fn field_take_new_party(
     if game.march.get(0..known.len()) == Some(&known[..]) {
         return;
     }
-    let places = [
-        place_of(state, 0),
-        place_of(state, 1),
-        place_of(state, 2),
-    ];
     let trail_places = state.field_party.trail_places;
     const ORDER: [u8; CHARACTERS] = [
         CharacterNumber::Crono as u8,
@@ -217,24 +228,32 @@ pub fn field_take_new_party(
         state.field_party.known.copy_from_slice(march);
     }
     for member in 0..PARTY {
-        let place = if places.get(member).is_some_and(|place| place.there) {
-            places[member]
-        } else {
-            places[0]
-        };
         if !member_there(game, member)
             && let Some(slot) = state.field_party.members.get_mut(member)
         {
             *slot = NO_OBJECT;
         }
-        if let Some(index) = party_object(state, member)
-            && place.there
-            && let Some(object) = state.field_objects.get_mut(index)
-        {
-            object.x = place.x;
-            object.y = place.y;
-            object.upper_priority = place.upper_priority;
-            object.lower_priority = place.lower_priority;
+        if let Some(index) = party_object(state, member) {
+            let x = state.field_party.kept_x.get(member).copied().unwrap_or(0);
+            let y = state.field_party.kept_y.get(member).copied().unwrap_or(0);
+            let upper = state
+                .field_party
+                .kept_upper
+                .get(member)
+                .copied()
+                .unwrap_or(0);
+            let lower = state
+                .field_party
+                .kept_lower
+                .get(member)
+                .copied()
+                .unwrap_or(0);
+            if let Some(object) = state.field_objects.get_mut(index) {
+                object.x = x;
+                object.y = y;
+                object.upper_priority = upper;
+                object.lower_priority = lower;
+            }
         }
     }
     state.field_party.trail_places = trail_places;
@@ -276,6 +295,10 @@ fn visit(
                     host,
                 );
                 field_take_new_party(state, game, battle_request, host);
+                if state.field_requests.menu {
+                    state.field_requests.menu = false;
+                    state.field_requests.menu_done = true;
+                }
                 object_sprites_clear(state);
                 at = SHOW;
             }
@@ -443,7 +466,7 @@ const _: () = {
 mod tests {
     use super::*;
     use crate::field::{
-        Arrival, FACE_DOWN, FieldObject, DIALOGUE_OPENS, DIALOGUE_WAITS,
+        Arrival, FACE_DOWN, FieldObject, DIALOGUE_OPENS, DIALOGUE_WAITS, OWN_SCRIPT_GATHER,
     };
     use crate::system::game::NOBODY as MARCH_NOBODY;
 
@@ -486,8 +509,8 @@ mod tests {
         }
         fn event_load_script(&mut self, state: &mut FieldState, _game: &Game) {
             self.calls.push("load_script");
-            if let Some(slot) = state.script_data.get_mut(OWN_SCRIPT_GATHER as usize) {
-                *slot = 0;
+            if let Some(tail) = state.script_data.get_mut(OWN_SCRIPT_GATHER as usize..) {
+                tail.fill(0);
             }
         }
         fn event_run_place_script(
@@ -574,11 +597,13 @@ mod tests {
             y: 0,
             facing: 0,
         };
-        field_leave_for_menu(&state, &mut game);
+        field_leave_for_menu(&mut state, &mut game);
         assert_eq!(game.arrival.place, 12);
         assert_eq!(game.arrival.x, 3);
         assert_eq!(game.arrival.y, 4);
         assert_eq!(game.arrival.facing, FACE_DOWN);
+        assert_eq!(state.field_party.kept_x[0], 0x0312);
+        assert_eq!(state.field_party.kept_y[0], 0x0423);
     }
 
     #[test]
@@ -587,6 +612,15 @@ mod tests {
         state.field_screen.waves[LAYER_3] = true;
         state.script_data[OWN_SCRIPT_GATHER as usize] = 0xAA;
         state.script_data[OWN_SCRIPT_GATHER as usize + 1] = 0xBB;
+        state.script_data[OWN_SCRIPT_WALK as usize + 8] = 0x11;
+        state.script_data[OWN_SCRIPT_WALK as usize + 9] = 0x22;
+        state.script_data[OWN_SCRIPT_WALK as usize + 11] = 0xCC;
+        state.script_data[OWN_SCRIPT_WALK as usize + OWN_SCRIPT_WALK_APART as usize + 8] = 0x33;
+        state.script_data[OWN_SCRIPT_WALK as usize + OWN_SCRIPT_WALK_APART as usize + 9] = 0x44;
+        state.script_data[OWN_SCRIPT_WALK as usize + 2 * OWN_SCRIPT_WALK_APART as usize + 8] = 0x55;
+        state.script_data[OWN_SCRIPT_WALK as usize + 2 * OWN_SCRIPT_WALK_APART as usize + 9] = 0x66;
+        state.script_data[OWN_SCRIPT_PUSH as usize + 1] = 0x77;
+        state.script_data[OWN_SCRIPT_PUSH as usize + 2] = 0x88;
         state.field_party.large_object = 3;
         state.dialogue.step = DIALOGUE_WAITS;
         state.field_party.gathering = PARTY_TWO_GO;
@@ -622,8 +656,31 @@ mod tests {
         );
         assert_eq!(host.pose_make, vec![3]);
         assert!(state.field_screen.waves[LAYER_3]);
-        assert_eq!(state.script_data[OWN_SCRIPT_GATHER as usize], 0xAA);
-        assert_eq!(state.script_data[OWN_SCRIPT_GATHER as usize + 1], 0xBB);
+        // Only the four kept words survive; the rest of the own scripts and
+        // the facing byte are reloaded.
+        assert_eq!(state.script_data[OWN_SCRIPT_GATHER as usize], 0);
+        assert_eq!(state.script_data[OWN_SCRIPT_GATHER as usize + 1], 0);
+        assert_eq!(state.script_data[OWN_SCRIPT_WALK as usize + 8], 0x11);
+        assert_eq!(state.script_data[OWN_SCRIPT_WALK as usize + 9], 0x22);
+        assert_eq!(state.script_data[OWN_SCRIPT_WALK as usize + 11], 0);
+        assert_eq!(
+            state.script_data[OWN_SCRIPT_WALK as usize + OWN_SCRIPT_WALK_APART as usize + 8],
+            0x33
+        );
+        assert_eq!(
+            state.script_data[OWN_SCRIPT_WALK as usize + OWN_SCRIPT_WALK_APART as usize + 9],
+            0x44
+        );
+        assert_eq!(
+            state.script_data[OWN_SCRIPT_WALK as usize + 2 * OWN_SCRIPT_WALK_APART as usize + 8],
+            0x55
+        );
+        assert_eq!(
+            state.script_data[OWN_SCRIPT_WALK as usize + 2 * OWN_SCRIPT_WALK_APART as usize + 9],
+            0x66
+        );
+        assert_eq!(state.script_data[OWN_SCRIPT_PUSH as usize + 1], 0x77);
+        assert_eq!(state.script_data[OWN_SCRIPT_PUSH as usize + 2], 0x88);
         assert_eq!(state.dialogue.step, DIALOGUE_OPENS);
         let follower = &state.field_objects[1];
         assert_eq!(follower.x, 0x1234);
@@ -655,6 +712,7 @@ mod tests {
             lower_priority: 4,
             ..FieldObject::default()
         };
+        field_leave_for_menu(&mut state, &mut game);
         game.march[1] = MARCH_NOBODY | 1;
         game.march[2] = MARCH_NOBODY | 2;
         field_take_new_party(&mut state, &mut game, &mut battle_request, &mut host);
@@ -665,6 +723,53 @@ mod tests {
         assert_eq!(state.field_objects[0].x, 0x0100);
         assert_eq!(state.field_objects[0].y, 0x0200);
         assert_eq!(state.field_objects[0].upper_priority, 3);
+    }
+
+    #[test]
+    fn new_party_uses_stale_kept_places_for_empty_slots() {
+        let mut state = FieldState {
+            object_count: 4,
+            ..FieldState::default()
+        };
+        let mut game = Game::default();
+        state.field_party.members = [0, 1, 2];
+        state.field_objects[0] = FieldObject {
+            x: 0x0100,
+            y: 0x0200,
+            ..FieldObject::default()
+        };
+        state.field_objects[1] = FieldObject {
+            x: 0x0300,
+            y: 0x0400,
+            ..FieldObject::default()
+        };
+        state.field_objects[2] = FieldObject {
+            x: 0x7777,
+            y: 0x6666,
+            upper_priority: 5,
+            lower_priority: 6,
+            ..FieldObject::default()
+        };
+        // First trip records every slot, including slot 2's stale place.
+        field_leave_for_menu(&mut state, &mut game);
+        // Second trip has slot 2 empty, so its kept place is not overwritten.
+        state.field_party.members = [0, 1, NO_OBJECT];
+        state.field_objects[0].x = 0x0123;
+        state.field_objects[1].x = 0x0456;
+        field_leave_for_menu(&mut state, &mut game);
+        assert_eq!(state.field_party.kept_x[2], 0x7777);
+        // A new member in slot 2 gets that stale place, not the leader's.
+        state.field_party.members = [0, 1, 3];
+        state.field_objects[3] = FieldObject::default();
+        state.field_party.known = [9, 9, 9];
+        game.march[0..3].copy_from_slice(&[0, 1, 2]);
+        let mut host = make_host();
+        let mut battle_request = BattleRequest::default();
+        field_take_new_party(&mut state, &mut game, &mut battle_request, &mut host);
+        assert_eq!(state.field_objects[3].x, 0x7777);
+        assert_eq!(state.field_objects[3].y, 0x6666);
+        assert_eq!(state.field_objects[3].upper_priority, 5);
+        assert_eq!(state.field_objects[3].lower_priority, 6);
     }
 
     #[test]
@@ -721,6 +826,26 @@ mod tests {
         assert_eq!(flow, Flow::Done);
         assert_eq!(state.field_leaves.way, WAY_PLACE);
         assert!(!host.calls.contains(&"show"));
+
+        // Opening the exchange also marks a script menu request done.
+        let mut state = FieldState::default();
+        state.field_requests.menu = true;
+        let mut host = make_host();
+        let mut chain = FlowChain::new();
+        let mut field_map = FieldMap::default();
+        let mut battle_request = BattleRequest::default();
+        let _ = chain.run(|chain| {
+            field_open_exchange(
+                chain,
+                &mut state,
+                &mut game,
+                &mut field_map,
+                &mut battle_request,
+                &mut host,
+            )
+        });
+        assert!(!state.field_requests.menu);
+        assert!(state.field_requests.menu_done);
     }
 
     #[test]

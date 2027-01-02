@@ -355,10 +355,10 @@ pub fn battle_gfx_show_state(context: &mut FighterStatesContext<'_>, fighter: us
     if let Some(slot) = context.figures.glow_step.get_mut(fighter) {
         *slot = 0;
     }
-    if !has_fallen(context, fighter)
-        && !falls_now(&context.gfx.figures, fighter)
-        && let Some(slot) = context.figures.is_out.get_mut(fighter)
-    {
+    // The original cleared a fighter's out mark whenever his way of showing
+    // changed, even when he was fallen, so that he could be aimed at again
+    // for a moment after an action.
+    if let Some(slot) = context.figures.is_out.get_mut(fighter) {
         *slot = false;
     }
     let way = if usize::from(wanted) < STATE_LOOKS {

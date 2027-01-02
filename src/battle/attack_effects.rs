@@ -430,5 +430,41 @@ mod tests {
         state.fighters.fighters[1].hp = 5;
         state.battle_added_effects(&mut attack, &game, &effects, 0, &numbers);
         assert_eq!(state.fighters.fighters[1].hp, 0);
-            }
+    }
+
+    #[test]
+    fn kept_effect_quirks_clock_state_and_one_hit_point_follow_original() {
+        let mut state = BattleState::default();
+        let mut game = Game::default();
+        let mut attack = Attack {
+            actor: 0,
+            target: 1,
+            ..Attack::default()
+        };
+        for seconds in [3u8, 4, 5, 6] {
+            attack.points = 16;
+            game.time.seconds = seconds;
+            state.by_clock(&mut attack, &game);
+            assert_eq!(attack.points, 16);
+        }
+        let numbers = vec![100u8; 256];
+        state.random_state(&attack, 0, &numbers);
+        let states = state.fighters.fighters[1].states[ROW_AILMENTS];
+        assert_eq!(
+            states & (STATE_POISONED | STATE_SLOW | STATE_CONFUSED),
+            STATE_POISONED | STATE_SLOW | STATE_CONFUSED
+        );
+        let mut effects = vec![AddedEffect::default(); ADDED_EFFECTS];
+        effects[0] = AddedEffect {
+            kind: EFFECT_ALL_BUT_ONE,
+            chance: 100,
+            ..AddedEffect::default()
+        };
+        state.fighters.fighters[1].hp = 10;
+        attack.points = 5;
+        attack.effect = 0;
+        state.battle_added_effects(&mut attack, &game, &effects, 0, &numbers);
+        assert!(state.barriers_passed);
+        assert_eq!(attack.points, 9);
+    }
 }

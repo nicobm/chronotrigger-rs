@@ -33,21 +33,33 @@ pub fn battle_gfx_draw_line_window(
     };
     let slope = battle_gfx_slope((x - MIDDLE_ACROSS) as f32, (y - MIDDLE_DOWN) as f32);
     if y == MIDDLE_DOWN {
-        let above = x > MIDDLE_ACROSS;
-        windows.window_rows_fill(
-            window,
-            bounds.first_line,
-            MIDDLE_DOWN,
-            if above { edge_whole() } else { edge_nothing() },
-            bounds,
-        );
-        windows.window_rows_fill(
-            window,
-            MIDDLE_DOWN,
-            bounds.last_line + 1,
-            if above { edge_nothing() } else { edge_whole() },
-            bounds,
-        );
+        if x > MIDDLE_ACROSS {
+            // A line straight to the right (direction 0) only writes the
+            // lower half as not covered; the upper half keeps whatever shape
+            // this table had before.
+            windows.window_rows_fill(
+                window,
+                MIDDLE_DOWN,
+                bounds.last_line + 1,
+                edge_nothing(),
+                bounds,
+            );
+        } else {
+            windows.window_rows_fill(
+                window,
+                bounds.first_line,
+                MIDDLE_DOWN,
+                edge_nothing(),
+                bounds,
+            );
+            windows.window_rows_fill(
+                window,
+                MIDDLE_DOWN,
+                bounds.last_line + 1,
+                edge_whole(),
+                bounds,
+            );
+        }
         return;
     }
     for line in bounds.first_line..=bounds.last_line {
@@ -95,9 +107,17 @@ mod tests {
             ..BattleBounds::default()
         };
         let mut windows = BattleWindows::default();
+        let stale = crate::btlgfx::screen::window_straight(crate::video::picture::WindowEdge {
+            left: 7.0,
+            right: 9.0,
+        });
+        if let Some(row) = windows.window_row_mut(0, 111) {
+            *row = stale;
+        }
         windows.slanting_line.border = Point { x: 200, y: 112 };
         battle_gfx_draw_line_window(&mut windows, 0, bounds);
-        assert_eq!(windows.window_row(0, 111), Some(&crate::btlgfx::screen::window_straight(edge_whole())));
+        // Straight to the right: the upper half keeps the shape it had.
+        assert_eq!(windows.window_row(0, 111), Some(&stale));
         assert_eq!(windows.window_row(0, 112), Some(&crate::btlgfx::screen::window_straight(edge_nothing())));
         windows.slanting_line.border = Point { x: 50, y: 112 };
         battle_gfx_draw_line_window(&mut windows, 0, bounds);

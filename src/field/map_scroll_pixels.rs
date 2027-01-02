@@ -6,6 +6,32 @@ use crate::field::{
 
 const WAVE_LINES_A_DOT: i32 = 4;
 
+fn half_steps(place: &mut i32, step: &mut u8, count: i32) {
+    if count >= 0 {
+        for _ in 0..count {
+            if *step == 0x1F {
+                *step = 0;
+            } else {
+                *step = step.wrapping_add(1);
+            }
+            if *step & 1 == 0 {
+                *place = place.wrapping_add(1);
+            }
+        }
+    } else {
+        for _ in 0..count.unsigned_abs() {
+            if *step == 0 {
+                *step = 0x1F;
+            } else {
+                *step = step.wrapping_sub(1);
+            }
+            if *step & 1 == 0 {
+                *place = place.wrapping_sub(1);
+            }
+        }
+    }
+}
+
 /// `MapScrollLayers`: scrolls the three layers by the dots worked out for
 /// them.
 pub fn map_scroll_layers(
@@ -19,8 +45,17 @@ pub fn map_scroll_layers(
         let Some(of) = field_map.layers.get_mut(layer) else {
             continue;
         };
-        of.x = of.x.wrapping_add(dots_x[layer]);
-        of.y = of.y.wrapping_add(dots_y[layer]);
+        if of.half_speed {
+            let mut place_x = of.x >> 1;
+            let mut place_y = of.y >> 1;
+            half_steps(&mut place_x, &mut of.half_step_x, dots_x[layer]);
+            half_steps(&mut place_y, &mut of.half_step_y, dots_y[layer]);
+            of.x = place_x.wrapping_mul(2);
+            of.y = place_y.wrapping_mul(2);
+        } else {
+            of.x = of.x.wrapping_add(dots_x[layer]);
+            of.y = of.y.wrapping_add(dots_y[layer]);
+        }
         field_screen.scroll_x[layer] = of.x_dots();
         field_screen.scroll_y[layer] = of.y_dots();
     }
@@ -72,5 +107,33 @@ mod tests {
         assert_eq!(screen.scroll_x[2], -2);
         assert_eq!(screen.wave_line, 242);
         assert_eq!(host.waiting, 1);
+    }
+
+    #[test]
+    fn half_speed_step_parity_matches_the_original_drift() {
+        let mut map = FieldMap::default();
+        map.layers[1] = MapLayer {
+            half_speed: true,
+            ..MapLayer::default()
+        };
+        let mut screen = FieldScreen::default();
+        let mut host = Host { waiting: 0 };
+        let steps = [0, 1, 0];
+        map_scroll_layers(&mut map, &mut screen, &steps, &[0; 3], &mut host);
+        // Forward one half-step from 0 leaves step 1 and no whole dot.
+        assert_eq!(map.layers[1].x_dots(), 0);
+        map_scroll_layers(&mut map, &mut screen, &[0, -1, 0], &[0; 3], &mut host);
+        // Back one half-step from 1 lands on 0 and decrements: display is -1.
+        assert_eq!(map.layers[1].x_dots(), -1);
+        // Forward from 31 wraps to 0 and increments.
+        map.layers[1].half_step_x = 0x1F;
+        map.layers[1].x = 0;
+        map_scroll_layers(&mut map, &mut screen, &[0, 1, 0], &[0; 3], &mut host);
+        assert_eq!(map.layers[1].x_dots(), 1);
+        // Back from 0 wraps to 31 and does not decrement.
+        map.layers[1].half_step_x = 0;
+        map.layers[1].x = 0;
+        map_scroll_layers(&mut map, &mut screen, &[0, -1, 0], &[0; 3], &mut host);
+        assert_eq!(map.layers[1].x_dots(), 0);
     }
 }

@@ -151,6 +151,9 @@ fn start_objects(
     state.field_party.sending = PARTY_STAYS;
     state.field_party.gathering = PARTY_STAYS;
     state.field_party.trail = [crate::field::TrailStep::default(); crate::field::TRAIL_STEPS];
+    state.script_queue_first = NO_OBJECT;
+    state.script_queue_last = NO_OBJECT;
+    state.script_queue_next.fill(NO_OBJECT);
     let count = usize::from(state.object_count);
     for (n, object) in state.field_objects.iter_mut().enumerate() {
         *object = new_object(n < count);

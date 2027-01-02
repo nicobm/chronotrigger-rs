@@ -18,38 +18,43 @@ pub fn object_direction_to(
     to: TileSpot,
     quarter_directions: &[[u8; QUARTER_STEPS]],
 ) -> u8 {
-    let mut across = i32::from(to.column as i8) - i32::from(from.column as i8);
-    let mut down = i32::from(to.row as i8) - i32::from(from.row as i8);
-    let left = across < 0;
-    let up = down < 0;
+    let mut across = to.column.wrapping_sub(from.column);
+    let left = to.column < from.column;
     if left {
-        across = -across;
+        across = across.wrapping_neg();
     }
+    let mut down = to.row.wrapping_sub(from.row);
+    let up = to.row < from.row;
     if up {
-        down = -down;
+        down = down.wrapping_neg();
     }
-    while across >= QUARTER_STEPS as i32 || down >= QUARTER_STEPS as i32 {
-        across >>= 1;
-        down >>= 1;
-    }
-    let table = |row: i32, column: i32| -> u8 {
-        quarter_directions
-            .get(row as usize)
-            .and_then(|line| line.get(column as usize))
-            .copied()
-            .unwrap_or(0)
-    };
-    if left == up {
-        let base = if up { HALF_TURN } else { 0 };
-        base.wrapping_add(table(down, across))
+    let (d1, d2, base) = if left == up {
+        (across, down, if up { HALF_TURN } else { 0 })
     } else {
-        let base = if up {
-            HALF_TURN.wrapping_add(QUARTER)
-        } else {
-            QUARTER
-        };
-        base.wrapping_add(table(across, down))
-    }
+        (
+            down,
+            across,
+            if up {
+                HALF_TURN.wrapping_add(QUARTER)
+            } else {
+                QUARTER
+            },
+        )
+    };
+    let (column, row) = if d1 & 0x40 != 0 || d2 & 0x40 != 0 {
+        ((d1 & 0x7F) >> 2, (d2 & 0x7C) >> 2)
+    } else if d1 & 0x20 != 0 || d2 & 0x20 != 0 {
+        ((d1 & 0x3F) >> 1, (d2 & 0x3E) >> 1)
+    } else {
+        (d1 & 0x1F, d2 & 0x1F)
+    };
+    let value = quarter_directions
+        .get(usize::from(row))
+        .and_then(|line| line.get(usize::from(column)))
+        .copied()
+        .unwrap_or(0);
+    let _ = QUARTER_STEPS;
+    base.wrapping_add(value)
 }
 
 fn sine_times_speed(direction: u8, speed: u8, sine_table: &[i8]) -> i8 {
@@ -183,6 +188,16 @@ mod tests {
         let from = TileSpot { column: 0, row: 0 };
         let to = TileSpot { column: 1, row: 0 };
         assert_eq!(object_direction_to(from, to, &table), 7);
+        // Original unsigned subtraction: column 0 is to the right/left based on
+        // unsigned compare and wraps the difference.
+        let wrapped_from = TileSpot { column: 0xFF, row: 0 };
+        let wrapped_to = TileSpot { column: 0, row: 0 };
+        let mut wrapped_table = [[0u8; QUARTER_STEPS]; QUARTER_STEPS];
+        wrapped_table[31][0] = 9;
+        assert_eq!(
+            object_direction_to(wrapped_from, wrapped_to, &wrapped_table),
+            QUARTER.wrapping_add(9)
+        );
         let mut sine = vec![0i8; 256];
         sine[0x40] = 127;
         let mut object = FieldObject {

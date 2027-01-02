@@ -1,13 +1,9 @@
 //! `event_party.c`: event commands for who is in the party.
 
-use crate::field::sprite_palettes::{
-    field_colours_set, object_take_palette,
-};
+use crate::field::sprite_palettes::field_colours_set;
 use crate::field::{
     event_byte, event_go_on, event_if, event_stop, party_object, EventNext, FieldColoursTables,
-    FieldState, MovingColours, ObjectPalette, FieldObject, NO_COLOUR_EFFECT, NO_OBJECT,
-    NO_PALETTE_NUMBER, OBJECT_APART, OBJECT_LEADER, OBJECT_PERSON, OBJECT_SECOND, OBJECT_THIRD,
-    SPRITE_COLOURS,
+    FieldState, NO_OBJECT, OBJECT_APART, OBJECT_LEADER, OBJECT_SECOND, SPRITE_COLOURS,
 };
 use crate::menu::field_jobs::{
     menu_is_in_party, menu_is_with_us,
@@ -143,106 +139,36 @@ pub fn event_join_party(
     event_stop(at.wrapping_add(2))
 }
 
-fn change_number(
+fn set_type(state: &mut FieldState, object: u8, object_type: u8) {
+    if let Some(of) = state.field_objects.get_mut(usize::from(object)) {
+        of.object_type = object_type;
+        of.out_of_play = false;
+    }
+}
+
+fn copy_palette_meant(
     state: &mut FieldState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
-    tables: &FieldColoursTables<'_>,
-    object_index: usize,
+    from: u8,
+    to: u8,
 ) {
-    let Some(own) = state.object_palettes.get(object_index).copied() else {
-        return;
-    };
-    if state.palette_numbers_stay
-        || state
-            .field_objects
-            .get(object_index)
-            .is_none_or(|object| object.palette_number == NO_PALETTE_NUMBER)
-    {
-        return;
+    const COLOURS: usize = 16;
+    let source = SPRITE_COLOURS + usize::from(from) * COLOURS;
+    let mut colours = [0u16; COLOURS];
+    if let Some(src) = screen_colours.get(source..source + COLOURS) {
+        colours.copy_from_slice(src);
     }
-    object_take_palette(state, screen_colours, shown_colours, tables, object_index);
-    if let Some(slot) = state.object_palettes.get_mut(object_index) {
-        *slot = own;
-    }
-    let Some(number) = state
-        .field_objects
-        .get(object_index)
-        .map(|object| object.palette_number)
-        .filter(|&number| number != NO_PALETTE_NUMBER)
-    else {
-        return;
-    };
-    let first = SPRITE_COLOURS + usize::from(number) * 16;
+    let target = SPRITE_COLOURS + usize::from(to) * COLOURS;
     field_colours_set(
         state,
         screen_colours,
         shown_colours,
-        first as u8,
-        &own.meant,
-        16,
+        target as u8,
+        &colours,
+        COLOURS,
         true,
     );
-    field_colours_set(
-        state,
-        screen_colours,
-        shown_colours,
-        first as u8,
-        &own.shown,
-        16,
-        false,
-    );
-    let effect = state
-        .field_objects
-        .get(object_index)
-        .map_or(NO_COLOUR_EFFECT, |object| object.colour_effect);
-    if effect != NO_COLOUR_EFFECT
-        && let Some(move_) = state.moving_colours.get_mut(usize::try_from(effect).unwrap_or(0))
-    {
-        move_.first = (first + usize::from(move_.first % 16)) as u8;
-    }
-}
-
-fn change_type(
-    state: &mut FieldState,
-    object: usize,
-    object_type: u8,
-    screen_colours: &mut [u16; 256],
-    shown_colours: &mut [u16; 256],
-    tables: &FieldColoursTables<'_>,
-) {
-    if let Some(object) = state.field_objects.get_mut(object) {
-        object.object_type = object_type;
-        object.out_of_play = false;
-    }
-    change_number(state, screen_colours, shown_colours, tables, object);
-}
-
-fn move_up(
-    state: &mut FieldState,
-    mut place: usize,
-    screen_colours: &mut [u16; 256],
-    shown_colours: &mut [u16; 256],
-    tables: &FieldColoursTables<'_>,
-) {
-    const TYPES: [u8; PARTY] = [OBJECT_LEADER, OBJECT_SECOND, OBJECT_THIRD];
-    while place < PARTY - 1 {
-        if let Some(next) = state.field_party.members.get(place + 1).copied() {
-            state.field_party.members[place] = next;
-        }
-        state.field_party.members[place + 1] = NO_OBJECT;
-        if let Some(object) = party_object(state, place) {
-            change_type(
-                state,
-                object,
-                TYPES[place],
-                screen_colours,
-                shown_colours,
-                tables,
-            );
-        }
-        place += 1;
-    }
 }
 
 fn place_of(state: &FieldState, character: u8) -> (usize, bool) {
@@ -278,28 +204,69 @@ pub fn event_leave_party(
     text: &mut MenuTextState,
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
-    tables: &FieldColoursTables<'_>,
+    _tables: &FieldColoursTables<'_>,
     host: &mut dyn FieldPartyHost,
     at: u16,
 ) -> EventNext {
     let leaving = event_byte(state, at.wrapping_add(1));
-    let (place, goes_on) = place_of(state, leaving);
-    if place < PARTY {
-        let object = party_object(state, place);
-        state.field_party.members[place] = NO_OBJECT;
-        if let Some(object) = object {
-            change_type(
-                state,
-                object,
-                OBJECT_APART,
-                screen_colours,
-                shown_colours,
-                tables,
-            );
+    let mut goes_on = false;
+    let leader = state.field_party.members[0];
+    let mut found = false;
+    if leader != NO_OBJECT
+        && let Some(object) = state.field_objects.get(usize::from(leader))
+    {
+        goes_on = object.kind >= leaving;
+        found = object.kind == leaving;
+    }
+    if found {
+        set_type(state, leader, OBJECT_APART);
+        let second = state.field_party.members[1];
+        let third = state.field_party.members[2];
+        if second != NO_OBJECT {
+            set_type(state, second, OBJECT_LEADER);
+            if third != NO_OBJECT {
+                set_type(state, third, OBJECT_SECOND);
+            }
         }
-        move_up(state, place, screen_colours, shown_colours, tables);
-    } else if state.field_party.members[1] == NO_OBJECT {
-        move_up(state, 1, screen_colours, shown_colours, tables);
+        state.field_party.members[0] = second;
+        state.field_party.members[1] = third;
+        state.field_party.members[2] = NO_OBJECT;
+        copy_palette_meant(state, screen_colours, shown_colours, 6, 5);
+        copy_palette_meant(state, screen_colours, shown_colours, 7, 6);
+    } else {
+        let second = state.field_party.members[1];
+        // The original sets found unconditionally here, so an empty second
+        // place still moves the third up without changing its type.
+        found = true;
+        if second != NO_OBJECT
+            && let Some(object) = state.field_objects.get(usize::from(second))
+        {
+            goes_on = object.kind >= leaving;
+            found = object.kind == leaving;
+            if found {
+                set_type(state, second, OBJECT_APART);
+                let third = state.field_party.members[2];
+                if third != NO_OBJECT {
+                    set_type(state, third, OBJECT_SECOND);
+                }
+            }
+        }
+        if found {
+            state.field_party.members[1] = state.field_party.members[2];
+            state.field_party.members[2] = NO_OBJECT;
+            copy_palette_meant(state, screen_colours, shown_colours, 7, 6);
+        } else {
+            let third = state.field_party.members[2];
+            if third != NO_OBJECT
+                && let Some(object) = state.field_objects.get(usize::from(third))
+            {
+                goes_on = object.kind >= leaving;
+                if object.kind == leaving {
+                    set_type(state, third, OBJECT_APART);
+                    state.field_party.members[2] = NO_OBJECT;
+                }
+            }
+        }
     }
     host.menu_take_from_party(game, text, leaving, screen_colours);
     party_done(at.wrapping_add(2), goes_on)
@@ -345,15 +312,14 @@ pub fn event_equip(
     event_stop(at.wrapping_add(3))
 }
 
-const _: () = {
-    let _ = (MovingColours::default, ObjectPalette::default, FieldObject::default, OBJECT_PERSON);
-};
+
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::field::FieldState;
     use crate::field::FieldColoursTables;
+    use crate::field::{FieldObject, OBJECT_PERSON, OBJECT_THIRD};
     use crate::system::game::Game;
 
     struct Host {
@@ -507,7 +473,108 @@ mod tests {
         );
         assert_eq!(next.at, 2);
         assert_eq!(state.field_objects[0].object_type, OBJECT_APART);
+        assert_eq!(state.field_objects[1].object_type, OBJECT_LEADER);
         assert_eq!(state.field_party.members[0], 1);
         assert_eq!(host.taken, vec![0]);
+    }
+
+    #[test]
+    fn leave_party_moves_meant_palettes_and_keeps_the_original_second_empty_bug() {
+        let figures = vec![[0u16; 12]; 1];
+        let places = vec![[[0u16; 15]; 7]; 1];
+        let window = vec![[0u16; 8]; 8];
+        let moves = vec![[crate::data::tables::field::PlaceColourMove::default(); 6]; 1];
+        let table = tables(&figures, &places, &window, &moves);
+        let mut state = FieldState {
+            object_count: 3,
+            ..FieldState::default()
+        };
+        let mut game = Game::default();
+        let mut text = MenuTextState::default();
+        let mut screen = [0u16; 256];
+        let mut shown = [0u16; 256];
+        let mut host = host();
+        state.field_party.members = [0, 1, 2];
+        state.field_objects[0] = FieldObject {
+            object_type: OBJECT_LEADER,
+            kind: 0,
+            palette_number: 5,
+            ..FieldObject::default()
+        };
+        state.field_objects[1] = FieldObject {
+            object_type: OBJECT_SECOND,
+            kind: 1,
+            palette_number: 6,
+            ..FieldObject::default()
+        };
+        state.field_objects[2] = FieldObject {
+            object_type: OBJECT_THIRD,
+            kind: 2,
+            palette_number: 7,
+            ..FieldObject::default()
+        };
+        let mut old6 = [0u16; 16];
+        let mut old7 = [0u16; 16];
+        for n in 0..16 {
+            screen[SPRITE_COLOURS + 5 * 16 + n] = 0x500 + n as u16;
+            old6[n] = 0x600 + n as u16;
+            old7[n] = 0x700 + n as u16;
+            screen[SPRITE_COLOURS + 6 * 16 + n] = old6[n];
+            screen[SPRITE_COLOURS + 7 * 16 + n] = old7[n];
+            state.object_palettes[2].meant[n] = 0x777;
+        }
+        state.script_data[1] = 0;
+        let _ = event_leave_party(
+            &mut state,
+            &mut game,
+            &mut text,
+            &mut screen,
+            &mut shown,
+            &table,
+            &mut host,
+            0,
+        );
+        assert_eq!(state.field_objects[0].object_type, OBJECT_APART);
+        assert_eq!(state.field_objects[1].object_type, OBJECT_LEADER);
+        assert_eq!(state.field_objects[2].object_type, OBJECT_SECOND);
+        assert_eq!(state.field_party.members, [1, 2, NO_OBJECT]);
+        assert_eq!(state.field_objects[0].palette_number, 5);
+        assert_eq!(state.field_objects[1].palette_number, 6);
+        assert_eq!(state.field_objects[2].palette_number, 7);
+        assert_eq!(&screen[SPRITE_COLOURS + 5 * 16..SPRITE_COLOURS + 6 * 16], &old6);
+        assert_eq!(&screen[SPRITE_COLOURS + 6 * 16..SPRITE_COLOURS + 7 * 16], &old7);
+        assert_eq!(state.object_palettes[0].meant, old6);
+        assert_eq!(state.object_palettes[1].meant, old7);
+        assert_eq!(state.object_palettes[2].meant, [0x777; 16]);
+
+        // Empty second place: third moves up without its type changing and
+        // even a leaving character there is not marked apart.
+        let mut state = FieldState {
+            object_count: 3,
+            ..FieldState::default()
+        };
+        state.field_party.members = [NO_OBJECT, NO_OBJECT, 2];
+        state.field_objects[2] = FieldObject {
+            object_type: OBJECT_THIRD,
+            kind: 2,
+            palette_number: 7,
+            ..FieldObject::default()
+        };
+        state.script_data[1] = 2;
+        let mut host2 = self::host();
+        let _ = event_leave_party(
+            &mut state,
+            &mut game,
+            &mut text,
+            &mut screen,
+            &mut shown,
+            &table,
+            &mut host2,
+            0,
+        );
+        assert_eq!(state.field_party.members, [NO_OBJECT, 2, NO_OBJECT]);
+        assert_eq!(state.field_objects[2].object_type, OBJECT_THIRD);
+        assert_eq!(host2.taken, vec![2]);
+        let _ = OBJECT_PERSON;
     }
 }

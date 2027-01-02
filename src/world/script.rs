@@ -304,7 +304,7 @@ pub fn world_value_get(ctx: &WorldCtx<'_, '_>, index: usize, value: u8) -> i32 {
     }
     if value >= WorldValue::RegionSongEnd as u8 && value < WorldValue::EventFlagsEnd as u8 {
         let i = usize::from(value - WorldValue::RegionSongEnd as u8);
-        return i32::from(WorldState::event_flags(ctx.game).get(i).copied().unwrap_or(0));
+        return i32::from(WorldState::event_flags(ctx.world).get(i).copied().unwrap_or(0));
     }
     if value >= WorldValue::EventFlagsEnd as u8 && value < WorldValue::ColourEnd as u8 {
         let i = usize::from(value - WorldValue::EventFlagsEnd as u8);
@@ -414,7 +414,7 @@ pub fn world_value_set(ctx: &mut WorldCtx<'_, '_>, index: usize, value: u8, to: 
     }
     if value >= WorldValue::RegionSongEnd as u8 && value < WorldValue::EventFlagsEnd as u8 {
         let i = usize::from(value - WorldValue::RegionSongEnd as u8);
-        if let Some(slot) = WorldState::event_flags_mut(ctx.game).get_mut(i) {
+        if let Some(slot) = WorldState::event_flags_mut(ctx.world).get_mut(i) {
             *slot = to as u8;
         }
         return;
@@ -796,7 +796,7 @@ fn scroll_layers(ctx: &mut WorldCtx<'_, '_>, index: usize, step: WorldStep, laye
 }
 
 fn layer_3_goes_along(ctx: &WorldCtx<'_, '_>) -> bool {
-    let flags = WorldState::event_flags(ctx.game);
+    let flags = WorldState::event_flags(ctx.world);
     flags.first().copied().unwrap_or(0) & 0x10 == 0
         && flags.get(3).copied().unwrap_or(0) & 0x20 == 0
         && flags.get(8).copied().unwrap_or(0) & 0x02 == 0
@@ -950,7 +950,7 @@ pub fn set_story_byte(ctx: &mut WorldCtx<'_, '_>, given: i32) {
     }
 }
 pub fn ask_story_number(ctx: &mut WorldCtx<'_, '_>) {
-    let byte = WorldState::event_flags(ctx.game).get(2).copied().unwrap_or(0);
+    let byte = WorldState::event_flags(ctx.world).get(2).copied().unwrap_or(0);
     ctx.world.world_map.answer = (byte >> 2) & 15;
 }
 pub fn keep_song_in_battle(ctx: &mut WorldCtx<'_, '_>) {
@@ -1198,13 +1198,14 @@ fn step_screen_start(
 // ---- music commands (`music.c`) ----
 
 fn step_sound(ctx: &mut WorldCtx<'_, '_>, step: WorldStep) -> ScriptGoes {
-    let _ = ctx;
     let x = step.x as u32;
-    crate::sound::sound_request(
+    let _ = crate::world::main_loop::world_order_sound(
+        ctx,
         step.what,
         x as u8,
         (x >> 8) as u8,
         (x >> 16) as u8,
+        0,
     );
     ScriptGoes::GoesOn
 }
@@ -1212,11 +1213,13 @@ fn step_sound(ctx: &mut WorldCtx<'_, '_>, step: WorldStep) -> ScriptGoes {
 fn step_song(ctx: &mut WorldCtx<'_, '_>, step: WorldStep) -> ScriptGoes {
     if step.to != 1 || !one_song_everywhere(ctx) {
         ctx.game.travel.song = step.what;
-        crate::sound::sound_request(
+        let _ = crate::world::main_loop::world_order_sound(
+            ctx,
             crate::sound::SOUND_SONG,
             step.what,
             crate::sound::SOUND_FULL,
             crate::sound::SOUND_FULL,
+            0,
         );
     }
     ScriptGoes::GoesOn
@@ -1325,7 +1328,8 @@ mod tests {
             9
         );
         world_value_set(&mut ctx, index, WorldValue::RegionSongEnd as u8 + 5, 0x7F);
-        assert_eq!(WorldState::event_flags(ctx.game)[5], 0x7F);
+        assert_eq!(WorldState::event_flags(ctx.world)[5], 0x7F);
+        assert_eq!(ctx.game.story[0x1F0 + 5], 0);
         assert_eq!(
             world_value_get(&ctx, index, WorldValue::RegionSongEnd as u8 + 5),
             0x7F

@@ -181,15 +181,23 @@ pub fn battle_gfx_wave_by_frame(
     battle_gfx_wave_whole(windows, state, bounds, scripts, angle, shrink, battle_sines);
 }
 
-fn bent(mut edge: WindowEdge, by: i32) -> WindowEdge {
+fn bent(mut edge: WindowEdge, by: i32, carry: &mut bool) -> WindowEdge {
     if edge.left >= edge.right {
         return edge;
     }
+    let wave = by as u8;
+    let mut add = |value: f32| -> f32 {
+        let sum = (value.round() as i32 as u8 as u32)
+            + u32::from(wave)
+            + u32::from(*carry);
+        *carry = sum > 0xFF;
+        (sum & 0xFF) as f32
+    };
     if edge.left > PICTURE_LEFT as f32 {
-        edge.left += by as f32;
+        edge.left = add(edge.left);
     }
     if edge.right < PICTURE_RIGHT as f32 {
-        edge.right += by as f32;
+        edge.right = add(edge.right);
     }
     edge
 }
@@ -206,19 +214,29 @@ pub fn battle_gfx_bend_windows(
     const WAVE: usize = 64;
     const HALF: usize = 32;
     let ahead = if frames & 1 != 0 { WAVE } else { HALF };
-    for line in FIRST..END {
-        let here = ((line - FIRST) as usize) % WAVE;
+    // The original's carry was never cleared between sums: an edge could
+    // be one further on after a sum that ran over.
+    let mut carry = false;
+    // The original bent both halves of the stretch in each turn: line 48+k
+    // then line 112+k, each window in turn.
+    for k in FIRST..FIRST + WAVE as i32 {
+        let here = ((k - FIRST) as usize) % WAVE;
         let next = (here + 1) % WAVE;
-        for window in 0..2 {
-            let base = window * ahead;
-            let up = i32::from(state.edge_waves.get(base + here).copied().unwrap_or(0));
-            let down = i32::from(state.edge_waves.get(base + next).copied().unwrap_or(0));
-            if let Some(row) = windows.window_row_mut(window, line) {
-                let row_value = *row;
-                *row = WindowRow {
-                    upper: bent(row_value.upper, up),
-                    lower: bent(row_value.lower, down),
-                };
+        for line in [k, k + WAVE as i32] {
+            if line >= END {
+                continue;
+            }
+            for window in 0..2 {
+                let base = window * ahead;
+                let up = i32::from(state.edge_waves.get(base + here).copied().unwrap_or(0));
+                let down = i32::from(state.edge_waves.get(base + next).copied().unwrap_or(0));
+                if let Some(row) = windows.window_row_mut(window, line) {
+                    let row_value = *row;
+                    *row = WindowRow {
+                        upper: bent(row_value.upper, up, &mut carry),
+                        lower: bent(row_value.lower, down, &mut carry),
+                    };
+                }
             }
         }
     }
@@ -369,7 +387,7 @@ mod tests {
         assert_eq!((first.upper.left, first.upper.right), (15.0, 25.0));
         assert_eq!((first.lower.left, first.lower.right), (17.0, 27.0));
         let second = windows.window_row(1, 48).copied().unwrap_or_default();
-        assert_eq!((second.upper.left, second.upper.right), (8.0, 18.0));
+        assert_eq!((second.upper.left, second.upper.right), (8.0, 19.0));
 
         let random: Vec<u8> = (0..256).map(|n| n as u8).collect();
         let mut script = ScreenScript::default();

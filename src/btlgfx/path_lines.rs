@@ -16,11 +16,11 @@ fn go_along(mover: &mut Mover) {
 }
 
 fn place_on_way(mover: &Mover) -> Point {
+    // The original kept a mover's place in a byte, so a way of more than
+    // 255 dots came round on the other side.
     Point {
-        x: i32::from(mover.from.x)
-            .wrapping_add(mover.moved_x >> 8) as i16,
-        y: i32::from(mover.from.y)
-            .wrapping_add(mover.moved_y >> 8) as i16,
+        x: ((i32::from(mover.from.x) + (mover.moved_x >> 8)) as u8) as i16,
+        y: ((i32::from(mover.from.y) + (mover.moved_y >> 8)) as u8) as i16,
     }
 }
 
@@ -69,7 +69,9 @@ fn leap_shift(mover: &Mover) -> i32 {
 }
 
 fn shift_of_figure(dots: i32) -> i8 {
-    dots.clamp(-128, 127) as i8
+    // The original wrote the whole dots as a byte: a height of more than
+    // 255 dots went round.
+    dots as u8 as i8
 }
 
 fn last_step(left: &mut u8) -> bool {
@@ -138,8 +140,7 @@ pub fn battle_gfx_figure_leap_line(
 
 fn put_sprite(mover: &mut Mover) {
     let mut place = place_on_way(mover);
-    place.y = i32::from(place.y)
-        .wrapping_add(leap_shift(mover)) as i16;
+    place.y = ((i32::from(place.y) + leap_shift(mover)) as u8) as i16;
     put_at(mover, place);
 }
 
@@ -160,24 +161,15 @@ pub fn battle_gfx_effect_leap_line(ways: &mut WaysState, number: usize) {
     mover.over = last_step(&mut mover.leap_steps);
 }
 
-fn is_past_goal(mover: &Mover) -> bool {
-    let way_x = i32::from(mover.goal.x - mover.from.x) * 256;
-    let way_y = i32::from(mover.goal.y - mover.from.y) * 256;
-    (way_x > 0 && mover.moved_x > way_x)
-        || (way_x < 0 && mover.moved_x < way_x)
-        || (way_y > 0 && mover.moved_y > way_y)
-        || (way_y < 0 && mover.moved_y < way_y)
-}
-
 fn step_high_leap(mover: &mut Mover, close: bool) -> bool {
     if mover.falling {
         if mover.leap_part != LeapPart::Falls {
-            if close || is_past_goal(mover) {
+            if close {
                 mover.over = true;
                 mover.leap_part = LeapPart::Falls;
                 return false;
             }
-        } else if battle_gfx_is_near(mover_place(mover), mover.goal, 1) || is_past_goal(mover) {
+        } else if battle_gfx_is_near(mover_place(mover), mover.goal, 1) {
             mover.over = true;
             return false;
         }
@@ -212,7 +204,9 @@ pub fn battle_gfx_figure_leap_to(
         let place = place_on_way(mover);
         put_at(mover, place);
         if let Some(shift) = shifts.y.get_mut(number) {
-            *shift = shift_of_figure(leap_shift(mover));
+            // The original wrote the double height over the single one here.
+            let wave = (mover.height >> HEIGHT_BITS) as u8;
+            *shift = wave.wrapping_neg().wrapping_sub(wave) as i8;
         }
     }
 }
@@ -328,5 +322,60 @@ mod tests {
         };
         battle_gfx_effect_leap_to(&mut ways, 1);
         assert_eq!(ways.sprite_mover(1).map(|mover| mover.x), Some(11));
+    }
+
+    #[test]
+    fn original_high_leaps_ignore_single_height_and_never_stop_past_goal() {
+        let mut ways = WaysState::default();
+        let mut shifts = FigureShifts::default();
+        ways.movers[0] = Mover {
+            x: 10,
+            y: 20,
+            from: Point { x: 10, y: 20 },
+            goal: Point { x: 10, y: 20 },
+            step_x: 0,
+            step_y: 0,
+            speed: 1,
+            rise: 0x20000,
+            gravity: 0x100,
+            first_rise: 0xFFFF,
+            leap_height: 1,
+            leap_part: LeapPart::Rises,
+            moving: true,
+            ..Mover::default()
+        };
+        battle_gfx_figure_leap_to(&mut ways, &mut shifts, 0);
+        // The double height (-14) is written over the single one (-7).
+        assert_eq!(shifts.y[0], -14);
+        let mut ways = WaysState::default();
+        ways.movers[0] = Mover {
+            x: 4,
+            y: 0,
+            from: Point { x: 0, y: 0 },
+            goal: Point { x: 1, y: 0 },
+            step_x: 512,
+            moved_x: 1024,
+            falling: true,
+            leap_part: LeapPart::Falls,
+            moving: true,
+            ..Mover::default()
+        };
+        battle_gfx_figure_leap_to(&mut ways, &mut shifts, 0);
+        // Past the goal but not on it: the original did not mark him arrived.
+        assert!(!ways.figure_mover(0).is_some_and(|mover| mover.over));
+        let mut ways = WaysState::default();
+        ways.movers[0] = Mover {
+            x: 250,
+            y: 20,
+            from: Point { x: 250, y: 20 },
+            step_x: 7 * 256,
+            step_y: 0,
+            line_steps: 1,
+            moving: true,
+            ..Mover::default()
+        };
+        battle_gfx_figure_line(&mut ways, 0);
+        // A place of more than 255 dots goes round.
+        assert_eq!(ways.figure_mover(0).map(|mover| mover.x), Some(1));
     }
 }

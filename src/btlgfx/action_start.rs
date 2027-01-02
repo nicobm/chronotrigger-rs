@@ -242,7 +242,9 @@ pub fn battle_gfx_start_action(
             CHOOSE => {
                 let chosen = choose_look(context);
                 let Some(art) = chosen.art else {
-                    context.script.action_show.ended = true;
+                    // The original's BackGfxStartNothing leaves the animation's end
+                    // mark untouched: the show loop of an action of kind "nothing"
+                    // waits for an end that never comes.
                     break flow_done();
                 };
                 context.script.action_look = ActionLook {
@@ -440,5 +442,16 @@ mod tests {
         assert_eq!(battle_gfx_start_action(&mut context, &mut flow), Flow::Done);
         assert_eq!(shared.borrow().effects, vec![0x44]);
         assert_eq!(shared.borrow().steps, 11);
+        let nothing = BattleAction {
+            actor: 0,
+            kind: super::super::action_actors::ACTION_NOTHING,
+            ..BattleAction::default()
+        };
+        context.action = &nothing;
+        context.script.action_show.ended = false;
+        let mut flow = FlowChain::new();
+        assert_eq!(battle_gfx_start_action(&mut context, &mut flow), Flow::Done);
+        // The original left the end mark alone, so the show loop waits.
+        assert!(!context.script.action_show.ended);
     }
 }

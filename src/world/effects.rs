@@ -100,21 +100,8 @@ pub fn world_run_fades(ctx: &mut WorldCtx<'_, '_>) {
 const AT_WORK: u8 = 1;
 const BRIGHTEST: u8 = 15;
 const LARGEST_BLOCKS: u32 = 16;
-
-fn another_works(ctx: &WorldCtx<'_, '_>, index: usize, kind: crate::data::tables::WorldObjectKind) -> bool {
-    for other_index in 0..WORLD_OBJECTS {
-        if other_index == index {
-            continue;
-        }
-        if let Some(other) = ctx.world.world_objects.get(other_index)
-            && other.kind == kind as u8
-            && other.state == AT_WORK
-        {
-            return true;
-        }
-    }
-    false
-}
+const FADING_IN: u8 = 0x01;
+const FADING_OUT: u8 = 0x02;
 
 fn step_is_due(object: &mut WorldObject) -> bool {
     if object.frames < u16::from(object.numbers[0]) {
@@ -128,43 +115,58 @@ fn step_is_due(object: &mut WorldObject) -> bool {
 pub fn world_fade_out_run(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
     let state = ctx.world.world_objects[index].state;
     if state == 0 {
-        if another_works(ctx, index, crate::data::tables::WorldObjectKind::FadeOut) {
+        if ctx.world.screen_fades & FADING_OUT != 0 {
             return true;
         }
+        ctx.world.screen_fades |= FADING_OUT;
         ctx.world.world_objects[index].state = AT_WORK;
     }
     if ctx.world.world_objects[index].numbers[0] == 0 {
+        // The original sets the darkening flag before seeing that this fade is
+        // instant, and never clears it. Later fades then do nothing until the
+        // flags are reset.
         ctx.picture.brightness = 0;
         return true;
     }
     let due = step_is_due(&mut ctx.world.world_objects[index]);
     if due && ctx.picture.brightness != 0 {
         ctx.picture.brightness = ctx.picture.brightness.saturating_sub(1);
-        return ctx.picture.brightness == 0;
+        if ctx.picture.brightness == 0 {
+            ctx.world.screen_fades &= !FADING_OUT;
+            return true;
+        }
     }
-    ctx.picture.brightness == 0
+    if ctx.picture.brightness == 0 {
+        ctx.world.screen_fades &= !FADING_OUT;
+        return true;
+    }
+    false
 }
 
 /// `WorldFadeInRun`.
 pub fn world_fade_in_run(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
-    if another_works(ctx, index, crate::data::tables::WorldObjectKind::FadeOut) {
+    if ctx.world.screen_fades != 0 {
+        ctx.world.screen_fades &= !FADING_IN;
         return true;
     }
     if ctx.world.world_objects[index].state == 0 {
-        if another_works(ctx, index, crate::data::tables::WorldObjectKind::FadeIn) {
-            return true;
-        }
+        ctx.world.screen_fades |= FADING_IN;
         ctx.world.world_objects[index].state = AT_WORK;
     }
     if ctx.world.world_objects[index].numbers[0] == 0 {
         ctx.picture.brightness = BRIGHTEST;
+        ctx.world.screen_fades &= !FADING_IN;
         return true;
     }
     let due = step_is_due(&mut ctx.world.world_objects[index]);
     if due && ctx.picture.brightness < BRIGHTEST {
         ctx.picture.brightness += 1;
     }
-    ctx.picture.brightness == BRIGHTEST
+    if ctx.picture.brightness == BRIGHTEST {
+        ctx.world.screen_fades &= !FADING_IN;
+        return true;
+    }
+    false
 }
 
 fn size_of_blocks(ctx: &WorldCtx<'_, '_>) -> u32 {
@@ -542,9 +544,14 @@ mod tests {
         assert!(world_fade_out_run(&mut ctx, index));
         assert_eq!(ctx.picture.brightness, 0);
 
+        // The original leaves the darkening flag set after an instant fade
+        // out, so later fades do nothing until the flags are reset.
         let index = slot_of(&ctx, WorldObjectKind::FadeIn);
         ctx.world.world_objects[index].kind = WorldObjectKind::FadeIn as u8;
         ctx.world.world_objects[index].numbers[0] = 0;
+        assert!(world_fade_in_run(&mut ctx, index));
+        assert_eq!(ctx.picture.brightness, 0);
+        ctx.world.screen_fades = 0;
         assert!(world_fade_in_run(&mut ctx, index));
         assert_eq!(ctx.picture.brightness, 15);
 

@@ -74,6 +74,16 @@ fn moved_sound(state: &mut MenuState, host: &mut dyn ShopHost) {
     }
 }
 
+/// `moved_sound_wide`: the original compares the whole cursor words while
+/// the list is sliding, including the byte behind each cursor.
+fn moved_sound_wide(state: &mut MenuState, host: &mut dyn ShopHost) {
+    if state.cursor.cursor_before != state.cursor.menu_cursor
+        || state.cursor.cursor_before_high != state.cursor.menu_cursor_high
+    {
+        host.menu_cursor_sound(state);
+    }
+}
+
 fn choice_has_arrow(host: &mut dyn ShopHost, shown: bool) {
     host.menu_task_hold(SLOT_SECOND_HAND, !shown);
 }
@@ -508,13 +518,17 @@ pub fn shop_sell_step(
         host.menu_read_buttons(state);
         if state.cursor.menu_buttons & MENU_CONFIRM != 0 {
             state.cursor.menu_cursor = state.shop.sell_cursor;
-            let mut sums = state.shop_sums.clone();
-            shop_sell_most(game, text, &mut sums, tables.item_facts, text.shop_ware);
-            if sums.pieces_most > text.shop_ware_owned {
-                sums.pieces_most = text.shop_ware_owned;
+            if text.shop_ware != 0 && text.shop_ware_owned != 0 {
+                let mut sums = state.shop_sums.clone();
+                shop_sell_most(game, text, &mut sums, tables.item_facts, text.shop_ware);
+                if sums.pieces_most > text.shop_ware_owned {
+                    sums.pieces_most = text.shop_ware_owned;
+                }
+                state.shop_sums = sums;
+                ask_how_many(state, text, game, tables, host, STEP_SELL_COUNT);
+            } else {
+                host.menu_sound_one(state);
             }
-            state.shop_sums = sums;
-            ask_how_many(state, text, game, tables, host, STEP_SELL_COUNT);
             return chain.leave(at, keep, flow_done());
         }
         if state.cursor.menu_buttons & MENU_CANCEL != 0 {
@@ -754,6 +768,7 @@ pub fn shop_put_on_step(
         if host.menu_equip_scroll_items(chain, state, text, game, tables.item_facts, tables.figure_raises, tables.bare_hand_attack, tables.item_names) == Flow::Waits {
             flow_wait()
         } else {
+            let slid = state.cursor.list_top != text.wearable_scroll;
             shop_try_on(
                 state,
                 text,
@@ -764,7 +779,11 @@ pub fn shop_put_on_step(
                 tables.figure_raises,
                 tables.bare_hand_attack,
             );
-            moved_sound(state, host);
+            if slid {
+                moved_sound_wide(state, host);
+            } else {
+                moved_sound(state, host);
+            }
             flow_done()
         }
     } else {
@@ -786,9 +805,12 @@ mod tests {
     struct Host {
         commands: Vec<usize>,
         buttons: u8,
+        sounds: usize,
     }
     impl ShopCountHost for Host {
-        fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
+        fn menu_cursor_sound(&mut self, _state: &mut MenuState) {
+            self.sounds += 1;
+        }
         fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
@@ -846,6 +868,7 @@ mod tests {
         let mut host = Host {
             commands: Vec::new(),
             buttons: MENU_CONFIRM,
+            sounds: 0,
         };
         let flow = shop_start(&mut state, &mut text, &game, &mut picture, &mut resources, &tables, &start, &mut host);
         assert_eq!(flow, Flow::Done);
@@ -858,5 +881,60 @@ mod tests {
         assert!(!host.commands.is_empty());
         let flow = shop_buy_count_step(&mut state, &mut text, &mut game, &tables, &mut host);
         assert_eq!(flow, Flow::Done);
+    }
+
+    #[test]
+    fn sliding_list_sound_uses_two_cursor_bytes() {
+        let mut resources = VideoResources::new();
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState::default();
+        let mut game = Game::default();
+        let facts = vec![Facts::default(); ITEMS];
+        let names = vec![[0u8; crate::data::tables::text::NAME_ROW]; ITEMS];
+        let tables = ShopTables {
+            item_facts: &facts,
+            item_names: &names,
+            figure_raises: &[],
+            bare_hand_attack: &[],
+        };
+        let mut host = Host {
+            commands: Vec::new(),
+            buttons: 0,
+            sounds: 0,
+        };
+        state.cursor.menu_cursor = 4;
+        state.cursor.cursor_before = 4;
+        state.cursor.menu_cursor_high = 4;
+        state.cursor.cursor_before_high = 0;
+        state.cursor.list_top = 1;
+        text.wearable_scroll = 0;
+        text.wearable_count = 0;
+        let mut chain = FlowChain::new();
+        let flow = shop_put_on_step(
+            &mut chain,
+            &mut state,
+            &mut text,
+            &mut game,
+            &mut resources,
+            &tables,
+            &mut host,
+        );
+        assert_eq!(flow, Flow::Done);
+        assert_eq!(host.sounds, 1);
+
+        state.cursor.menu_cursor_high = 0;
+        host.sounds = 0;
+        let mut chain = FlowChain::new();
+        let flow = shop_put_on_step(
+            &mut chain,
+            &mut state,
+            &mut text,
+            &mut game,
+            &mut resources,
+            &tables,
+            &mut host,
+        );
+        assert_eq!(flow, Flow::Done);
+        assert_eq!(host.sounds, 0);
     }
 }

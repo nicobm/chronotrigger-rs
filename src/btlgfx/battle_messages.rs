@@ -28,7 +28,6 @@ const CANVASES: usize = 2;
 const WHOLE_LINE: u8 = 64;
 const MESSAGE_COLUMNS: u8 = 32;
 const MESSAGE_FLED: u8 = 8;
-const ENEMIES_FROM: u8 = 0xE0;
 const WITH_LIFE: u8 = 11;
 const NAME_ALONE: u8 = 12;
 const NO_INSERTS: [u32; TEXT_INSERTS] = [0; TEXT_INSERTS];
@@ -146,10 +145,13 @@ fn begin_message(context: &mut BattleMessageContext<'_>, number: u8) {
     if sound != SOUND_NO_EFFECT {
         battle_gfx_play_sound(context.sound, sound, SOUND_MIDDLE);
     }
+    // The original's message did not clear the speech mark or what was being
+    // explained before it.
+    let band = context.menus.message_band;
     context.menus.message_band = BattleMessages {
-        speech_shown: false,
-        speech_line: HELP_NONE,
-        subject: HELP_NONE,
+        speech_shown: band.speech_shown,
+        speech_line: band.speech_line,
+        subject: band.subject,
         timed: false,
         countdown: 0,
         message_shown: true,
@@ -269,7 +271,6 @@ pub fn battle_gfx_enemy_speech(
                     break flow_done();
                 }
                 context.menus.message_band.timed = false;
-                context.menus.message_band.subject = HELP_NONE;
                 let texts = context.enemy_speeches;
                 battle_gfx_prepare_message(context, texts, number, NO_INSERTS, 0);
                 at = SECOND_FRAME;
@@ -306,8 +307,12 @@ pub fn battle_gfx_enemy_speech(
 /// Something else than before is to be explained, and the band is free for
 /// it.
 fn new_subject(context: &mut BattleMessageContext<'_>, subject: u8) -> bool {
-    let band = context.menus.message_band;
-    if band.speech_shown || band.message_shown || subject == band.subject {
+    // The original kept explanations away only from an enemy's speech, not
+    // from a message being read, and compared what was explained by one
+    // byte shared with the enemies' numbers.
+    if context.menus.message_band.speech_shown
+        || subject == context.menus.message_band.subject
+    {
         return false;
     }
     context.menus.message_band.subject = subject;
@@ -333,7 +338,7 @@ fn battle_gfx_help_message(
         let _ = new_subject(context, HELP_NONE);
         return;
     }
-    if new_subject(context, ENEMIES_FROM.wrapping_add(subject)) {
+    if new_subject(context, subject) {
         let enemy = subject_usize - FIRST_ENEMY;
         let kind = context
             .figures
@@ -506,9 +511,22 @@ mod tests {
         assert!(!context.menus.message_band.timed);
         assert!(!context.screen.band_shown);
         battle_gfx_help_message11(&mut context, FIRST_ENEMY as u8);
-        assert_eq!(context.menus.message_band.subject, ENEMIES_FROM + FIRST_ENEMY as u8);
+        assert_eq!(context.menus.message_band.subject, FIRST_ENEMY as u8);
+        // An explanation is not held back by a message being read.
+        context.menus.message_band.message_shown = true;
+        battle_gfx_tech_help(&mut context, 2);
+        assert_eq!(context.menus.message_band.subject, 2);
+        assert!(context.menus.message_band.timed);
+        // An enemy's speech does hold it back.
+        context.menus.message_band.speech_shown = true;
+        context.menus.message_band.speech_line = 5;
+        battle_gfx_tech_help(&mut context, 3);
+        assert_eq!(context.menus.message_band.subject, 2);
         let mut flow = FlowChain::new();
         assert_eq!(battle_gfx_message(&mut context, &mut flow, 0), Flow::Waits);
+        // Starting a message does not take the speech mark away.
+        assert!(context.menus.message_band.speech_shown);
+        assert_eq!(context.menus.message_band.speech_line, 5);
         assert_eq!(battle_gfx_message(&mut context, &mut flow, 0), Flow::Waits);
         let _ = (MESSAGE_FLED_NUMBER, MESSAGE_FIRST_ENEMY, NO_FIGHTER, MESSAGE_EXPERIENCE);
     }

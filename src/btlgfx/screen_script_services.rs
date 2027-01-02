@@ -282,6 +282,9 @@ pub fn battle_gfx_screen_fighters_other_palettes(
 ) {
     const PLACES_ON: u8 = PALETTE_MEMBERS - PALETTE_ENEMIES;
     context.figures.palettes_swapped = !context.figures.palettes_swapped;
+    // The original counted the calls up and never counted them back down:
+    // the members' glow stayed off until the palettes were exchanged.
+    context.figures.other_palettes_count = context.figures.other_palettes_count.wrapping_add(1);
     for picture in context.pictures.iter_mut() {
         if picture.palette != PALETTE_ACTION && picture.palette != PALETTE_ROUND {
             picture.palette ^= PLACES_ON;
@@ -303,6 +306,7 @@ pub fn battle_gfx_screen_swap_sprite_palettes(
         context.moving_colours,
         context.scene_marks,
     );
+    context.figures.other_palettes_count = 0;
 }
 
 /// `BattleGfxScreenClearWindow`: closes or opens the windows on the whole
@@ -606,11 +610,17 @@ mod tests {
         assert!(context.screen.holds_place_colours);
         battle_gfx_screen_fighters_other_palettes(&mut context, &[]);
         assert!(context.figures.palettes_swapped);
+        assert_eq!(context.figures.other_palettes_count, 1);
         assert_eq!(context.pictures[0].palette, 5);
         assert_eq!(context.pictures[1].palette, PALETTE_ROUND);
+        // A second call gives the palettes back but leaves the count behind.
+        battle_gfx_screen_fighters_other_palettes(&mut context, &[]);
+        assert!(!context.figures.palettes_swapped);
+        assert_eq!(context.figures.other_palettes_count, 2);
         context.figures.palettes_swapped = true;
         battle_gfx_screen_swap_sprite_palettes(&mut context, &[]);
         assert!(!context.figures.palettes_swapped);
+        assert_eq!(context.figures.other_palettes_count, 0);
         assert_eq!(context.shown_colours[144], 8);
         assert_eq!(context.shown_colours[208], 7);
         assert_eq!(context.moving_colours[7].first, 64);

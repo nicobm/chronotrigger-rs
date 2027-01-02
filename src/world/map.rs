@@ -8,7 +8,7 @@ use crate::data::tables::world::{
     WORLD_MOST_MARKS, WORLDS,
 };
 use crate::data::tables::Cell;
-use crate::system::game::{FIRST_WORLD, PARTY};
+use crate::system::game::{FIRST_WORLD, Game, PARTY};
 use crate::video::lines::Tile;
 use crate::video::picture::{
     TileSetId, VideoResources, LAYER_1, LAYER_3, SHOW_1, SHOW_2, SHOW_3, SHOW_SPRITES,
@@ -334,7 +334,7 @@ fn load_late_graphics(ctx: &mut WorldCtx<'_, '_>) {
     );
     let mut line = LINE;
     if ctx.world_is(SECOND) {
-        let flag = WorldState::event_flags(ctx.game).get(1).copied().unwrap_or(0) & FLAG != 0;
+        let flag = WorldState::event_flags(ctx.world).get(1).copied().unwrap_or(0) & FLAG != 0;
         line = if flag {
             SECOND_LINE_FLAGGED
         } else {
@@ -554,6 +554,29 @@ fn load_places(ctx: &mut WorldCtx<'_, '_>, record: &WorldRecord) {
         if let Some(value) = ctx.tables.world_marks.get(marks_start.saturating_add(n)) {
             ctx.world.world_map.marks[n] = *value;
         }
+    }
+}
+
+/// `WorldTakeEventFlags`: copies the world's story bytes into the world's own
+/// copy, which its scripts read and write.
+pub fn world_take_event_flags(world: &mut WorldState, game: &Game) {
+    let flags = game
+        .story
+        .get(STORY_WORLD_FLAGS..STORY_WORLD_FLAGS + 16)
+        .unwrap_or(&[]);
+    world.world_event_flags = [0; 16];
+    for (slot, value) in world.world_event_flags.iter_mut().zip(flags) {
+        *slot = *value;
+    }
+}
+
+/// `WorldGiveEventFlags`: writes the world's story bytes back into the story.
+pub fn world_give_event_flags(world: &WorldState, game: &mut Game) {
+    if let Some(flags) = game
+        .story
+        .get_mut(STORY_WORLD_FLAGS..STORY_WORLD_FLAGS + 16)
+    {
+        flags.copy_from_slice(&world.world_event_flags);
     }
 }
 
@@ -852,10 +875,10 @@ pub fn world_bring_back(ctx: &mut WorldCtx<'_, '_>) {
     ctx.picture.math_off = crate::video::lines::ColourRegion::from_i32(kept.math_off);
     ctx.picture.fixed_colour = kept.fixed_colour;
 
-    world_load_party(ctx);
-    world_load_year_sign(ctx);
-
-    world_load_party(ctx);
+    // The original calls WorldLoadAgain after putting the kept work RAM back:
+    // the world's graphics are loaded from its record again, so changes the
+    // scripts made to its first colours and tiles are lost.
+    load_graphics(ctx);
     world_load_year_sign(ctx);
 }
 
@@ -1171,6 +1194,25 @@ mod tests {
         world_load_year_sign(&mut ctx);
         let set = ctx.world.world_sprite_tiles;
         assert_eq!(ctx.resources.tile(set, 361).expect("tile").dots[0][0], 9);
+    }
+
+    #[test]
+    fn bring_back_reloads_first_colours_from_the_world_record() {
+        let mut fixture = Fixture::new();
+        let records = [WorldRecord::default()];
+        let tables = WorldTables {
+            world_records: &records,
+            ..WorldTables::minimal()
+        };
+        let mut ctx = fixture.ctx(&tables);
+        world_set_screen(&mut ctx);
+        ctx.world.world_map.number = 0;
+        ctx.picture.colours[3] = 0x1234;
+        world_keep(&mut ctx);
+        world_bring_back(&mut ctx);
+        // WorldLoadAgain loads the record's colours again, losing the
+        // script-set colour.
+        assert_eq!(ctx.picture.colours[3], 0);
     }
 
     #[test]

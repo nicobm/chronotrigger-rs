@@ -3,11 +3,10 @@
 
 use crate::btlgfx::art::{
     COMMON_TILES, EFFECT_TILES, PALETTE_HANDS, PALETTE_MARKS, PALETTE_MARKS_2,
-    PALETTE_OWN,
 };
 use crate::btlgfx::battle_palettes::SPRITE_COLOURS;
 use crate::btlgfx::figures::{
-    EFFECT_SPRITES, FIGHTERS, FIGHTER_NONE, FIRST_ENEMY, FigureFront,
+    EFFECT_SPRITES, FIGHTERS, FIGHTER_NONE, FigureFront,
     FigureHiding, FigureMotionState, FigurePicture, ORDER_BEHIND, ORDER_BEFORE,
 };
 use crate::btlgfx::menus::{MENU_SPRITES, MenusState};
@@ -145,21 +144,17 @@ fn list_turns(
 }
 
 /// The line of colours a figure's sprites are drawn in.
+///
+/// The original has no separate line for an enemy: one whose palette is
+/// `PALETTE_ACTION` is drawn in the action's line, and changes with every
+/// attack.
 #[must_use]
 pub fn figure_palette(
     figure: usize,
-    figures: &FigureMotionState,
+    _figures: &FigureMotionState,
     pictures: &[FigurePicture; FIGHTERS],
 ) -> u8 {
-    let palette = pictures.get(figure).map_or(0, |picture| picture.palette);
-    if (FIRST_ENEMY..FIGHTERS).contains(&figure)
-        && figures.present.get(figure).copied().unwrap_or(false)
-        && palette == 0
-    {
-        PALETTE_OWN + (figure - FIRST_ENEMY) as u8
-    } else {
-        palette
-    }
+    pictures.get(figure).map_or(0, |picture| picture.palette)
 }
 
 /// `BattleGfxDrawFigure`: draws a figure's picture at a place.

@@ -11,8 +11,7 @@ const CHANGE_ADD: u8 = 1;
 const CHANGE_TAKE: u8 = 2;
 
 impl BattleState {
-    /// `BattleChangeStat`.
-    pub fn battle_change_stat(&mut self, action: &ScriptAction) {
+    fn change_stats(&mut self, action: &ScriptAction, buggy_take: bool) {
         let actor = usize::from(self.turn_actor);
         for change in action
             .changes
@@ -29,10 +28,25 @@ impl BattleState {
             match change.way {
                 CHANGE_SET => *figure = change.value,
                 CHANGE_ADD => *figure = figure.saturating_add(change.value),
+                CHANGE_TAKE if buggy_take => {
+                    let value = figure.wrapping_sub(change.value & 0x7F);
+                    *figure = if value & 0x80 != 0 { 0 } else { value };
+                }
                 CHANGE_TAKE => *figure = figure.saturating_sub(change.value),
                 _ => {}
             }
         }
+    }
+
+    /// `BattleChangeStat` for actions that used the corrected subtraction.
+    pub fn battle_change_stat(&mut self, action: &ScriptAction) {
+        self.change_stats(action, false);
+    }
+
+    /// Original `BattleScriptAddToOwnFigure`: subtracting from 128 or more left
+    /// it at 0 as well, because the top bit was taken for a sign.
+    pub fn battle_change_stat_as_add_to_own_figure(&mut self, action: &ScriptAction) {
+        self.change_stats(action, true);
     }
 
     /// `BattleScriptChangeOwnStats`.
@@ -47,7 +61,7 @@ impl BattleState {
         const SPEAKS: u16 = 1;
         let (mut at, keep) = chain.enter::<()>();
         if at == CHANGES {
-            self.battle_change_stat(action);
+            self.battle_change_stat_as_add_to_own_figure(action);
             self.script_next_step = SCRIPT_GOES_ON;
             at = SPEAKS;
         }
@@ -112,10 +126,31 @@ mod tests {
         action.changes[1] = ScriptChange {
             field: FIELD_POWER,
             way: 2,
-            value: 200,
+            value: 72,
         };
-        state.battle_change_stat(&action);
-        assert_eq!(state.fighters.fighters[4].now.power, 55);
+        state.battle_change_stat_as_add_to_own_figure(&action);
+        assert_eq!(state.fighters.fighters[4].now.power, 0);
+        state.fighters.fighters[4].now.power = 200;
+        let take_five = ScriptAction {
+            change_count: 1,
+            changes: [
+                ScriptChange {
+                    field: FIELD_POWER,
+                    way: 2,
+                    value: 5,
+                },
+                ScriptChange::default(),
+                ScriptChange::default(),
+                ScriptChange::default(),
+                ScriptChange::default(),
+            ],
+            ..ScriptAction::default()
+        };
+        state.battle_change_stat_as_add_to_own_figure(&take_five);
+        assert_eq!(state.fighters.fighters[4].now.power, 0);
+        state.fighters.fighters[4].now.power = 200;
+        state.battle_change_stat(&take_five);
+        assert_eq!(state.fighters.fighters[4].now.power, 195);
         let mut host = Host { waits: true };
         let mut chain = FlowChain::new();
         assert_eq!(state.battle_script_change_own_stats(&action, &mut chain, &mut host, &crate::system::game::Game::default()), Flow::Waits);

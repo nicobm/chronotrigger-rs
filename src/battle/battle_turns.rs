@@ -26,6 +26,7 @@ struct OwnTurnKeep {
 #[derive(Clone, Copy, Default)]
 struct NextOrderKeep {
     member: u8,
+    skip_close: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -46,6 +47,7 @@ struct TimerTurnKeep {
     fighter: u8,
     over: bool,
     waits: bool,
+    skip_close: bool,
 }
 
 fn is_show(request: &BattleRequest) -> bool {
@@ -207,7 +209,7 @@ impl BattleState {
         draw: BattleDraw<'_>,
         request: &BattleRequest,
         party: &BattlePartyTables,
-    ) -> Flow {
+    ) -> (Flow, bool) {
         const TAKE: u16 = 0;
         const RUNS: u16 = 1;
         let (mut at, mut k) = chain.enter::<NextOrderKeep>();
@@ -226,6 +228,10 @@ impl BattleState {
                 {
                     break 'flow flow_done();
                 }
+                // Original bug: the windows of those who can no longer act
+                // were closed only after the third member's turn, not after
+                // the first or second.
+                k.skip_close = k.member < 2;
                 at = RUNS;
             }
             if self.battle_member_turn(k.member, chain, host, game, tables, draw) == Flow::Waits {
@@ -238,7 +244,8 @@ impl BattleState {
             }
             flow_done()
         };
-        chain.leave(at, k, flow)
+        let skip = k.skip_close;
+        (chain.leave(at, k, flow), skip)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -475,14 +482,18 @@ impl BattleState {
                     if k.waits && !self.any_member_ready() {
                         at = FALL;
                     } else {
-                        if !k.over
-                            && self.next_order(
+                        if !k.over {
+                            let (flow, skip) = self.next_order(
                                 chain, host, game, tables, draw, request, party,
-                            ) == Flow::Waits
-                        {
-                            break 'turn flow_wait();
+                            );
+                            k.skip_close = skip;
+                            if flow == Flow::Waits {
+                                break 'turn flow_wait();
+                            }
                         }
-                        self.battle_close_menus_of_unable(host);
+                        if !k.skip_close {
+                            self.battle_close_menus_of_unable(host);
+                        }
                         if !self.any_member_ready() {
                             self.clock_is_served(TIMER_TURN);
                         }
@@ -575,6 +586,67 @@ mod tests {
             state.clear_results();
         }
         fn battle_gfx_may_not_choose(&mut self, _state: &mut BattleState, _member: u8) {}
+    }
+
+    struct CountHost {
+        closed: usize,
+    }
+    impl BattleHost for CountHost {
+        fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
+        fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
+            Flow::Done
+        }
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
+            Flow::Done
+        }
+        fn battle_enter_points(&mut self, state: &mut BattleState) {
+            state.clear_results();
+        }
+        fn battle_gfx_may_not_choose(&mut self, _state: &mut BattleState, _member: u8) {
+            self.closed += 1;
+        }
+    }
+
+    #[test]
+    fn menus_closed_after_third_member_but_not_first_or_second() {
+        for (member, expect_close) in [(0usize, false), (1, false), (2, true)] {
+            let mut state = BattleState::default();
+            state.fighter_order_drawn[0] = 0;
+            state.fighters_counted = 1;
+            state.timer_places[TIMER_TURN] = 1;
+            state.clocks[TIMER_TURN][0].ran_out = true;
+            let unable = if member == 2 { 1 } else { 2 };
+            state.who_takes_part[unable] = unable as u8;
+            state.who_stands[unable] = unable as u8;
+            state.fighters.fighters[unable].hp = 10;
+            state.fighters.fighters[unable].hp_most = 10;
+            state.fighters.fighters[unable].states[ROW_AILMENTS] = AILMENTS_CANNOT_ACT;
+            state.member_ready[unable] = true;
+            state.who_takes_part[member] = member as u8;
+            state.who_stands[member] = member as u8;
+            state.fighters.fighters[member].hp = 10;
+            state.fighters.fighters[member].hp_most = 10;
+            state.member_ready[member] = true;
+            state.fighters.member_orders[member].menu = crate::battle::state::MENU_ANSWERED;
+            state.fighters.command_queue[0] = member as u8;
+            state.fighters.command_queue_length = 1;
+            let mut host = CountHost { closed: 0 };
+            let mut game = Game::default();
+            let mut chain = FlowChain::new();
+            let tables = BattleTables::default();
+            let numbers = vec![0u8; 256];
+            let draw = BattleDraw { setup: 0, numbers: &numbers };
+            let party = BattlePartyTables::default();
+            let request = BattleRequest::default();
+            assert_eq!(
+                state.battle_timer_turn(
+                    &mut chain, &mut host, &mut game, &tables, draw, &request, &party
+                ),
+                Flow::Done
+            );
+            assert_eq!(host.closed != 0, expect_close, "member {member}");
+        }
     }
 
     #[test]

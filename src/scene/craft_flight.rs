@@ -243,23 +243,46 @@ impl SceneState {
         ]);
     }
 
+    /// The original wrapping of a ground scroll: when it comes in from below
+    /// the carry from the comparison adds one dot too many.
+    fn scroll_on(place: u16, nearness: u16) -> u16 {
+        let moved = place.wrapping_add(nearness);
+        let over = moved.wrapping_sub(PLANE_SIDE as u16);
+        if over & 0x8000 == 0 {
+            return over;
+        }
+        if moved & 0x8000 != 0 {
+            return moved
+                .wrapping_add(PLANE_SIDE as u16)
+                .wrapping_add(1);
+        }
+        moved
+    }
+
     /// `SceneCraftScrollAcross`: the wall goes by across.
     pub fn craft_scroll_across(&mut self) {
+        let words = &self.objects[VIEW_OBJECT].of.words;
+        let scroll = Self::scroll_on(
+            words[VIEW_SCROLL_X] as u16,
+            words[VIEW_NEARNESS] as u16,
+        );
         let words = &mut self.objects[VIEW_OBJECT].of.words;
-        let scroll = (i32::from(words[VIEW_SCROLL_X]) + i32::from(words[VIEW_NEARNESS]))
-            & (PLANE_SIDE - 1);
         words[VIEW_SCROLL_X] = scroll as i16;
-        words[VIEW_CENTRE_X] = (scroll + SCREEN_WIDTH as i32 / 2) as i16;
+        words[VIEW_CENTRE_X] = scroll
+            .wrapping_add(SCREEN_WIDTH as u16 / 2) as i16;
     }
 
     /// `SceneCraftScrollDown`: ceiling and floor come nearer.
     pub fn craft_scroll_down(&mut self) {
-        const EYE_BEHIND: i32 = 0x81;
+        const EYE_BEHIND: u16 = 0x81;
+        let words = &self.objects[VIEW_OBJECT].of.words;
+        let scroll = Self::scroll_on(
+            words[VIEW_SCROLL_Y] as u16,
+            words[VIEW_NEARNESS] as u16,
+        );
         let words = &mut self.objects[VIEW_OBJECT].of.words;
-        let scroll = (i32::from(words[VIEW_SCROLL_Y]) + i32::from(words[VIEW_NEARNESS]))
-            & (PLANE_SIDE - 1);
         words[VIEW_SCROLL_Y] = scroll as i16;
-        words[VIEW_CENTRE_Y] = (scroll - EYE_BEHIND) as i16;
+        words[VIEW_CENTRE_Y] = scroll.wrapping_sub(EYE_BEHIND) as i16;
     }
 
     /// `SceneCraftDriftScroll`: the wall sinks three dots a frame.
@@ -430,10 +453,12 @@ impl SceneState {
 
     /// `SceneCraftSetBand`: puts the cabin's front where its sprites are.
     pub fn craft_set_band(&mut self, picture: &mut Picture, view: &View) {
+        const BAND_TOP_LINE: i16 = 0xA7;
         let x = self.objects[MOVING_OBJECT].of.words[CRAFT_X];
         let low = lowered(picture, view);
+        let aside = i32::from(self.craft.row < BAND_TOP_LINE);
         if let Some(layer) = picture.layer.get_mut(LAYER_1) {
-            layer.scroll_x = x.wrapping_neg();
+            layer.scroll_x = x.wrapping_neg().wrapping_sub(aside as i16);
             layer.scroll_y = -(i32::from(self.craft.row) + low + 1) as i16;
         }
     }
@@ -900,5 +925,29 @@ mod tests {
         scene2.craft_set_band(&mut picture, &view);
         scene2.craft_draw_parts(&view, &tables);
         assert!(scene2.sprites.drawn_count > 0);
+    }
+
+    #[test]
+    fn craft_scroll_wrap_and_high_band_keep_original_extra_dot() {
+        let mut scene = SceneState::default();
+        scene.objects[VIEW_OBJECT].of.words[VIEW_SCROLL_X] = 0;
+        scene.objects[VIEW_OBJECT].of.words[VIEW_NEARNESS] = -1;
+        scene.craft_scroll_across();
+        // The original arrives at 1024 instead of 1023 when it wraps from
+        // below.
+        assert_eq!(scene.objects[VIEW_OBJECT].of.words[VIEW_SCROLL_X], 1024);
+        assert_eq!(
+            scene.objects[VIEW_OBJECT].of.words[VIEW_CENTRE_X],
+            1024 + SCREEN_WIDTH as i16 / 2
+        );
+        let mut picture = Picture::new();
+        let view = View::default();
+        scene.objects[MOVING_OBJECT].of.words[CRAFT_X] = 10;
+        scene.craft.row = 0xA0;
+        scene.craft_set_band(&mut picture, &view);
+        assert_eq!(picture.layer[LAYER_1].scroll_x, -11);
+        scene.craft.row = 0xB0;
+        scene.craft_set_band(&mut picture, &view);
+        assert_eq!(picture.layer[LAYER_1].scroll_x, -10);
     }
 }

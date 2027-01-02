@@ -67,17 +67,27 @@ impl BattleState {
 }
 
 fn draw(end: u16, low: u8, place: &mut u8, setup: u8, numbers: &[u8]) -> u8 {
+    // The original takes the low byte of the end as its whole upper limit.
+    if low == 0xFF {
+        return end as u8;
+    }
+    let high = end as u8;
     if setup & SETUP_SHOW != 0 {
         return low;
     }
-    if end <= u16::from(low) {
-        return end as u8;
+    if high == 0 || high == low {
+        return high;
     }
+    let width = high.wrapping_sub(low);
     let index = usize::from(*place);
-    *place = place.wrapping_add(1);
     let number = numbers.get(index).copied().unwrap_or(0);
-    let width = end - u16::from(low);
-    (u16::from(low) + u16::from(number) % width) as u8
+    if width == 0xFF {
+        // Original bug: a range of 255 took the table byte as it stood, added no
+        // lowest number, and left the draw place where it was.
+        return number;
+    }
+    *place = place.wrapping_add(1);
+    low.wrapping_add(number % width)
 }
 
 fn shuffle(
@@ -116,12 +126,31 @@ mod tests {
         assert_eq!(state.battle_random_between(10, 0, 0, &numbers), 0);
         assert_eq!(state.battle_random_between(10, 0, 0, &numbers), 1);
         assert_eq!(state.battle_random_between(10, 5, 0, &numbers), 7);
-        assert_eq!(state.battle_random_between(5, 7, 0, &numbers), 5);
+        // Original checks only the low byte of the end; least above it wraps.
+        assert_eq!(state.battle_random_between(5, 7, 0, &numbers), 10);
         assert_eq!(state.battle_random_between(10, 3, SETUP_SHOW, &numbers), 3);
         assert_eq!(state.aside_place, 0);
         assert_eq!(state.battle_random_between_aside(100, 0, 0, &numbers), 0);
-        assert_eq!(state.draw_place, 3);
+        assert_eq!(state.draw_place, 4);
         assert_eq!(state.aside_place, 1);
+    }
+
+    #[test]
+    fn draw_of_width_255_keeps_its_byte_and_place() {
+        let mut state = BattleState::default();
+        let numbers = [203u8; 256];
+        state.draw_place = 7;
+        // range 255 (end low byte one less than least): the raw table byte is
+        // returned and the place does not move on
+        assert_eq!(state.battle_random_between(255, 0, 0, &numbers), 203);
+        assert_eq!(state.battle_random_between(4, 5, 0, &numbers), 203);
+        assert_eq!(state.draw_place, 7);
+        // least 255 gives the end back
+        assert_eq!(state.battle_random_between(300, 0xFF, 0, &numbers), 44);
+        // end whose low byte is 0 or equal to least gives that low byte
+        assert_eq!(state.battle_random_between(256, 1, 0, &numbers), 0);
+        assert_eq!(state.battle_random_between(259, 3, 0, &numbers), 3);
+        assert_eq!(state.draw_place, 7);
     }
 
     #[test]

@@ -50,6 +50,7 @@ fn make(
     tables: &FieldFiguresTables<'_>,
     object_index: usize,
     pose: u8,
+    new_pose: bool,
 ) {
     let Some(object) = state.field_objects.get(object_index).cloned() else {
         return;
@@ -105,7 +106,16 @@ fn make(
     if let Some(object) = state.field_objects.get_mut(object_index) {
         object.pose = pose;
         object.has_sprites = true;
+        object.pose_new = new_pose;
     }
+}
+
+/// The large (12 sprite) fixed-pose object that the original's pose queue
+/// never gets past.
+#[must_use]
+pub fn object_pose_stuck_fixed_large(object: &crate::field::FieldObject) -> bool {
+    crate::data::tables::field::look_sprites(object.look.size) == 12
+        && object.animation_kind == ANIMATE_STILL
 }
 
 /// `ObjectPoseMake`, `ObjectPoseMake4`, `ObjectPoseMake8`, `ObjectPoseMake12`,
@@ -120,6 +130,9 @@ pub fn object_pose_make(
     let Some(object) = state.field_objects.get(object_index).cloned() else {
         return;
     };
+    if object_pose_stuck_fixed_large(&object) {
+        return;
+    }
     if let Some(object) = state.field_objects.get_mut(object_index) {
         object.pose_waits = false;
     }
@@ -140,6 +153,7 @@ pub fn object_pose_make(
             tables,
             object_index,
             pose,
+            true,
         );
     }
 }
@@ -163,6 +177,7 @@ pub fn object_pose_restore(
             tables,
             object_index,
             object.pose,
+            false,
         );
     }
 }

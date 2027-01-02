@@ -5,7 +5,7 @@
 use crate::field::event_movies::WAY_NONE;
 use crate::field::field_sound::{field_play_chest_sound, field_play_door_sound, FieldMusicHost};
 use crate::field::map_block_copy::{map_copy_block, map_draw_copy};
-use crate::field::map_tile_changes::{map_open_chest, map_open_door};
+use crate::field::map_tile_changes::{map_open_chest, map_open_door, map_reopen_door};
 use crate::field::object_ahead::{object_column, object_row};
 use crate::field::screen_fades::{field_fade_brightness, field_fade_colour};
 use crate::field::{
@@ -476,12 +476,12 @@ pub fn field_forget_doors(state: &mut FieldState) {
 pub fn field_reopen_doors(
     state: &mut FieldState,
     field_map: &mut FieldMap,
-    map_host: &mut dyn MapHost,
+    _map_host: &mut dyn MapHost,
 ) {
     let count = usize::from(state.field_doors.opened_count);
     for n in 0..count {
         if let Some(door) = state.field_doors.opened.get(n).copied() {
-            map_open_door(state, field_map, map_host, door);
+            map_reopen_door(field_map, door);
         }
     }
 }
@@ -1273,8 +1273,11 @@ mod tests {
         };
         field_reopen_doors(&mut state, &mut field_map, &mut map_host);
         assert_eq!(field_map.tiles[0][5][5], 0x1E7);
+        assert_eq!(field_map.tiles[0][4][5], 0x1E7);
         // Reopening a door that is already open leaves its tile as it was.
         assert_eq!(field_map.tiles[0][8][8], 0x1E7);
+        assert_eq!(field_map.tiles[0][7][8], 0x1E7);
+        assert!(map_host.draws.is_empty());
         field_forget_doors(&mut state);
         assert_eq!(state.field_doors.opened_count, 0);
         let _ = WAY_NONE;

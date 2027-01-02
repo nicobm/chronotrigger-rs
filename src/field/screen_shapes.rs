@@ -525,7 +525,18 @@ fn show_layer_again(
         }
     }
     draw_circle(RoundForm::Circle, shapes, slide_x, slide_y, picture, view);
-    cut(picture, SHOW_1, WINDOW_WIN1);
+    // The original writes 0x11 to the main-screen layer mask and the tile
+    // map's page byte (0x68) to the sub-screen mask; window_setting_bg12 is
+    // 0x22 and the other window masks are clear.
+    picture.window_use.fill(0);
+    if let Some(slot) = picture.window_use.get_mut(LAYER_1) {
+        *slot = WINDOW_WIN1;
+    }
+    if let Some(slot) = picture.window_use.get_mut(LAYER_2) {
+        *slot = WINDOW_WIN1;
+    }
+    picture.window_main = SHOW_1 | SHOW_SPRITES;
+    picture.window_sub = 0x68;
 }
 
 fn show_shape(
@@ -834,5 +845,26 @@ mod tests {
         );
         assert_eq!(picture.lines(LINE_MASK_MAIN).get(48), Some(0));
         assert_eq!(picture.lines(LINE_MASK_MAIN + 2).get(48), Some(0));
+
+        // Effect 12's original masks: main 0x11, sub the page byte 0x68,
+        // and only layers 1 and 2 use window 1.
+        state.credits.text = 0;
+        state.credits.text_at = 0;
+        let mut picture = Picture::new();
+        state.field_effect.number = EFFECT_CIRCLE_SHOWS_LAYER;
+        state.field_effect.radius = 8;
+        video.screen_shapes.kind = ShapeKind::ShowsLayer;
+        video.screen_shapes.x = 128;
+        video.screen_shapes.y = 112;
+        video.screen_shapes.radius = 8;
+        video.screen_shapes.full = 41;
+        field_effect_show(&state, &mut video, &mut picture, &view, &wipe);
+        assert_eq!(picture.window_main, SHOW_1 | SHOW_SPRITES);
+        assert_eq!(picture.window_sub, 0x68);
+        assert_eq!(picture.window_use[LAYER_1], WINDOW_WIN1);
+        assert_eq!(picture.window_use[LAYER_2], WINDOW_WIN1);
+        assert_eq!(picture.window_use[LAYER_3], 0);
+        assert_eq!(picture.window_use[LAYER_SPRITES], 0);
+        assert_eq!(picture.window_use[LAYER_BACKDROP], 0);
     }
 }

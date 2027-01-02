@@ -79,7 +79,10 @@ fn open_world(ctx: &mut WorldCtx<'_, '_>) {
     crate::world::lines::world_lines_off(ctx);
     crate::world::effects::world_clear_colours(ctx);
     ctx.world.world_tilted_ground.on = false;
+    ctx.world.screen_fades = 0;
+    ctx.world.sound_order = None;
     crate::world::geometry::world_seed_chance(ctx.world);
+    crate::world::map::world_take_event_flags(ctx.world, ctx.game);
     crate::world::map::world_load(ctx);
     ctx.system.set_frame_work(Some(FrameWorkId::World));
 }
@@ -401,6 +404,7 @@ pub fn world_run(
                 if ctx.world.world_map.main_state == WorldMainState::Leaves {
                     sound_request(SOUND_EFFECT_VOLUME, 0, SOUND_FULL, 0);
                     sound_request(SOUND_EFFECT_LOWER_VOLUME, 0, SOUND_FULL, 0);
+                    crate::world::map::world_give_event_flags(ctx.world, ctx.game);
                     crate::world::lines::world_lines_off(ctx);
                     ctx.system.set_frame_work(None);
                     break flow_done();
@@ -484,9 +488,49 @@ fn song_of_region(ctx: &WorldCtx<'_, '_>, column: i32, row: i32) -> u8 {
     }
 }
 
+/// `WorldOrderSound`: leaves one sound order for the end of the frame. The
+/// original has room for only one waiting order; another replaces it unless
+/// the waiting order is more important (a lower rank number).
+pub fn world_order_sound(
+    ctx: &mut WorldCtx<'_, '_>,
+    command: u8,
+    song: u8,
+    volume: u8,
+    balance: u8,
+    rank: u8,
+) -> bool {
+    let order = WorldSoundOrder {
+        command,
+        song,
+        volume,
+        balance,
+        rank,
+    };
+    if let Some(waiting) = ctx.world.sound_order
+        && waiting.rank < order.rank
+    {
+        return true;
+    }
+    ctx.world.sound_order = Some(order);
+    false
+}
+
+/// Hands the waiting world sound order to the sound program.
+pub fn world_hand_over_sound(ctx: &mut WorldCtx<'_, '_>) {
+    if let Some(order) = ctx.world.sound_order.take() {
+        sound_request(order.command, order.song, order.volume, order.balance);
+    }
+}
+
 fn play(ctx: &mut WorldCtx<'_, '_>, song: u8) {
     ctx.game.travel.song = song;
     sound_request(SOUND_SONG, song, SOUND_FULL, SOUND_MIDDLE);
+}
+
+fn play_ordered(ctx: &mut WorldCtx<'_, '_>, song: u8) {
+    if !world_order_sound(ctx, SOUND_SONG, song, SOUND_FULL, SOUND_MIDDLE, 0) {
+        ctx.game.travel.song = song;
+    }
 }
 
 /// `WorldStartRegionSong`.
@@ -504,7 +548,7 @@ pub fn world_order_picture_song(ctx: &mut WorldCtx<'_, '_>) {
     let column = i32::from(ctx.world.world_map.layers[0].x) / BIG_TILE + MIDDLE_COLUMN;
     let row = i32::from(ctx.world.world_map.layers[0].y) / BIG_TILE + MIDDLE_ROW;
     let song = song_of_region(ctx, column, row);
-    play(ctx, song);
+    play_ordered(ctx, song);
 }
 
 fn song_underfoot(ctx: &WorldCtx<'_, '_>) -> u8 {
@@ -516,12 +560,15 @@ fn song_underfoot(ctx: &WorldCtx<'_, '_>) -> u8 {
 const MUSIC_BEGINS: u8 = 0;
 const MUSIC_WATCHES: u8 = 1;
 const MUSIC_FADES: u8 = 2;
+const MUSIC_FADE_IN: u8 = 3;
 
 fn watch(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     const FADE_TIME: u8 = 12;
     if one_song_everywhere(ctx) {
         let song = ctx.game.song;
-        play(ctx, song);
+        if !world_order_sound(ctx, SOUND_SONG, song, SOUND_FULL, SOUND_MIDDLE, 0) {
+            ctx.game.travel.song = song;
+        }
         return;
     }
     let state = ctx.world.world_map.main_state;
@@ -534,7 +581,7 @@ fn watch(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     }
     let song = song_underfoot(ctx);
     if song != ctx.game.travel.song {
-        sound_request(SOUND_SONG_VOLUME, FADE_TIME, 0, 0);
+        let _ = world_order_sound(ctx, SOUND_SONG_VOLUME, FADE_TIME, 0, 0xFF, 0);
         if let Some(music) = ctx.world.world_objects.get_mut(index) {
             music.goal = i16::from(song);
             music.frames = 0;
@@ -545,13 +592,17 @@ fn watch(ctx: &mut WorldCtx<'_, '_>, index: usize) {
 
 fn fade(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     const ONE_SECOND: u16 = 60;
+    if ctx.world.world_objects[index].state == MUSIC_FADE_IN {
+        let _ = world_order_sound(ctx, SOUND_SONG_VOLUME, 0, SOUND_FULL, 0xFF, 0);
+        ctx.world.world_objects[index].state = MUSIC_WATCHES;
+        return;
+    }
     if ctx.world.world_objects[index].frames < ONE_SECOND {
         return;
     }
     let song = ctx.world.world_objects[index].goal as u8;
-    play(ctx, song);
-    sound_request(SOUND_SONG_VOLUME, 0, SOUND_FULL, 0);
-    ctx.world.world_objects[index].state = MUSIC_WATCHES;
+    play_ordered(ctx, song);
+    ctx.world.world_objects[index].state = MUSIC_FADE_IN;
 }
 
 /// `WorldMusicRun`.
@@ -562,7 +613,7 @@ pub fn world_music_run(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
             watch(ctx, index);
         }
         MUSIC_WATCHES => watch(ctx, index),
-        MUSIC_FADES => fade(ctx, index),
+        MUSIC_FADES | MUSIC_FADE_IN => fade(ctx, index),
         _ => {}
     }
     false
@@ -732,6 +783,7 @@ pub fn world_frame_work(
         crate::world::map::world_show_layers(ctx);
     }
     crate::world::objects::world_lay_out_sprites(ctx);
+    world_hand_over_sound(ctx);
 }
 
 /// `WorldLanguageChanged`.
@@ -807,6 +859,29 @@ mod tests {
     }
 
     #[test]
+    fn world_sound_orders_share_one_waiting_slot() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        assert!(!world_order_sound(&mut ctx, 0x10, 5, 0xFF, 0x80, 0));
+        // A second order of the same rank replaces the waiting one.
+        assert!(!world_order_sound(&mut ctx, 0x18, 7, 0x80, 0, 0));
+        assert_eq!(
+            ctx.world.sound_order,
+            Some(WorldSoundOrder {
+                command: 0x18,
+                song: 7,
+                volume: 0x80,
+                balance: 0,
+                rank: 0,
+            })
+        );
+        // A less important order is refused while a better one waits.
+        assert!(world_order_sound(&mut ctx, 0x18, 9, 0x80, 0, 1));
+        assert_eq!(ctx.world.sound_order.map(|order| order.song), Some(7));
+    }
+
+    #[test]
     fn place_name_banner_waits_without_a_name() {
         let mut fixture = Fixture::new();
         let tables = WorldTables::minimal();
@@ -869,6 +944,22 @@ mod world_run_tests {
             *answer = self.menu_answers.first().copied().unwrap_or(0);
             Flow::Done
         }
+    }
+
+    #[test]
+    fn world_scripts_write_story_flags_only_on_leaving_the_map() {
+        let mut fixture = Fixture::new();
+        fixture.game.arrival.place = FIRST_WORLD;
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let mut host = Host::default();
+        let mut chain = FlowChain::new();
+        assert_eq!(world_run(&mut chain, &mut ctx, &mut host), Flow::Waits);
+        ctx.world.world_event_flags[5] = 0x7F;
+        assert_eq!(ctx.game.story[0x1F0 + 5], 0);
+        ctx.world.world_map.main_state = WorldMainState::Leaves;
+        assert_eq!(world_run(&mut chain, &mut ctx, &mut host), Flow::Done);
+        assert_eq!(ctx.game.story[0x1F0 + 5], 0x7F);
     }
 
     #[test]

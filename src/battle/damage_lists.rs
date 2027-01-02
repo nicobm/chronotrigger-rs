@@ -8,7 +8,7 @@ use crate::btlgfx::script_numbers::ShownPoints;
 use crate::battle::rules_tables::{BattleDraw, BattleTables};
 use crate::battle::state::{
     Attack, BattleState, MOST_DAMAGE, MOVE_NONE, PART_NONE, POINTS_HP_GAIN, POINTS_HP_LOSS,
-    POINTS_MP_GAIN, POINTS_MP_LOSS, POINTS_MISS, POINTS_NONE, ROW_BARRIERS, ROW_HELP,
+    POINTS_MP_GAIN, POINTS_MISS, POINTS_NONE, ROW_BARRIERS, ROW_HELP,
     STATE_BARRIER, STATE_CONFUSED, STATE_SHIELD, TIMER_TURN, is_enemy,
 };
 use crate::data::tables::items::{EnemyLoot, STEPS};
@@ -101,8 +101,14 @@ impl BattleState {
         if let Some(who) = self.fighters.fighters.get_mut(target) {
             who.states[ROW_AILMENTS] &= !(STATE_ASLEEP | STATE_CONFUSED);
         }
-        let base = ((256u64.saturating_sub(u64::from(defence)) * u64::from(strength)) / 256)
-            as u32;
+        // Original bug: a product that came to a round multiple of 65536 had
+        // its low word 0, which BattleDivide took as a zero dividend.
+        let product = (256u64.saturating_sub(u64::from(defence))) * u64::from(strength);
+        let base = if product.is_multiple_of(65_536) {
+            0
+        } else {
+            (product / 256) as u32
+        };
         attack.points = base.saturating_add(spread);
         if attack.points == 0 {
             attack.points = 1;
@@ -176,9 +182,10 @@ impl BattleState {
     }
 
     fn add_up(&self, fighter: u8, more: u8) -> ShownPoints {
-        let mut loss = 0i32;
+        let last = usize::from(more).min(self.shown_points.len().saturating_sub(1));
+        let mut total = 0u16;
         let mut kind = POINTS_NONE;
-        for page in 0..=usize::from(more).min(self.shown_points.len().saturating_sub(1)) {
+        for page in 0..=last {
             let Some(shown) = self
                 .shown_points
                 .get(page)
@@ -187,47 +194,34 @@ impl BattleState {
             else {
                 continue;
             };
-            match shown.kind {
+            let value = match shown.kind {
                 POINTS_NONE => continue,
-                POINTS_MISS => {
-                    return ShownPoints {
-                        points: 0,
-                        kind: POINTS_MISS,
-                    };
-                }
-                POINTS_HP_GAIN | POINTS_MP_GAIN => loss -= i32::from(shown.points),
-                _ => loss += i32::from(shown.points),
-            }
-            kind = shown.kind;
-        }
-        if loss != 0 {
-            let of_magic = kind == POINTS_MP_GAIN || kind == POINTS_MP_LOSS;
-            kind = if loss > 0 {
-                if of_magic { POINTS_MP_LOSS } else { POINTS_HP_LOSS }
-            } else if of_magic {
-                POINTS_MP_GAIN
-            } else {
-                POINTS_HP_GAIN
+                POINTS_HP_GAIN | POINTS_MP_GAIN => 0u16.wrapping_sub(shown.points),
+                _ => shown.points,
             };
+            total = total.wrapping_add(value);
+            if shown.kind == POINTS_MISS {
+                kind = POINTS_MISS;
+            } else if kind != POINTS_MISS {
+                kind = shown.kind;
+            }
         }
-        if loss < 0 {
-            loss = -loss;
-        }
-        let points = if (loss as u32) < MOST_DAMAGE {
-            loss as u16
-        } else {
+        let points = if total >= MOST_DAMAGE as u16 {
             MOST_DAMAGE as u16
+        } else {
+            total
         };
         ShownPoints { points, kind }
     }
 
     /// `BattleAddUpResults`.
     pub fn battle_add_up_results(&mut self, more: u8) {
-        let mut results = [ShownPoints::default(); FIGHTERS];
-        for (fighter, slot) in results.iter_mut().enumerate().take(FIGHTERS) {
-            *slot = self.add_up(fighter as u8, more);
+        // Original bug: only the enemies were added up (fighters 3..10), and
+        // a gain was added as its wrapped 16-bit value rather than against
+        // losses, so it could be held to 9999.
+        for fighter in FIRST_ENEMY..FIGHTERS {
+            self.shown_points[0][fighter] = self.add_up(fighter as u8, more);
         }
-        self.shown_points[0] = results;
     }
 
     fn drop_misses(&mut self) {
@@ -251,10 +245,9 @@ impl BattleState {
                 if let Some(slot) = self.enemy_gone.get_mut(enemy) {
                     *slot = false;
                 }
+                // Original bug: the common fall mark was cleared outright, so
+                // the falls of the other enemies were no longer shown.
                 self.fighters.any_enemy_falls = false;
-                for part in 0..self.fighters.enemy_falls.len() {
-                    self.fighters.any_enemy_falls |= self.fighters.enemy_falls[part];
-                }
             }
         }
     }
@@ -369,9 +362,9 @@ mod tests {
         let numbers = vec![0u8; 256];
         let draw = BattleDraw { setup: 0, numbers: &numbers };
         let game = Game::default();
-        state.battle_damage_target(&mut attack, 256, 0, 0, &game, &tables, draw);
-        assert_eq!(attack.points, 256);
-        assert_eq!(state.point_changes[0][FIRST_ENEMY].loss, 256);
+        state.battle_damage_target(&mut attack, 300, 0, 0, &game, &tables, draw);
+        assert_eq!(attack.points, 300);
+        assert_eq!(state.point_changes[0][FIRST_ENEMY].loss, 300);
         assert_eq!(state.fighters.fighters[FIRST_ENEMY].states[ROW_AILMENTS], 0);
         state.battle_enter_points(&loot, draw);
         assert_eq!(state.fighters.fighters[FIRST_ENEMY].hp, 0);
@@ -397,5 +390,94 @@ mod tests {
         assert_eq!(state.shown_points[0][0].kind, POINTS_MISS);
         let _ = ROW_BARRIERS;
         let _ = STATE_SHIELD;
+    }
+
+    #[test]
+    fn damage_round_multiple_of_65536_counts_as_zero() {
+        let mut state = BattleState::default();
+        state.fighters.fighters[FIRST_ENEMY].hp = 100;
+        state.fighters.fighters[FIRST_ENEMY].hp_most = 100;
+        let mut attack = Attack {
+            actor: 0,
+            target: FIRST_ENEMY as u8,
+            ..Attack::default()
+        };
+        let effects = vec![AddedEffect::default(); ADDED_EFFECTS];
+        let loot = vec![EnemyLoot::default(); 256];
+        let tables = BattleTables {
+            added_effects: &effects,
+            enemy_loot: &loot,
+            ..BattleTables::default()
+        };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        state.battle_damage_target(&mut attack, 256, 0, 0, &Game::default(), &tables, draw);
+        assert_eq!(attack.points, 1);
+    }
+
+    #[test]
+    fn add_up_runs_for_enemies_only_and_gain_wraps_to_9999() {
+        let mut state = BattleState::default();
+        state.shown_points[0][0] = ShownPoints {
+            points: 10,
+            kind: POINTS_HP_LOSS,
+        };
+        state.shown_points[1][0] = ShownPoints {
+            points: 5,
+            kind: POINTS_HP_LOSS,
+        };
+        state.shown_points[0][FIRST_ENEMY] = ShownPoints {
+            points: 10,
+            kind: POINTS_HP_LOSS,
+        };
+        state.shown_points[1][FIRST_ENEMY] = ShownPoints {
+            points: 5,
+            kind: POINTS_HP_LOSS,
+        };
+        state.battle_add_up_results(1);
+        assert_eq!(state.shown_points[0][0].points, 10);
+        assert_eq!(state.shown_points[0][FIRST_ENEMY].points, 15);
+
+        state.shown_points[0][FIRST_ENEMY] = ShownPoints {
+            points: 10,
+            kind: POINTS_HP_LOSS,
+        };
+        state.shown_points[1][FIRST_ENEMY] = ShownPoints {
+            points: 20,
+            kind: POINTS_HP_GAIN,
+        };
+        state.battle_add_up_results(1);
+        assert_eq!(state.shown_points[0][FIRST_ENEMY].points, MOST_DAMAGE as u16);
+        assert_eq!(state.shown_points[0][FIRST_ENEMY].kind, POINTS_HP_GAIN);
+    }
+
+    #[test]
+    fn barrier_mark_stays_off_for_the_battle() {
+        let mut state = BattleState::default();
+        state.barriers_passed = true;
+        state.fighters.fighters[1].states[ROW_BARRIERS] = STATE_SHIELD;
+        let mut attack = Attack {
+            actor: 0,
+            target: 1,
+            step: AttackStep::default(),
+            ..Attack::default()
+        };
+        attack.points = 100;
+        state.lessen_by_barrier(&mut attack);
+        assert_eq!(attack.points, 100);
+    }
+
+    #[test]
+    fn one_missed_enemy_clears_the_common_fall_mark() {
+        let mut state = BattleState::default();
+        state.fighters_struck.fighters[0] = FIRST_ENEMY as u8;
+        state.fighters.enemy_falls[0] = true;
+        state.fighters.enemy_falls[1] = true;
+        state.fighters.any_enemy_falls = true;
+        state.point_changes[0][FIRST_ENEMY].without_effect = true;
+        state.battle_enter_points(&[], BattleDraw::default());
+        assert!(!state.fighters.enemy_falls[0]);
+        assert!(state.fighters.enemy_falls[1]);
+        assert!(!state.fighters.any_enemy_falls);
     }
 }

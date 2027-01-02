@@ -39,7 +39,7 @@ is committed.
 
 ## Current state (main branch)
 
-- **840 library tests** pass in the single Vulkan build (including 4
+- **911 library tests** pass in the single Vulkan build (including 4
   live-asset runtime tests that run when the player's own `game.dat` is
   present through `CT_ASSETS_DIR` and skip otherwise), plus 2 repo guard
   tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build
@@ -104,7 +104,9 @@ is committed.
     game.c globals owned by `GameState`, frame ownership state, and the full
     init/restart/frame/update/run-ahead/draw/mix loop order with a
     `SystemMainHost` boundary
-  - input: controls, bindings, pads, menu pad layout/reading, typing. The
+  - input: controls, bindings, pads, menu pad layout/reading, typing, and the
+    enhanced touch state/artwork/drawing ports (`touch.rs`, `touch_asked.rs`,
+    `touch_signs.rs`, `touch_art.rs`, `touch_draw.rs`). The
     keyboard is always active; a gamepad contributes only while connected
     (`ControllerInput.on`, ignored while disconnected, connection holds await
     release). `platform/gamepad.rs` discovers Linux evdev devices
@@ -134,7 +136,8 @@ is committed.
     owns `world: WorldState` and `text: TextState` for snapshots. The full
     `WorldRun` enter/leave/menu/era-map/dial flow, quick-save note and frame
     work are ported with a `WorldRunHost` menu boundary; remaining world work
-    is app-loop wiring. `world_touch.c` is excluded for the desktop target.
+    is app-loop wiring. World/field/scene touch layouts are ported as enhanced
+  modules; only the menu/battle/art overlay leftovers remain excluded.
   - platform: pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit`
     on `wayland-backend`'s `rs` backend, `calloop` event loop), `wayland-keyboard`
     pure-Rust XKB keymap handling, `wl_shm` framebuffer presentation, headless

@@ -8,13 +8,6 @@ use crate::battle::rules_tables::{BattleDraw, BattleTables};
 use crate::battle::state::BattleState;
 use crate::data::tables::items::ScriptAction;
 
-fn move_goes_by_somebody(move_kind: u8) -> bool {
-    matches!(
-        move_kind,
-        0x01 | 0x02 | 0x03 | 0x06 | 0x07 | 0x08 | 0x09 | 0x0D | 0x0E | 0x0F | 0x10
-    )
-}
-
 impl BattleState {
     fn start_walk(&mut self, move_kind: u8, aim: u8) {
         let fighter = FIRST_ENEMY + usize::from(self.script_enemy);
@@ -33,17 +26,10 @@ impl BattleState {
         draw: BattleDraw<'_>,
     ) -> bool {
         self.battle_target_by_number(action.who, host, draw.setup, draw.numbers);
-        if self.chosen_targets.count != 0 {
-            self.start_walk(action.move_kind, self.chosen_targets.fighters[0]);
-            return true;
-        }
-        if move_goes_by_somebody(action.move_kind) {
-            return false;
-        }
-        self.start_walk(
-            action.move_kind,
-            (FIRST_ENEMY + usize::from(self.script_enemy)) as u8,
-        );
+        // Original bug: even with nobody to go by, the walk started with the
+        // empty place's number (255), beyond the end of the lists.
+        let aim = self.chosen_targets.fighters.first().copied().unwrap_or(WHO_NONE);
+        self.start_walk(action.move_kind, aim);
         true
     }
 
@@ -166,6 +152,16 @@ mod tests {
         state.who_takes_part[FIRST_ENEMY] = 7;
         state.who_stands[FIRST_ENEMY] = WHO_NONE;
         assert!(state.battle_script_action_check(&raise, &mut host, &tables, draw));
+        let empty_walk = ScriptAction {
+            kind: ACTION_WALK,
+            who: 0,
+            move_kind: 0x01,
+            ..ScriptAction::default()
+        };
+        state.who_stands[0] = WHO_NONE;
+        state.who_stands[1] = WHO_NONE;
+        assert!(state.battle_script_action_check(&empty_walk, &mut host, &tables, draw));
+        assert_eq!(state.fighters.enemy_aims[0], WHO_NONE);
         let _ = (AttackStep::default, EnemyAttack::default, EnemyScript::default, ItemFacts::default, ItemUse::default, ScriptPart::default, ScriptCondition::default);
     }
 }

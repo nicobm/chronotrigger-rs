@@ -75,6 +75,13 @@ pub fn colour_lighten(colour: u16, parts: u8, level: u8) -> u16 {
         }
         result |= part << (PART_BITS as usize * n);
     }
+    // The original's FieldLightenGreenBlue never puts red back, and
+    // FieldLightenRedGreen never puts blue back.
+    if parts == PART_GREEN | PART_BLUE {
+        result &= !PART_FULL;
+    } else if parts == PART_RED | PART_GREEN {
+        result &= !(PART_FULL << (PART_BITS * 2));
+    }
     result as u16
 }
 
@@ -97,5 +104,8 @@ mod tests {
         assert_eq!(colour_lighten(0, PARTS_ALL, 255), 0x7BDE);
         assert_eq!(colour_lighten(0, PART_RED, 255), 0x001E);
         assert_eq!(colour_lighten(0x7FFF, PARTS_ALL, 255), 0x7FFF);
+        // Lightening green and blue drops red; red and green drops blue.
+        assert_eq!(colour_lighten(0x001F, PART_GREEN | PART_BLUE, 0), 0);
+        assert_eq!(colour_lighten(0x7C00, PART_RED | PART_GREEN, 0), 0);
     }
 }

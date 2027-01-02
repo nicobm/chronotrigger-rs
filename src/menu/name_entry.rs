@@ -409,47 +409,61 @@ fn anything_typed(typing: &mut TypingState) -> bool {
 }
 
 /// `MenuNameTrim`: copies the name without the blanks at its beginning and
-/// end; those inside stay.
-pub fn menu_name_trim(state: &MenuState, text: &MenuTextState, jp: bool) -> [u8; NAME_LETTERS] {
+/// end; those inside stay. Only the game's own blank letter is trimmed: a
+/// letter taken away is written as `0xFF` and in English stays as an ordinary
+/// letter at the end.
+pub fn menu_name_trim(_state: &MenuState, text: &MenuTextState, jp: bool) -> [u8; NAME_LETTERS] {
     const BLANK_EN: u8 = 0xEF;
     const BLANK_JP: u8 = 0xFF;
     let blank = if jp { BLANK_JP } else { BLANK_EN };
+    let mut buffer = text.text_entered_name;
+    for at in (0..NAME_LETTERS).rev() {
+        let letter = buffer.get(at).copied().unwrap_or(0);
+        if letter != 0 {
+            if letter != blank {
+                break;
+            }
+            if let Some(slot) = buffer.get_mut(at) {
+                *slot = 0;
+            }
+        }
+    }
     let mut name = [0u8; NAME_LETTERS];
     let mut length = 0usize;
-    for n in 0..LETTERS_MOST {
-        let entered = text.text_entered_name.get(n).copied().unwrap_or(0);
-        if entered == 0 {
+    let mut skip = blank;
+    let mut at = 0usize;
+    while at < LETTERS_MOST {
+        let letter = buffer.get(at).copied().unwrap_or(0);
+        if letter == 0 {
             break;
         }
-        let letter = if entered == LETTER_BLANK { blank } else { entered };
-        if length != 0 || letter != blank {
+        if letter != skip {
             if let Some(slot) = name.get_mut(length) {
                 *slot = letter;
             }
             length += 1;
+            if jp {
+                skip = skip.wrapping_add(1);
+            } else {
+                skip = 0;
+            }
         }
+        at += 1;
     }
-    while length != 0 && name.get(length - 1).copied() == Some(blank) {
-        length -= 1;
-        if let Some(slot) = name.get_mut(length) {
-            *slot = 0;
-        }
-    }
-    let _ = (state.name.name_length,);
     name
 }
 
-/// `MenuNameTaken`: says whether one of the others has the name already.
+/// `MenuNameTaken`: says whether any of the eight names is the same. The
+/// character's old name was emptied first by the original, so the old name
+/// itself does not count.
 #[must_use]
-pub fn menu_name_taken(game: &Game, name: &[u8; NAME_LETTERS], member_row: u8) -> bool {
-    for (of, existing) in game.names.iter().enumerate().take(NAMES) {
+pub fn menu_name_taken(game: &Game, name: &[u8; NAME_LETTERS], _member_row: u8) -> bool {
+    for existing in game.names.iter().take(NAMES) {
         let mut n = 0usize;
         while n < LETTERS_MOST && name[n] == existing[n] && name[n] != 0 {
             n += 1;
         }
-        if of != usize::from(member_row)
-            && (n == LETTERS_MOST || name[n] == existing[n])
-        {
+        if n == LETTERS_MOST || name[n] == existing[n] {
             return true;
         }
     }
@@ -462,13 +476,20 @@ fn menu_name_finish(
     game: &mut Game,
     host: &mut dyn NameHost,
 ) {
-    let name = menu_name_trim(state, text, text.jp);
-    if name[0] == 0 {
-        return;
-    }
     let member_row = text.member_row;
+    // The original empties the old name before testing the new one, so a
+    // refused name has already lost the character's old one.
+    if let Some(slot) = game.names.get_mut(usize::from(member_row))
+        && let Some(first) = slot.get_mut(0)
+    {
+        *first = 0;
+    }
+    let name = menu_name_trim(state, text, text.jp);
     if menu_name_taken(game, &name, member_row) {
         host.menu_sound_one(state);
+        return;
+    }
+    if name[0] == 0 {
         return;
     }
     if let Some(slot) = game.names.get_mut(usize::from(member_row)) {
@@ -705,18 +726,23 @@ pub fn menu_name_step(
     const ASK: u16 = 0;
     const OTHER_PAGE: u16 = 1;
     let (mut at, keep) = chain.enter::<()>();
+    let mut scrolled = at == OTHER_PAGE;
     if at == ASK {
-        state.leave_button_held = false;
         host.menu_read_buttons(state);
         if menu_name_move(state, text, picture, host) {
             at = OTHER_PAGE;
+            scrolled = true;
         }
         hand_on_letter(state, text);
     }
     if at == OTHER_PAGE && menu_name_scroll(chain, state, text, picture) == Flow::Waits {
         return chain.leave(at, keep, flow_wait());
     }
-    menu_name_buttons(state, text, menu_name_letters, host);
+    // In the frame the Japanese letters change page the original leaves A
+    // wide, so confirm and cancel are not seen.
+    if !scrolled {
+        menu_name_buttons(state, text, menu_name_letters, host);
+    }
     let finished = take_typing(state, text, typing, host) || state.pad_new & BUTTON_START != 0;
     menu_name_mark(state, text, picture, host);
     if finished {
@@ -737,6 +763,9 @@ mod tests {
         mode_drawn: bool,
         notices: usize,
         faces: usize,
+        buttons: u8,
+        direction: u8,
+        cancel_on_leave: bool,
     }
     impl NameHost for Host {
         fn menu_commands_run(
@@ -748,7 +777,11 @@ mod tests {
             self.commands.push(list);
         }
         fn menu_read_buttons(&mut self, state: &mut MenuState) {
-            state.cursor.menu_buttons = crate::menu::MENU_CONFIRM;
+            state.cursor.menu_buttons = self.buttons;
+            state.cursor.direction_number = self.direction;
+            if self.cancel_on_leave && state.leave_button_held {
+                state.cursor.menu_buttons |= crate::menu::MENU_CANCEL;
+            }
         }
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
@@ -807,6 +840,9 @@ mod tests {
             mode_drawn: false,
             notices: 0,
             faces: 0,
+            buttons: crate::menu::MENU_CONFIRM,
+            direction: 0,
+            cancel_on_leave: false,
         };
         game.begun = true;
         let flow = menu_name_start(
@@ -842,5 +878,151 @@ mod tests {
         );
         assert_eq!(flow, Flow::Done);
         assert_eq!(state.menu_screen, SCREEN_LEAVE);
+    }
+
+    #[test]
+    fn original_english_cancel_blank_and_refused_old_name() {
+        let mut resources = VideoResources::new();
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState::default();
+        let mut game = Game::default();
+        let mut picture = Picture::new();
+        let letters = vec![0x41u8; 80];
+        let mut typing = TypingState::default();
+        let mut host = Host {
+            commands: Vec::new(),
+            mode_drawn: false,
+            notices: 0,
+            faces: 0,
+            buttons: 0,
+            direction: crate::menu::GOES_NOWHERE,
+            cancel_on_leave: false,
+        };
+
+        menu_name_enter(&mut state, &mut text, 0x41);
+        menu_name_enter(&mut state, &mut text, 0x42);
+        take_letter_away(&mut state, &mut text, &mut host);
+        assert_eq!(state.name.name_length, 1);
+        assert_eq!(text.text_entered_name[1], 0xFF);
+        let trimmed = menu_name_trim(&state, &text, false);
+        // The taken-away letter stays as 0xFF at the end in English.
+        assert_eq!(&trimmed[..3], &[0x41, 0xFF, 0]);
+
+        state.name.name_length = 1;
+        text.text_entered_name = [0x41, 0, 0, 0, 0, 0];
+        take_letter_away(&mut state, &mut text, &mut host);
+        let trimmed = menu_name_trim(&state, &text, false);
+        assert_eq!(trimmed[0], 0xFF);
+        game.names[0] = [0x50, 0x51, 0, 0, 0, 0];
+        text.text_entered_name = [0xFF, 0, 0, 0, 0, 0];
+        menu_name_finish(&mut state, &text, &mut game, &mut host);
+        assert_eq!(game.names[0][0], 0xFF);
+
+        // A refused duplicate has already emptied the old name.
+        game.names[0] = [0x41, 0x42, 0, 0, 0, 0];
+        game.names[1] = [0x41, 0x42, 0, 0, 0, 0];
+        text.text_entered_name = [0x41, 0x42, 0, 0, 0, 0];
+        state.menu_screen = 0;
+        menu_name_finish(&mut state, &text, &mut game, &mut host);
+        assert_eq!(game.names[0][0], 0);
+        assert_ne!(state.menu_screen, SCREEN_LEAVE);
+        let _ = (&mut typing, &letters, &mut picture);
+    }
+
+    #[test]
+    fn original_japanese_page_scroll_skips_confirm_and_start_cancel_deletes() {
+        let mut resources = VideoResources::new();
+        let letters = vec![0x41u8; 8 * 12 * 2];
+
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState {
+            jp: true,
+            ..MenuTextState::default()
+        };
+        let mut game = Game::default();
+        let mut picture = Picture::new();
+        let mut typing = TypingState::default();
+        let mut host = Host {
+            commands: Vec::new(),
+            mode_drawn: false,
+            notices: 0,
+            faces: 0,
+            buttons: crate::menu::MENU_CONFIRM,
+            direction: GOES_DOWN,
+            cancel_on_leave: false,
+        };
+        state.name.name_letter_row = 7;
+        let mut chain = FlowChain::new();
+        let mut flow = Flow::Waits;
+        for _ in 0..50 {
+            flow = menu_name_step(
+                &mut chain,
+                &mut state,
+                &mut text,
+                &mut game,
+                &mut picture,
+                &letters,
+                &mut typing,
+                &mut host,
+            );
+            if flow == Flow::Done {
+                break;
+            }
+        }
+        assert_eq!(flow, Flow::Done);
+        assert_eq!(state.name.name_letter_page, 1);
+        assert_eq!(state.name.name_length, 0);
+        assert_eq!(text.text_entered_name[0], 0);
+
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState {
+            jp: true,
+            ..MenuTextState::default()
+        };
+        host.direction = crate::menu::GOES_NOWHERE;
+        let mut chain = FlowChain::new();
+        menu_name_step(
+            &mut chain,
+            &mut state,
+            &mut text,
+            &mut game,
+            &mut picture,
+            &letters,
+            &mut typing,
+            &mut host,
+        );
+        assert_eq!(state.name.name_length, 1);
+
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState {
+            text_entered_name: [0x41, 0x42, 0, 0, 0, 0],
+            ..MenuTextState::default()
+        };
+        state.name.name_length = 2;
+        state.leave_button_held = true;
+        let mut host = Host {
+            commands: Vec::new(),
+            mode_drawn: false,
+            notices: 0,
+            faces: 0,
+            buttons: 0,
+            direction: crate::menu::GOES_NOWHERE,
+            cancel_on_leave: true,
+        };
+        for _ in 0..2 {
+            let mut chain = FlowChain::new();
+            menu_name_step(
+                &mut chain,
+                &mut state,
+                &mut text,
+                &mut game,
+                &mut picture,
+                &letters,
+                &mut typing,
+                &mut host,
+            );
+        }
+        assert_eq!(state.name.name_length, 0);
+        assert_eq!(text.text_entered_name[0], LETTER_BLANK);
     }
 }

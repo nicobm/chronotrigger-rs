@@ -389,10 +389,8 @@ fn special_no_dissolve(context: &mut SpecialsContext<'_>) {
 
 fn special_sprites_in_front(context: &mut SpecialsContext<'_>) {
     const PIECES: usize = 16;
-    const HALF_PIECE: i32 = 8;
     const IN_FRONT: u8 = 3;
-    const ROUND_ACROSS: i32 = 256;
-    const ROUND_DOWN: i32 = 512;
+    const HIDDEN: u8 = 0xF0;
     let set = context.script.action_look.layouts;
     let layout_index = SINGLE_PIECES + usize::from(set) * LAYOUTS_IN_SET;
     let layout = context
@@ -403,34 +401,32 @@ fn special_sprites_in_front(context: &mut SpecialsContext<'_>) {
     let count = usize::from(layout.count).min(PIECES);
     let own_index = context.own_index;
     let own = context.scripts.get(own_index).copied().unwrap_or_default();
-    let mut x = (i32::from(own.layer_x) + i32::from(own.moved_x)) & (ROUND_ACROSS - 1);
-    let y = i32::from(own.layer_y) + i32::from(own.moved_y);
+    // The original worked with bytes: a sprite past the right edge came in
+    // on the left on its own, and one past the bottom was hidden from line
+    // 213 on, eleven lines before the picture's foot.
+    let across = (own.layer_x.wrapping_add(own.moved_x) as u16 & 0xFF) as u8;
+    let down_sum = own.layer_y.wrapping_add(own.moved_y) as u16;
+    let base_down = (down_sum & 0xFF) as u8;
+    let down_high = (down_sum >> 8) as u8;
     let first = usize::from(layout.first);
-    let mut least = ROUND_ACROSS;
-    let mut most = 0;
-    for n in 0..count {
-        if let Some(piece) = context.effect_pieces.get(first + n) {
-            let across = i32::from(piece.x);
-            least = least.min(across);
-            most = most.max(across);
-        }
-    }
-    if x + (least + most) / 2 + HALF_PIECE >= ROUND_ACROSS {
-        x -= ROUND_ACROSS;
-    }
     let mut sprites = [Sprite::default(); PIECES];
     for (n, slot) in sprites.iter_mut().enumerate().take(count) {
         let Some(piece) = context.effect_pieces.get(first + n).copied() else {
             continue;
         };
-        let down = (y + i32::from(piece.y)) & (ROUND_DOWN - 1);
+        let sum = u16::from(base_down) + u16::from(piece.y);
+        let mut down = (sum & 0xFF) as u8;
+        let carry = sum > 0xFF;
+        if down_high.wrapping_add(carry as u8) & 1 != 0 {
+            if down < HIDDEN {
+                down = HIDDEN;
+            }
+        } else if down >= 0xD5 {
+            down = HIDDEN;
+        }
         *slot = Sprite {
-            x: (x + i32::from(piece.x)) as i16,
-            y: (if down < ROUND_DOWN / 2 {
-                down
-            } else {
-                down - ROUND_DOWN
-            }) as i16,
+            x: i16::from(across.wrapping_add(piece.x)),
+            y: i16::from(down),
             tile: (EFFECT_TILES + u32::from(piece.tile)) as u16,
             palette: piece.palette,
             priority: IN_FRONT,
@@ -611,6 +607,8 @@ mod tests {
             );
             battle_gfx_screen_special(&mut context, &[8]);
             assert_eq!(context.effect.screen_triangles[0].angles, [0; 3]);
+            context.scripts[0].layer_x = 250;
+            context.scripts[0].layer_y = 210;
             battle_gfx_screen_special(&mut context, &[9]);
         }
         assert_eq!(front.sprites.len(), 2);
@@ -618,5 +616,9 @@ mod tests {
         assert_eq!(front.sprites[0].priority, 3);
         assert!(front.sprites[0].hflip);
         assert!(front.sprites[1].vflip);
+        // A sprite past the right edge comes in on the left, and one past
+        // line 213 is hidden eleven lines before the foot.
+        assert_eq!(front.sprites[0].x, 4);
+        assert_eq!(front.sprites[0].y, 0xF0);
     }
 }

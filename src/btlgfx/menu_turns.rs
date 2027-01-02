@@ -6,7 +6,7 @@ use crate::btlgfx::command_window::is_member;
 use crate::btlgfx::effect_waits::SoundHost;
 use crate::btlgfx::figures::{FIGHTER_NONE, MEMBERS};
 use crate::btlgfx::menus::{
-    HELP_NONE, LEVEL_COMMANDS, ListPlace, MenusState, WINDOW_DRAW_AGAIN, WINDOW_NONE,
+    HELP_NONE, LEVEL_COMMANDS, MenusState, WINDOW_DRAW_AGAIN,
 };
 use crate::runtime::battle::BattleGfxState;
 use std::ops::{Deref, DerefMut};
@@ -146,7 +146,14 @@ fn open_next_window(menus: &mut MenusState) {
         return;
     }
     let member = menus.battle_menu.line[0];
-    leave_line(menus, 0);
+    // The original's opening shift wrote the last place from the one before
+    // it instead of the other way round, leaving the third member in the
+    // line twice when three were queued.
+    let line = menus.battle_menu.line;
+    menus.battle_menu.line[0] = line[1];
+    menus.battle_menu.line[1] = line[2];
+    menus.battle_menu.line[3] = line[2];
+    menus.battle_menu.line_length = menus.battle_menu.line_length.saturating_sub(1);
     let member_usize = usize::from(member);
     if member_usize >= MEMBERS {
         return;
@@ -167,10 +174,9 @@ fn give_menu_up(gfx: &mut BattleGfxState, battle: &mut crate::battle::state::Bat
     gfx.menus.battle_menu.panel_held = false;
     gfx.menus.battle_menu.quick_attack = false;
     gfx.menus.battle_menu.level = LEVEL_COMMANDS;
-    gfx.menus.battle_menu.item_hand_drawn = ListPlace {
-        row: WINDOW_NONE,
-        top: WINDOW_NONE,
-    };
+    // The original did not reset the item hand's drawn place here, so a
+    // member who fell with the items open left the next one at the same
+    // place without a hand or arrows drawn.
     gfx.menus.battle_targets.picking = false;
     gfx.menus.battle_targets.hand = 0;
     battle.fighters.battle_waits = false;
@@ -319,6 +325,7 @@ pub const ORDER_WAITS: u8 = MENU_WAITS;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::btlgfx::menus::WINDOW_NONE;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -426,9 +433,35 @@ mod tests {
         assert_eq!(context.menus.battle_menu.windows_open, 1);
         assert_eq!(context.menus.battle_menu.active, 0);
         assert_eq!(shared_host.borrow().draws, 1);
+        context.menus.battle_menu.item_hand_drawn = crate::btlgfx::menus::ListPlace {
+            row: 1,
+            top: 2,
+        };
         battle_gfx_may_not_choose(&mut context, 0);
         assert_eq!(context.menus.battle_menu.windows_open, 0);
         assert_eq!(context.menus.battle_menu.active, FIGHTER_NONE);
+        // The original did not reset the drawn item hand when its member left.
+        assert_eq!(
+            context.menus.battle_menu.item_hand_drawn,
+            crate::btlgfx::menus::ListPlace { row: 1, top: 2 }
+        );
+        // Three in line: the original's shift left the third member twice.
+        context.menus.battle_menu.line = [0, 1, 2, 0];
+        context.menus.battle_menu.line_length = 3;
+        context.menus.battle_menu.window_open = [false; 3];
+        context.menus.battle_menu.windows_open = 0;
+        context.menus.battle_menu.active = FIGHTER_NONE;
+        context.menus.battle_menu.turn_waits = true;
+        battle_gfx_menu_step(&mut context);
+        assert_eq!(context.menus.battle_menu.line_length, 2);
+        assert_eq!(context.menus.battle_menu.line[0], 1);
+        assert_eq!(context.menus.battle_menu.line[1], 2);
+        assert_eq!(context.menus.battle_menu.line[2], 2);
+        assert_eq!(context.menus.battle_menu.line[3], 2);
+        context.menus.battle_menu.window_open = [false; 3];
+        context.menus.battle_menu.windows_open = 0;
+        context.menus.battle_menu.active = FIGHTER_NONE;
+        context.menus.battle_menu.line_length = 0;
         let mut flow_chain = FlowChain::new();
         assert_eq!(battle_gfx_frame(&mut context, &mut flow_chain), Flow::Waits);
         assert_eq!(battle_gfx_frame(&mut context, &mut flow_chain), Flow::Waits);

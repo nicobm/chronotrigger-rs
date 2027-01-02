@@ -57,10 +57,8 @@ fn walk_on(mover: &mut Mover, bounds: BattleBounds, data: &WaysData<'_>) {
         mover.over = true;
         return;
     }
-    if u16::from(mover.walked) + u16::from(mover.speed) > u16::from(u8::MAX) {
-        mover.from = place;
-        mover.walked = 0;
-    }
+    // The original let the distance walked wrap at 256 and added it to the
+    // starting place in a byte, so a longer walk went round.
     mover.walked = mover.walked.wrapping_add(mover.speed);
     mover.heading = mover.walk_heading;
     let way = way_round(
@@ -69,8 +67,8 @@ fn walk_on(mover: &mut Mover, bounds: BattleBounds, data: &WaysData<'_>) {
         i32::from(mover.walked),
         data,
     );
-    mover.x = i32::from(mover.from.x).wrapping_add(i32::from(way.x)) as i16;
-    mover.y = i32::from(mover.from.y).wrapping_add(i32::from(way.y)) as i16;
+    mover.x = ((i32::from(mover.from.x) + i32::from(way.x)) as u8) as i16;
+    mover.y = ((i32::from(mover.from.y) + i32::from(way.y)) as u8) as i16;
 }
 
 /// `BattleGfxFigureFlyOut`: a figure walks on in its direction.
@@ -136,8 +134,9 @@ fn turn_figure(
 
 fn turn_sprite(mover: &mut Mover, half_as_high: bool, data: &WaysData<'_>) {
     let way = turn_on(mover, half_as_high, data);
-    mover.x = i32::from(mover.circle.middle.x).wrapping_add(i32::from(way.x)) as i16;
-    mover.y = i32::from(mover.circle.middle.y).wrapping_add(i32::from(way.y)) as i16;
+    // The original wrote the place's low byte only, so it goes round at 256.
+    mover.x = ((i32::from(mover.circle.middle.x) + i32::from(way.x)) as u8) as i16;
+    mover.y = ((i32::from(mover.circle.middle.y) + i32::from(way.y)) as u8) as i16;
 }
 
 /// `BattleGfxFigureCircle`: a figure moves a step round its circle.
@@ -351,6 +350,19 @@ mod tests {
         assert_eq!(figures.shifts.y[1], 9);
         battle_gfx_effect_orbit(&mut ways, &mut figures, 0, &data);
         assert_eq!(figures.effect_sprites[0].order[0], ORDER_BEFORE);
+        ways.movers[MOVER_FIGURES] = Mover {
+            circle: crate::btlgfx::ways::MoverCircle {
+                middle: Point { x: 250, y: 60 },
+                angle: 0,
+                turn: 0,
+                radius: 10,
+                steps: 2,
+            },
+            ..Mover::default()
+        };
+        battle_gfx_effect_circle(&mut ways, 0, &data);
+        let mover = ways.sprite_mover(0).expect("sprite mover");
+        assert_eq!((mover.x, mover.y), (3, 60));
     }
 
     #[test]

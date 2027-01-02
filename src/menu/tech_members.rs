@@ -143,17 +143,24 @@ pub fn menu_tech_draw_members(
     }
     place_figures(state, text, game, host);
     text.text_cost = 0;
-    for n in 0..PARTY {
+    let shown = PARTY.min(usize::from(text.members_shown_count));
+    let mut drawn = 0usize;
+    for n in 0..shown {
         let at = panel_at(text, (FIRST_PANEL_ROW + n * PANEL_ROWS) as i32);
-        text.member_row = state
-            .tech
-            .tech_member_scroll
-            .wrapping_add(n as u8);
-        if usize::from(text.member_row) < usize::from(text.members_shown_count)
-            && menu_copy_chosen_member(game, text)
-        {
-            menu_tech_draw_member(state, text, host, at);
-        } else {
+        text.member_row = state.tech.tech_member_scroll.wrapping_add(n as u8);
+        if !menu_copy_chosen_member(game, text) {
+            break;
+        }
+        menu_tech_draw_member(state, text, host, at);
+        drawn += 1;
+    }
+    // The original draws as many empty panels as there are members shown,
+    // not as many as are missing. With one member it leaves the third panel
+    // as it was; with two it writes one below the third.
+    if shown != PARTY && shown != 0 {
+        for n in 0..shown {
+            let panel = drawn + n;
+            let at = panel_at(text, (FIRST_PANEL_ROW + panel * PANEL_ROWS) as i32);
             draw_empty(state, text, host, at);
         }
     }
@@ -555,8 +562,30 @@ mod tests {
         };
         menu_tech_draw_members(&mut state, &mut text, &game, &mut host);
         assert!(host.commands.contains(&LIST_TECH_MEMBER_PANEL) || host.commands.contains(&LIST_TECH_EMPTY_PANEL));
+        assert_eq!(
+            host.commands.iter().filter(|&&list| list == LIST_TECH_EMPTY_PANEL).count(),
+            1
+        );
         assert_eq!(state.cursor.list_first_cursor as usize, crate::menu::tech_lists::TECH_MEMBER_PLACES);
         assert!(!state.figures[0].hidden);
+
+        let mut state = MenuState::new(&mut resources);
+        let mut text = MenuTextState {
+            party_count: 2,
+            members_count: 2,
+            members_shown_count: 2,
+            member_list: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+            ..MenuTextState::default()
+        };
+        let mut host = Host {
+            commands: Vec::new(),
+            helps: 0,
+        };
+        menu_tech_draw_members(&mut state, &mut text, &game, &mut host);
+        assert_eq!(
+            host.commands.iter().filter(|&&list| list == LIST_TECH_EMPTY_PANEL).count(),
+            2
+        );
 
         let mut chain = FlowChain::new();
         text.members_shown_count = 4;

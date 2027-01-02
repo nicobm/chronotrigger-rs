@@ -177,7 +177,9 @@ impl BattleState {
             .map_or(0, |who| who.hp);
         self.kind_heal(attack, draw);
         self.battle_enter_result(attack.part, attack.actor, i32::from(life), false);
-        self.battle_show_points(attack.page, attack.actor, u32::from(life), POINTS_HP_LOSS);
+        // Original bug: the cost was shown over the last healed target (the
+        // page was reset to 0 as well), not over the one who gave his life.
+        self.battle_show_points(0, attack.target, u32::from(life), POINTS_HP_LOSS);
     }
 
     fn kind_strike_again(
@@ -339,5 +341,86 @@ mod tests {
         state.battle_step_kind(&mut attack, &mut game, &tables, draw);
         assert_eq!(state.point_changes[0][FIRST_ENEMY].loss, attack.points as i32);
         assert!(attack.points > 0);
+    }
+
+    #[test]
+    fn heal_for_life_shows_its_cost_over_last_healed_target() {
+        let mut state = BattleState::default();
+        state.turn_actor = 0;
+        state.who_stands[0] = 0;
+        state.who_stands[1] = 1;
+        state.fighters.fighters[0].hp = 30;
+        state.fighters.fighters[0].hp_most = 50;
+        state.fighters.fighters[0].now.magic = 10;
+        state.fighters.fighters[1].hp = 10;
+        state.fighters.fighters[1].hp_most = 50;
+        state.turn_targets.fighters[0] = 1;
+        state.turn_targets.count = 1;
+        let mut attack = Attack {
+            actor: 0,
+            target: 1,
+            step: AttackStep {
+                kind: STEP_HEAL_FOR_LIFE,
+                heals: crate::data::tables::items::HEALS_HP,
+                strength: 15,
+                ..AttackStep::default()
+            },
+            ..Attack::default()
+        };
+        let effects = vec![AddedEffect::default(); ADDED_EFFECTS];
+        let loot = vec![EnemyLoot::default(); 256];
+        let tables = BattleTables {
+            added_effects: &effects,
+            enemy_loot: &loot,
+            ..BattleTables::default()
+        };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut game = Game::default();
+        state.battle_step_kind(&mut attack, &mut game, &tables, draw);
+        assert_eq!(state.shown_points[0][1].points, 30);
+        assert_eq!(state.shown_points[0][1].kind, POINTS_HP_LOSS);
+        assert_eq!(state.shown_points[0][0].kind, crate::battle::state::POINTS_NONE);
+    }
+
+    #[test]
+    fn guarded_state_is_not_shown_and_is_not_a_miss() {
+        let mut state = BattleState::default();
+        state.turn_actor = 0;
+        state.fighters.fighters[1].guards[ROW_AILMENTS] = crate::battle::state::STATE_POISONED;
+        state.turn_targets.fighters[0] = 1;
+        state.turn_targets.count = 1;
+        let mut attack = Attack {
+            actor: 0,
+            target: 1,
+            part: 0,
+            page: 0,
+            step: AttackStep {
+                kind: STEP_GIVE_STATE,
+                state_row: ROW_AILMENTS as u8,
+                state_bits: crate::battle::state::STATE_POISONED,
+                always_hits: true,
+                ..AttackStep::default()
+            },
+            ..Attack::default()
+        };
+        let effects = vec![AddedEffect::default(); ADDED_EFFECTS];
+        let loot = vec![EnemyLoot::default(); 256];
+        let tables = BattleTables {
+            added_effects: &effects,
+            enemy_loot: &loot,
+            ..BattleTables::default()
+        };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut game = Game::default();
+        state.battle_step_kind(&mut attack, &mut game, &tables, draw);
+        assert!(!attack.misses);
+        assert_eq!(
+            state.fighters.fighters[1].states[ROW_AILMENTS] & crate::battle::state::STATE_POISONED,
+            0
+        );
+        assert_eq!(state.shown_points[0][1].kind, crate::battle::state::POINTS_NONE);
+        assert!(!state.point_changes[0][1].without_effect);
     }
 }

@@ -5,7 +5,7 @@ use crate::field::object_ahead::{object_column, object_row};
 use crate::field::{
     event_byte, event_go_on, event_object_at, event_stop, event_variable, object_to_tile,
     EventNext, FieldMap, FieldObject, FieldState, DEPTH_BEHIND, DEPTH_BEFORE, DEPTH_ORDINARY,
-    GLINT, LAYER_1, OBJECT_PERSON, TILE_PLACES,
+    LAYER_1, TILE_PLACES,
 };
 
 const TILE_MIDDLE: u8 = 0x80;
@@ -72,12 +72,10 @@ fn follow_ground(state: &mut FieldState, object_index: usize, field_map: &FieldM
         .and_then(|line| line.get(usize::from(column)))
         .copied()
         .unwrap_or_default();
-    let mut upper = ground.upper_in_front;
-    let mut lower = ground.lower_in_front;
-    if object.object_type == OBJECT_PERSON && object.kind == GLINT {
-        upper = ground.lower_in_front;
-        lower = ground.upper_in_front;
-    }
+    // The original swaps which ground bit belongs to the upper and lower
+    // halves for every object.
+    let upper = ground.lower_in_front;
+    let lower = ground.upper_in_front;
     if let Some(object) = state.field_objects.get_mut(object_index) {
         object.upper_priority = if upper {
             PRIORITY_IN_FRONT
@@ -266,5 +264,41 @@ mod tests {
         state.script_data[31] = 2;
         event_hide_other(&mut state, 30);
         assert_eq!(state.field_objects[1].drawing_state, HIDDEN);
+    }
+
+    #[test]
+    fn follow_ground_uses_the_original_swapped_priorities() {
+        use crate::data::tables::field::MapGround;
+        use crate::field::{GLINT, OBJECT_PERSON};
+        let mut state = FieldState::default();
+        let mut map = FieldMap::default();
+        map.layers[0] = MapLayer {
+            column_mask: 63,
+            row_mask: 63,
+            ..MapLayer::default()
+        };
+        map.ground[4][3] = MapGround {
+            upper_in_front: true,
+            lower_in_front: false,
+            ..MapGround::default()
+        };
+        state.field_objects[0] = FieldObject {
+            x: 0x0380,
+            y: 0x04FF,
+            depth_by_ground: true,
+            object_type: OBJECT_PERSON,
+            kind: GLINT,
+            ..FieldObject::default()
+        };
+        state.script_data[1] = 3;
+        state.script_data[2] = 4;
+        event_place_on_tile(&mut state, &map, 0);
+        assert_eq!(state.field_objects[0].upper_priority, 2);
+        assert_eq!(state.field_objects[0].lower_priority, 3);
+        state.field_objects[0].kind = 0;
+        state.field_objects[0].depth_by_ground = true;
+        event_place_on_tile(&mut state, &map, 0);
+        assert_eq!(state.field_objects[0].upper_priority, 2);
+        assert_eq!(state.field_objects[0].lower_priority, 3);
     }
 }

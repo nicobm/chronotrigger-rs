@@ -312,8 +312,16 @@ pub fn world_dactyls_can_land(ctx: &WorldCtx<'_, '_>) -> bool {
 
 /// `WorldEpochMusic`.
 pub fn world_epoch_music(ctx: &mut WorldCtx<'_, '_>) {
-    sound_request(SOUND_SONG, SONG_OF_EPOCH, SOUND_FULL, SOUND_MIDDLE);
-    ctx.game.travel.song = SONG_OF_EPOCH;
+    if !crate::world::main_loop::world_order_sound(
+        ctx,
+        SOUND_SONG,
+        SONG_OF_EPOCH,
+        SOUND_FULL,
+        SOUND_MIDDLE,
+        0,
+    ) {
+        ctx.game.travel.song = SONG_OF_EPOCH;
+    }
 }
 
 // ---- epoch_flight.c ----
@@ -369,7 +377,7 @@ fn epoch_begin(ctx: &mut WorldCtx<'_, '_>, index: usize) {
         world_picture_script(ctx, index);
         return;
     }
-    sound_request(SOUND_TEMPO, 0, 0, 0);
+    let _ = crate::world::main_loop::world_order_sound(ctx, SOUND_TEMPO, 0, 0, 0, 0);
     let mut epoch = get_obj(ctx, index);
     epoch.state = EpochState::Comes as u8;
     epoch.step = ctx
@@ -853,10 +861,14 @@ fn rest(ctx: &mut WorldCtx<'_, '_>, index: usize) {
         let era = era.clamp(0, ERAS as i32 - 1) as usize;
         turn_to(ctx, era, way > 0);
         ctx.world.world_objects[index].state = 2;
-    } else if ctx.buttons.held & BUTTON_A != 0 && !is_here(ctx, ctx.world.world_dial.era) {
-        dial_go(ctx);
-    } else if ctx.buttons.pressed & BUTTON_A != 0 {
-        refuse();
+    } else if ctx.buttons.held & BUTTON_A != 0 {
+        // While the button is held on the party's own era the original orders
+        // its refusal sound every frame.
+        if is_here(ctx, ctx.world.world_dial.era) {
+            refuse();
+        } else {
+            dial_go(ctx);
+        }
     } else if ctx.buttons.held & BUTTON_B != 0 {
         ctx.game.travel.chosen_time = STAY_IN_THIS_TIME;
         ctx.world.world_map.main_state = WorldMainState::Scene;
@@ -873,16 +885,14 @@ pub fn world_epoch_needle(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
         ctx.world.world_dial.touched = ctx.touch_choice.number;
         ctx.world.world_objects[index].state = 1;
     }
-    if ctx.world.world_map.main_state == WorldMainState::OpensDial {
-        take_touched(ctx, index);
-        if ctx.world.world_objects[index].state == 1
-            && ctx.world.world_map.main_state == WorldMainState::OpensDial
-        {
-            rest(ctx, index);
-        }
-        if ctx.world.world_objects[index].state == 2 {
-            turn(ctx, index);
-        }
+    // The dial's objects keep running while the coroutine fades out, so the
+    // pad can still change what was already chosen.
+    take_touched(ctx, index);
+    if ctx.world.world_objects[index].state == 1 {
+        rest(ctx, index);
+    }
+    if ctx.world.world_objects[index].state == 2 {
+        turn(ctx, index);
     }
     let angle = ctx.world.world_dial.angle;
     world_draw_needle(ctx, angle);
@@ -1234,7 +1244,7 @@ pub fn world_draw_era_name(ctx: &mut WorldCtx<'_, '_>) {
     let story = ctx.game.story.get(PROGRESS).copied().unwrap_or(0);
     if (name == NAME_OF_FUTURE && story < STORY_KNOWS_FUTURE)
         || (name == NAME_BY_FLAG
-            && WorldState::event_flags(ctx.game)
+            && WorldState::event_flags(ctx.world)
                 .get(FLAGS)
                 .copied()
                 .unwrap_or(0)
@@ -1252,26 +1262,23 @@ pub fn world_draw_era_name(ctx: &mut WorldCtx<'_, '_>) {
     };
     ctx.text.world_name.canvas = canvas;
     ctx.text.world_name.margin = crate::world::text::TEXT_MARGIN_NONE;
-    ctx.text.world_name.letters_a_step = 16;
+    // The original asks for 12 letters in English and 10 in Japanese, and
+    // makes a single step: a longer era name loses its last letters.
+    let language = ctx.language;
+    ctx.text.world_name.letters_a_step = language.ver(12, 10);
     crate::world::text::text_canvas_clear(&canvas, ctx.resources);
     if let Some(names) = ctx.tables.world_place_names {
         crate::world::text::text_start(&mut ctx.text.world_name, names, u16::from(name));
     }
     let data = ctx.tables.text;
     let game = &*ctx.game;
-    let language = ctx.language;
-    loop {
-        crate::world::text::text_step(
-            &mut ctx.text.world_name,
-            &data,
-            game,
-            language,
-            ctx.resources,
-        );
-        if ctx.text.world_name.stop != crate::world::text::TextStop::StepDone {
-            break;
-        }
-    }
+    crate::world::text::text_step(
+        &mut ctx.text.world_name,
+        &data,
+        game,
+        language,
+        ctx.resources,
+    );
 }
 
 /// `WorldShowEraBackdrop`.
@@ -1949,6 +1956,65 @@ mod tests {
         assert!(edge.right < DIAL_MIDDLE_X + 10.0);
         let empty = ctx.picture.window_edge_at(0, LINES_FIRST);
         assert!(empty.left >= empty.right);
+    }
+
+    #[test]
+    fn era_name_step_only_writes_the_original_number_of_letters() {
+        use crate::data::format::BlockSet;
+        use crate::data::tables::Glyph;
+        use crate::world::tables::TextData;
+        let words = [0xA1u8; 14];
+        let names = BlockSet::from_parts(vec![0, 14], &words);
+        let glyphs = vec![Glyph::default(); 260];
+        let widths = vec![8u8; 260];
+        let era_names = [0u8];
+        let tables = WorldTables {
+            world_place_names: Some(&names),
+            era_map_names: &era_names,
+            text: TextData {
+                glyphs: &glyphs,
+                glyph_widths: &widths,
+                ..TextData::empty()
+            },
+            ..WorldTables::minimal()
+        };
+        let mut fixture = Fixture::new();
+        let mut ctx = fixture.ctx(&tables);
+        world_draw_era_name(&mut ctx);
+        // Twelve English letters are drawn, so a fourteen-letter name loses
+        // its last two letters in the original's single step.
+        assert_eq!(ctx.text.world_name.letters_in_line, 12);
+        assert_eq!(ctx.text.world_name.stop, crate::world::text::TextStop::StepDone);
+    }
+
+    #[test]
+    fn dial_buttons_still_work_after_a_choice_was_made() {
+        use crate::input::pads::BUTTON_B;
+        let mut fixture = Fixture::new();
+        let places = [[
+            0x1F0, 0x1F1, 0x1F2, 0x1F3, 0x1F4, 0x1F5, 0x1F6,
+        ]];
+        let tables = WorldTables {
+            dial_places: &places,
+            ..WorldTables::minimal()
+        };
+        let mut ctx = fixture.ctx(&tables);
+        let index = ctx
+            .world
+            .world_objects
+            .iter()
+            .position(|object| object.kind == WorldObjectKind::Needle as u8)
+            .unwrap_or(0);
+        ctx.world.world_objects[index].kind = WorldObjectKind::Needle as u8;
+        ctx.world.world_objects[index].state = 1;
+        ctx.world.world_dial.era = 1;
+        ctx.world.world_dial.goes_to = 1;
+        ctx.world.world_dial.touched = ctx.touch_choice.number;
+        ctx.game.travel.chosen_time = 0x1F1;
+        ctx.world.world_map.main_state = WorldMainState::Scene;
+        ctx.buttons.held = BUTTON_B;
+        assert!(!world_epoch_needle(&mut ctx, index));
+        assert_eq!(ctx.game.travel.chosen_time, STAY_IN_THIS_TIME);
     }
 
     #[test]

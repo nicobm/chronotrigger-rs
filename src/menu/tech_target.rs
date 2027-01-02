@@ -165,12 +165,22 @@ fn menu_tech_draw_targets(
             text.letter_look = 0;
             state.base = menu_at(0, COLUMN, FIRST_ROW + row * ROWS_APART);
             host.menu_commands_run(state, text, LIST_TECH_TARGET);
+            // The original asks the low-hit-point limit by the party row
+            // rather than the member's own character number.
+            let panel_look = text.hit_points_look;
+            let limit = text.low_hit_points.get(row).copied().unwrap_or(0);
+            text.hit_points_look = if limit < text.member_copy.hp {
+                0
+            } else {
+                LOOK_FIRST_PALETTE
+            };
             menu_target_figure(
                 state,
                 text,
                 X,
                 FIRST_LINE + row as i16 * LINES_APART,
             );
+            text.hit_points_look = panel_look;
         }
     }
 }
@@ -244,7 +254,9 @@ mod tests {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {
             self.sounds += 1;
         }
-        fn menu_name_and_colour(&mut self, _text: &mut MenuTextState) {}
+        fn menu_name_and_colour(&mut self, text: &mut MenuTextState) {
+            crate::menu::equip_drawing::menu_name_and_colour(text);
+        }
         fn menu_characters_hide(&mut self, _state: &mut MenuState) {}
         fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, slot: u8) {
             self.loaded.push(slot);
@@ -308,5 +320,27 @@ mod tests {
         );
         assert!(host.commands.contains(&LIST_TECH_TARGET));
         let _ = (menu_copy_member, menu_tech_draw_members, LOOK_FIRST_PALETTE);
+
+        let mut resources = VideoResources::new();
+        let mut state = MenuState::new(&mut resources);
+        let mut game = Game::default();
+        let mut text = MenuTextState {
+            party_count: 1,
+            member_list: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            low_hit_points: [10, 0, 0, 0, 0, 0, 0],
+            ..MenuTextState::default()
+        };
+        game.characters[1].number = 1;
+        game.characters[1].hp = 10;
+        let mut host = Host {
+            commands: Vec::new(),
+            sounds: 0,
+            loaded: Vec::new(),
+        };
+        menu_tech_draw_targets(&mut state, &mut text, &game, &mut host);
+        // Row 0 uses character 0's limit (10), so character 1 with 10 HP is
+        // on the knees even though his own limit (low_hit_points[1] = 0) says
+        // he is well.
+        assert_eq!(state.figures[1].movement, WEAK_MOVEMENT);
     }
 }

@@ -102,8 +102,10 @@ pub fn event_jump_by_speed(state: &mut FieldState, at: u16) -> EventNext {
         }
         return event_stop(at);
     }
-    object.step_x = i16::from(event_byte(state, at.wrapping_add(1)) as i8);
-    object.step_y = i16::from(event_byte(state, at.wrapping_add(2)) as i8);
+    let step_x = event_byte(state, at.wrapping_add(1));
+    let step_y = event_byte(state, at.wrapping_add(2));
+    object.step_x = ((object.step_x as u16 & 0xFF00) | u16::from(step_x)) as i16;
+    object.step_y = ((object.step_y as u16 & 0xFF00) | u16::from(step_y)) as i16;
     object.fall = event_byte(state, at.wrapping_add(3));
     object.steps_left = event_byte(state, at.wrapping_add(4));
     object.command_under_way = true;
@@ -293,20 +295,33 @@ mod tests {
         assert_eq!(next.at, 4);
         assert!(!state.field_objects[0].jumps);
         assert!(!state.field_objects[0].command_under_way);
+        state.field_objects[0].step_x = -36;
         state.script_data[11] = 4;
         state.script_data[12] = (-3i8) as u8;
         state.script_data[13] = 2;
         state.script_data[14] = 5;
         let next = event_jump_by_speed(&mut state, 10);
         assert!(!next.more);
-        assert_eq!(state.field_objects[0].step_x, 4);
-        assert_eq!(state.field_objects[0].step_y, -3);
+        // Only the low bytes are written, so the previous negative high byte stays.
+        assert_eq!(state.field_objects[0].step_x as u16, 0xFF04);
+        assert_eq!(state.field_objects[0].step_y as u16, 0xFFFD);
         assert_eq!(state.field_objects[0].fall, 2);
         assert_eq!(state.field_objects[0].steps_left, 5);
         state.field_objects[0].steps_left = 0;
         let next = event_jump_by_speed(&mut state, 10);
         assert_eq!(next.at, 15);
         assert!(!state.field_objects[0].jumps);
+        // A positive high byte turns a negative low byte into a large positive step.
+        state.field_objects[0].step_x = 0x0004;
+        state.field_objects[0].step_y = 0x0000;
+        state.script_data[11] = (-4i8) as u8;
+        state.script_data[12] = 0x80;
+        let next = event_jump_by_speed(&mut state, 10);
+        assert!(!next.more);
+        assert_eq!(state.field_objects[0].step_x, 0x00FC);
+        assert_eq!(state.field_objects[0].step_y as u16, 0x0080);
+        state.field_objects[0].steps_left = 0;
+        let _ = event_jump_by_speed(&mut state, 10);
         let map = FieldMap {
             layers: [crate::field::MapLayer {
                 column_mask: 63,

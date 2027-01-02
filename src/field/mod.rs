@@ -259,6 +259,7 @@ pub struct FieldObject {
     pub pose_ticks: u8,
     pub fixed_pose: u8,
     pub pose: u8,
+    pub pose_new: bool,
     pub upper_priority: u8,
     pub lower_priority: u8,
     pub depth_by_ground: bool,
@@ -312,6 +313,8 @@ pub struct MapLayer {
     pub drift_y: i8,
     pub event_x: i8,
     pub event_y: i8,
+    pub half_step_x: u8,
+    pub half_step_y: u8,
 }
 
 impl MapLayer {
@@ -531,6 +534,10 @@ pub struct FieldParty {
     pub long_still: bool,
     pub trail: [TrailStep; TRAIL_STEPS],
     pub trail_places: [u8; 3],
+    pub kept_x: [u16; 3],
+    pub kept_y: [u16; 3],
+    pub kept_upper: [u8; 3],
+    pub kept_lower: [u8; 3],
 }
 
 impl Default for FieldParty {
@@ -551,6 +558,10 @@ impl Default for FieldParty {
             long_still: false,
             trail: [TrailStep::default(); TRAIL_STEPS],
             trail_places: [0; 3],
+            kept_x: [0; 3],
+            kept_y: [0; 3],
+            kept_upper: [0; 3],
+            kept_lower: [0; 3],
         }
     }
 }
@@ -940,6 +951,9 @@ pub struct FieldState {
     pub field_objects: [FieldObject; FIELD_OBJECTS],
     pub object_count: u8,
     pub current_object: u8,
+    pub script_queue_first: u8,
+    pub script_queue_last: u8,
+    pub script_queue_next: [u8; FIELD_OBJECTS],
     pub field_random_index: u8,
     pub object_palettes: [ObjectPalette; FIELD_OBJECTS],
     pub side_numbers: [u8; FIELD_OBJECTS],
@@ -983,6 +997,9 @@ impl Default for FieldState {
             field_objects: std::array::from_fn(|_| FieldObject::default()),
             object_count: 0,
             current_object: 0,
+            script_queue_first: NO_OBJECT,
+            script_queue_last: NO_OBJECT,
+            script_queue_next: [NO_OBJECT; FIELD_OBJECTS],
             field_random_index: 0,
             object_palettes: [ObjectPalette::default(); FIELD_OBJECTS],
             side_numbers: [NO_PALETTE_NUMBER; FIELD_OBJECTS],

@@ -54,6 +54,54 @@ fn battle_gfx_script_curve(
 ) -> u8 {
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
+    if part == crate::btlgfx::scripts::PART_TARGETS {
+        // The original started targets until it met one already moving, then
+        // cleared the arrived ones from there on. A target that had arrived
+        // was therefore started again on the next call while others flew.
+        let mut angle = angle;
+        let mut index = 0;
+        while index < count {
+            let number = usize::from(list[index]);
+            let moving = context
+                .ways
+                .movers
+                .get(number)
+                .is_some_and(|mover| mover.moving);
+            if moving {
+                break;
+            }
+            let heading = if angle == 0xFF {
+                context
+                    .ways
+                    .movers
+                    .get(number)
+                    .map_or(0, |mover| mover.heading)
+            } else {
+                angle
+            };
+            angle = heading;
+            if let Some(mover) = context.ways.movers.get_mut(number) {
+                start_curve(mover, heading, goal, context.data);
+            }
+            index += 1;
+        }
+        if index >= count {
+            return 0;
+        }
+        let mut walking = 0u8;
+        while index < count {
+            let number = usize::from(list[index]);
+            if let Some(mover) = context.ways.movers.get_mut(number) {
+                if mover.over {
+                    mover.moving = false;
+                } else {
+                    walking = walking.wrapping_add(1);
+                }
+            }
+            index += 1;
+        }
+        return if walking == 0 { length } else { 0 };
+    }
     if ways_begin(context.ways, &list, count) {
         for &number in list.iter().take(count) {
             if let Some(mover) = context.ways.movers.get_mut(usize::from(number)) {

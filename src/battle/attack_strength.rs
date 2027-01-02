@@ -29,6 +29,16 @@ fn spread_from(figure: u8) -> u16 {
     ((77u16 * u16::from(figure)) >> 8) + 1
 }
 
+/// Original `BattleDivide` treated a zero low word as a zero dividend even when
+/// the product's upper word was not zero.
+fn divided_or_zero(product: u32, divisor: u32) -> u32 {
+    if product.is_multiple_of(65_536) {
+        0
+    } else {
+        product / divisor
+    }
+}
+
 impl BattleState {
     fn strength_by_kind(actor: &crate::btlgfx::battle_state::Fighter, attack: &Attack) -> (u32, u16) {
         let power = u32::from(attack.step.power);
@@ -36,33 +46,31 @@ impl BattleState {
         match attack.step.strength_kind {
             STRENGTH_FROM_POWER => {
                 let range = u16::from(actor.now.power / 3 + 1);
-                let strength = (u32::from(actor.now.power) * 12 + weapon * 5) * power / 18;
-                (strength, range)
+                let product = (u32::from(actor.now.power) * 12 + weapon * 5) * power;
+                (divided_or_zero(product, 18), range)
             }
             STRENGTH_FROM_ACCURACY => {
                 let range = spread_from(actor.now.accuracy);
-                let strength = (u32::from(actor.now.accuracy) * 8 + weapon * 8) * power / 18;
-                (strength, range)
+                let product = (u32::from(actor.now.accuracy) * 8 + weapon * 8) * power;
+                (divided_or_zero(product, 18), range)
             }
             STRENGTH_FROM_MAGIC => {
                 let range = spread_from(actor.now.magic);
-                let strength = (u32::from(actor.level) * 12 + u32::from(actor.now.magic) * 12)
-                    * power
-                    / 15;
-                (strength, range)
+                let product =
+                    (u32::from(actor.level) * 12 + u32::from(actor.now.magic) * 12) * power;
+                (divided_or_zero(product, 15), range)
             }
             STRENGTH_FROM_ATTACK => {
                 let range = u16::from(actor.attack / 5 + 2);
-                let strength = u32::from(actor.attack) * 2 * power / 18;
-                (strength, range)
+                let product = u32::from(actor.attack) * 2 * power;
+                (divided_or_zero(product, 18), range)
             }
             STRENGTH_FROM_FISTS => {
                 let range = u16::from(actor.level / 3 + 1);
-                let strength = (u32::from(actor.now.power) * 16
+                let product = (u32::from(actor.now.power) * 16
                     + u32::from(actor.level) * u32::from(actor.level) / 5)
-                    * power
-                    / 20;
-                (strength, range)
+                    * power;
+                (divided_or_zero(product, 20), range)
             }
             STRENGTH_FROM_LOST_LIFE => {
                 let lost = if actor.hp < actor.hp_most {
@@ -71,8 +79,8 @@ impl BattleState {
                     0
                 };
                 let range = (tenth_of(lost) + 1) as u16;
-                let strength = u32::from(actor.now.stamina) * power * lost / 140;
-                (strength, range)
+                let product = u32::from(actor.now.stamina) * power * lost;
+                (divided_or_zero(product, 140), range)
             }
             _ => (0, 1),
         }
@@ -218,5 +226,25 @@ mod tests {
         state.fighters.fighters[1].states[ROW_AILMENTS] = STATE_ASLEEP;
         state.battle_wake_target(1);
         assert_eq!(state.fighters.fighters[1].states[ROW_AILMENTS] & STATE_ASLEEP, 0);
+    }
+
+    #[test]
+    fn strength_round_multiple_of_65536_counts_as_zero() {
+        let mut state = BattleState::default();
+        state.fighters.fighters[0].now.accuracy = 64;
+        state.fighters.fighters[0].gear.weapon_power = 0;
+        let attack = Attack {
+            actor: 0,
+            target: 1,
+            step: AttackStep {
+                strength_kind: STRENGTH_FROM_ACCURACY,
+                power: 128,
+                ..AttackStep::default()
+            },
+            ..Attack::default()
+        };
+        let numbers = vec![0u8; 256];
+        let (strength, _) = state.battle_attack_strength(&attack, 0, &numbers);
+        assert_eq!(strength, 0);
     }
 }

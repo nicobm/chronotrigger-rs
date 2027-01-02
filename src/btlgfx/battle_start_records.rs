@@ -235,16 +235,8 @@ pub fn battle_gfx_give_weapon_colours(context: &mut StartRecordsContext<'_>) {
             }
         }
         let weapon = context.fighters.fighters.get(member).map_or(0, |fighter| fighter.weapon);
-        if context.figures.present[member]
-            && usize::from(weapon) < WEAPON_LOOKS
-            && let Some(weapon_colours) = context.weapon_colours.get(usize::from(weapon))
-        {
-            for (n, &colour) in weapon_colours.iter().enumerate().take(WEAPON_COLOURS) {
-                if let Some(slot) = context.screen_colours.get_mut(first + n) {
-                    *slot = colour;
-                }
-            }
-        }
+        // The original wrote the weapon's colours into the shown copy alone,
+        // never into the copy the fades and flashes work from.
         for n in 0..WEAPON_COLOURS {
             if let Some(&colour) = context.screen_colours.get(first + n)
                 && let Some(slot) = context.shown_colours.get_mut(first + n)
@@ -252,20 +244,22 @@ pub fn battle_gfx_give_weapon_colours(context: &mut StartRecordsContext<'_>) {
                 *slot = colour;
             }
         }
-    }
-}
-
-/// `BattleGfxTakeWeaponColours`: puts the place's weapon colours back.
-pub fn battle_gfx_take_weapon_colours(context: &mut StartRecordsContext<'_>) {
-    for member in 0..MEMBERS {
-        let first = weapon_colour(member);
-        for n in 0..WEAPON_COLOURS {
-            if let Some(slot) = context.screen_colours.get_mut(first + n) {
-                *slot = context.colours_before[member][n];
+        if context.figures.present[member]
+            && usize::from(weapon) < WEAPON_LOOKS
+            && let Some(weapon_colours) = context.weapon_colours.get(usize::from(weapon))
+        {
+            for (n, &colour) in weapon_colours.iter().enumerate().take(WEAPON_COLOURS) {
+                if let Some(slot) = context.shown_colours.get_mut(first + n) {
+                    *slot = colour;
+                }
             }
         }
     }
 }
+
+/// `BattleGfxTakeWeaponColours`: the original never changed the place's own
+/// weapon colours, so there is nothing to put back.
+pub fn battle_gfx_take_weapon_colours(_context: &mut StartRecordsContext<'_>) {}
 
 /// `make_colours`: the windows' two lines of colours, and all colours shown
 /// as they are meant.
@@ -777,7 +771,8 @@ mod tests {
         assert_eq!(context.menus.listed_kinds[0], 5);
         assert!(maps.borrow().texts > 0 && maps.borrow().maps > 0);
         assert_eq!(context.screen_colours[8], 1);
-        assert_eq!(context.screen_colours[weapon_colour(0)], 7);
+        // The original's weapon colours reach the shown palette only.
+        assert_eq!(context.screen_colours[weapon_colour(0)], 0);
         assert_eq!(context.shown_colours[weapon_colour(0)], 7);
     }
 }

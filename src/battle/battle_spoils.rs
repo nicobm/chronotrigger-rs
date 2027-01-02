@@ -60,9 +60,19 @@ impl BattleState {
             return;
         }
         let loot = enemy_loot.get(usize::from(kind)).copied().unwrap_or_default();
-        self.spoils.experience += u32::from(loot.experience);
-        self.spoils.money += u32::from(loot.money);
-        self.spoils.technique_points += u32::from(loot.technique_points);
+        // Original bug: battle experience and money were 16-bit and began
+        // again from 0 above 65535.
+        let experience = u32::from((self.spoils.experience as u16).wrapping_add(loot.experience));
+        self.spoils.experience = experience;
+        let money = u32::from((self.spoils.money as u16).wrapping_add(loot.money));
+        self.spoils.money = money;
+        let low = (self.spoils.technique_points as u16).wrapping_add(u16::from(loot.technique_points));
+        let carry = u32::from((self.spoils.technique_points as u16)
+            as u32
+            + u16::from(loot.technique_points) as u32
+            > 0xFFFF);
+        let high = ((self.spoils.technique_points >> 16) & 0xFF).wrapping_add(carry) & 0xFF;
+        self.spoils.technique_points = (high << 16) | u32::from(low);
         if loot.dropped_item == 0 {
             return;
         }
@@ -81,7 +91,9 @@ impl BattleState {
     /// `BattleExperienceToMoney`.
     pub fn battle_experience_to_money(&mut self) {
         if self.money_for_experience {
-            self.spoils.money += self.spoils.experience;
+            // Original bug: experience and money added as 16-bit words.
+            let sum = (self.spoils.experience as u16).wrapping_add(self.spoils.money as u16);
+            self.spoils.money = u32::from(sum);
             self.spoils.experience = 0;
         }
     }
@@ -290,5 +302,29 @@ mod tests {
         assert!(host.shown.contains(&MESSAGE_LEVEL));
         assert!(host.shown.contains(&MESSAGE_PAIR_TECHNIQUE));
         let _ = (BattleItem::default(), Game::default());
+    }
+
+    #[test]
+    fn spoils_experience_and_money_wrap_at_65535() {
+        let mut state = BattleState::default();
+        state.who_takes_part[FIRST_ENEMY] = 5;
+        let mut loot = vec![EnemyLoot::default(); 256];
+        loot[5] = EnemyLoot {
+            experience: 0x8000,
+            money: 0x9000,
+            ..EnemyLoot::default()
+        };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        state.battle_collect_spoils(FIRST_ENEMY as u8, &loot, draw);
+        state.battle_collect_spoils(FIRST_ENEMY as u8, &loot, draw);
+        assert_eq!(state.spoils.experience, 0);
+        assert_eq!(state.spoils.money, 0x2000);
+        state.spoils.experience = 0x9000;
+        state.spoils.money = 0x8000;
+        state.money_for_experience = true;
+        state.battle_experience_to_money();
+        assert_eq!(state.spoils.money, 0x1000);
+        assert_eq!(state.spoils.experience, 0);
     }
 }

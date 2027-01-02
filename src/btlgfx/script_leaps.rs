@@ -113,18 +113,33 @@ pub fn battle_gfx_script_high_leap(
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
     let goal = context.script_goal(part, operand(command, 1));
+    if part == PART_TARGETS {
+        // All targets together were not moved in the original.
+        return 2;
+    }
     for &number in list.iter().take(count) {
         start_high_leap(context.ways, usize::from(number), goal, context.data);
     }
     2
 }
 
-fn battle_gfx_leap_timing(ways: &mut WaysState, dash_frames: u16) {
-    if ways.leap_wait >= dash_frames {
-        ways.dash_wait = ways.leap_wait - dash_frames;
+/// `BattleGfxLeapTiming`: sets the two waits so that the leap and the dash
+/// meet. The original divided the length left in the dash wait by the
+/// dash's speed.
+fn battle_gfx_leap_timing(ways: &mut WaysState, speed: u8) {
+    let length = u16::from((ways.dash_wait & 0xFF) as u8);
+    let dash = if speed == 0 {
+        u16::MAX
+    } else {
+        length / u16::from(speed)
+    };
+    ways.dash_wait = dash;
+    let leap = ways.leap_wait;
+    if leap >= dash {
+        ways.dash_wait = leap - dash;
         ways.leap_wait = 0;
     } else {
-        ways.leap_wait = dash_frames - ways.leap_wait;
+        ways.leap_wait = dash - leap;
         ways.dash_wait = 0;
     }
 }
@@ -137,6 +152,9 @@ pub fn battle_gfx_script_dash_to_peak(
     part: usize,
     _command: &[u8],
 ) -> u8 {
+    if part == PART_TARGETS {
+        return 1;
+    }
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
     let peak = context.ways.leap_peak;
@@ -148,12 +166,26 @@ pub fn battle_gfx_script_dash_to_peak(
         }
     }
     if let Some(&first) = list.first().filter(|_| count != 0) {
-        let frames = context
-            .ways
-            .movers
-            .get(usize::from(first))
-            .map_or(0, |mover| u16::from(mover.line_steps));
-        battle_gfx_leap_timing(context.ways, frames);
+        let speed = if part >= crate::btlgfx::scripts::PART_SPRITES {
+            let sprite = usize::from(first).saturating_sub(MOVER_FIGURES);
+            let doubled = sprite.saturating_mul(2);
+            // The original read the speed with the sprite's number doubled;
+            // from the fifth sprite on that ran past the table, which this
+            // port does not follow.
+            let index = if doubled < crate::btlgfx::ways::MOVER_SPRITES {
+                MOVER_FIGURES + doubled
+            } else {
+                usize::from(first)
+            };
+            context.ways.movers.get(index).map_or(0, |mover| mover.speed)
+        } else {
+            context
+                .ways
+                .movers
+                .get(usize::from(first))
+                .map_or(0, |mover| mover.speed)
+        };
+        battle_gfx_leap_timing(context.ways, speed);
     }
     1
 }
@@ -176,6 +208,10 @@ pub fn battle_gfx_script_move_until_done(
     part: usize,
     _command: &[u8],
 ) -> u8 {
+    if part == PART_TARGETS {
+        // For all targets together the original went on at once.
+        return 1;
+    }
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
     if !move_all(context.ways, &list, count) {
@@ -216,6 +252,9 @@ pub fn battle_gfx_script_dash_wait(
         context.ways.dash_wait -= 1;
         return 0;
     }
+    if part == PART_TARGETS {
+        return 1;
+    }
     if move_all(context.ways, &list, count) {
         1
     } else {
@@ -223,8 +262,14 @@ pub fn battle_gfx_script_dash_wait(
     }
 }
 
-fn battle_gfx_point_on_way(from: Point, to: Point, mut distance: u32) -> Point {
+fn battle_gfx_point_on_way(
+    from: Point,
+    to: Point,
+    mut distance: u32,
+    ways: &mut WaysState,
+) -> Point {
     let way = battle_gfx_way_steps(from, to);
+    ways.dash_wait = (ways.dash_wait & 0xFF00) | u16::from(way.longer as u8);
     if distance >= u32::from(way.longer) {
         return Point { x: 0, y: 0 };
     }
@@ -254,7 +299,12 @@ pub fn battle_gfx_script_remember_way_point(
             .get(usize::from(list[0]))
             .map_or(Point::default(), mover_place);
         let goal = context.script_goal(part, operand(command, 2));
-        let mark = battle_gfx_point_on_way(from, goal, u32::from(operand(command, 1)));
+        let mark = battle_gfx_point_on_way(
+            from,
+            goal,
+            u32::from(operand(command, 1)),
+            context.ways,
+        );
         context.script.script.mark_x = mark.x;
         context.script.script.mark_y = mark.y;
     }
@@ -370,6 +420,8 @@ mod tests {
             battle_gfx_script_dash_wait(&mut context, PART_ACTOR, &[0]),
             0
         );
-        assert_eq!(context.ways.dash_wait, 25);
+        // Remembering a point measures a way and leaves its length in the
+        // dash wait in the original, replacing the remaining 26 frames.
+        assert_eq!(context.ways.dash_wait, 79);
     }
 }

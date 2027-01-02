@@ -104,7 +104,7 @@ impl BattleState {
         }
     }
 
-    fn wait_after_technique(&mut self, member: u8, tenths_more: u8) {
+    fn wait_after_technique(&mut self, member: u8, tenths_more: u8, leader: bool) {
         let index = usize::from(member);
         let length = self.clocks[TIMER_TURN][index].length;
         self.clocks[TIMER_TURN][index].left = length;
@@ -119,7 +119,9 @@ impl BattleState {
         };
         self.clocks[TIMER_TURN][index].left = left;
         if index < MEMBERS {
-            self.fighters.gauge_wait_shown[index] = left;
+            if !leader {
+                self.fighters.gauge_wait_shown[index] = left;
+            }
             self.fighters.gauge_length_shown[index] = left;
         }
     }
@@ -144,7 +146,7 @@ impl BattleState {
             self.member_ready[index] = false;
             self.fighters.member_orders[index].menu = MENU_NONE;
             let tenths = if part == 0 { 0 } else { record.waits[part] };
-            self.wait_after_technique(member, tenths);
+            self.wait_after_technique(member, tenths, part == 0);
         }
     }
 }
@@ -206,5 +208,26 @@ mod tests {
         let _ = state.battle_can_take_part(0);
         state.battle_take_menu_from_member(0, &mut host);
         state.battle_close_all_menus(&mut host);
+    }
+
+    #[test]
+    fn first_participant_wait_is_never_lengthened_by_technique() {
+        let mut state = BattleState::default();
+        let technique = TechniqueRecord {
+            characters: [0, 1, CHARACTER_NONE],
+            waits: [9, 9, 0],
+            ..TechniqueRecord::default()
+        };
+        state.turn_action = 0;
+        state.member_place_of[0] = 0;
+        state.member_place_of[1] = 1;
+        state.clocks[TIMER_TURN][0].length = 40;
+        state.clocks[TIMER_TURN][1].length = 40;
+        state.fighters.gauge_wait_shown[0] = 77;
+        state.battle_restart_gauges_after_tech(&[technique]);
+        assert_eq!(state.clocks[TIMER_TURN][0].left, 40);
+        assert_eq!(state.fighters.gauge_wait_shown[0], 40);
+        assert_eq!(state.fighters.gauge_length_shown[0], 40);
+        assert_eq!(state.clocks[TIMER_TURN][1].left, 76);
     }
 }

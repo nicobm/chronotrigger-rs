@@ -308,10 +308,44 @@ fn world_draw_light_list(ctx: &mut WorldCtx<'_, '_>, channel: &WorldLineChannel)
     }
 }
 
+/// Writes the original 48-byte falling light pattern at `offset` in the
+/// ground's byte list, leaving whatever was behind it untouched.
+fn write_falling_light(list: &mut [u8], offset: usize) {
+    let mut light = 0xF0u8;
+    let mut at = offset;
+    for _ in 0..8 {
+        for _ in 0..2 {
+            if let Some(slot) = list.get_mut(at) {
+                *slot = light;
+            }
+            at += 1;
+        }
+        light = light.wrapping_sub(1);
+    }
+    for _ in 0..8 {
+        for _ in 0..4 {
+            if let Some(slot) = list.get_mut(at) {
+                *slot = light;
+            }
+            at += 1;
+        }
+        light = light.wrapping_sub(1);
+    }
+}
+
 /// `WorldGroundLightStart`.
 pub fn world_ground_light_start(ctx: &mut WorldCtx<'_, '_>) {
     let channel = start_lines(ctx, LINE_CHANNEL_2, WorldLinesKind::GroundLight);
     channel.phase = (SCREEN_LINES / 2) as i16;
+    let list = &mut ctx.world.ground_light;
+    list.fill(0);
+    for slot in list.iter_mut().take(112) {
+        *slot = 0xFF;
+    }
+    for slot in list.iter_mut().skip(112) {
+        *slot = 0xE0;
+    }
+    write_falling_light(list, 112);
 }
 
 /// `WorldGroundLightMove`.
@@ -320,30 +354,19 @@ pub fn world_ground_light_move(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     if let Some(channel) = ctx.world.world_line_channels.get_mut(LINE_CHANNEL_2) {
         channel.phase = phase;
     }
+    let offset = usize::try_from(phase).unwrap_or(0);
+    write_falling_light(&mut ctx.world.ground_light, offset);
 }
 
 /// `WorldDrawGroundLight`.
-fn world_draw_ground_light(ctx: &mut WorldCtx<'_, '_>, channel: &WorldLineChannel) {
-    const STEEP: i32 = 16;
-    const FALL: i32 = 48;
-    const STEEP_SHADE: i32 = 2;
-    const GENTLE_SHADE: i32 = 4;
-    const HALF_LIGHT: i32 = 16;
-    const LAST_SHADES: i32 = 8;
+fn world_draw_ground_light(ctx: &mut WorldCtx<'_, '_>, _channel: &WorldLineChannel) {
     let first = first_line(ctx);
     let last = last_line(ctx);
+    let list = ctx.world.ground_light;
     let mut values = Vec::new();
     for line in first..=last {
-        let into_fall = line - i32::from(channel.phase);
-        let shades = if into_fall < 0 {
-            FULL_LIGHT
-        } else if into_fall < STEEP {
-            HALF_LIGHT - into_fall / STEEP_SHADE
-        } else if into_fall < FALL {
-            LAST_SHADES - (into_fall - STEEP) / GENTLE_SHADE
-        } else {
-            0
-        };
+        let at = line.clamp(0, list.len() as i32 - 1) as usize;
+        let shades = i32::from(list.get(at).copied().unwrap_or(0xE0) & 0x1F);
         values.push((line, shades * WHITE_SHADE));
     }
     let mut light = ctx.picture.lines_tall(LINE_FIXED);
@@ -378,14 +401,28 @@ pub fn world_layer1_heave_move(ctx: &mut WorldCtx<'_, '_>) {
     }
 }
 
+/// The original's table lookup for layer 1's heave, in whole dots. At an
+/// angle of exactly half a circle the original sign-extension leaves $FF00,
+/// which moves that line by -256 dots instead of 0.
+fn layer1_heave(tables: &crate::world::tables::WorldTables<'_>, angle: i32) -> i32 {
+    let at = (angle & (FINE_TURN - 1)) as usize;
+    let raw = u32::from(tables.world_fine_sines.get(at).copied().unwrap_or(0));
+    let value = (raw << 2) as u16;
+    if at < (FINE_TURN / 2) as usize {
+        i32::from(value >> 8)
+    } else {
+        let negative = 0u16.wrapping_sub(value);
+        i32::from(((negative >> 8) | 0xFF00) as i16)
+    }
+}
+
 /// `WorldDrawLayer1Heave`.
 fn world_draw_layer1_heave(ctx: &mut WorldCtx<'_, '_>, channel: &WorldLineChannel) {
-    const DOTS: i32 = 4;
     let swings = swings_for(ctx, |line| {
-        i32::from(world_sine_fine(
+        layer1_heave(
             ctx.tables,
             i32::from(channel.phase) + HEAVE_OF_LINE * line,
-        )) * DOTS
+        ) * PART_DOTS
     });
     write_layer_scroll(ctx, 0, true, &swings);
 }
@@ -674,6 +711,53 @@ mod tests {
         world_show_lines(&mut ctx);
         assert_ne!(ctx.world.fields_on & FIELD_DOWN, 0);
         assert!(ctx.picture.lines_tall(LINE_SCROLL_Y).get(0).is_some());
+    }
+
+    #[test]
+    fn ground_light_leaves_the_old_falling_light_behind_after_moving_up() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        world_ground_light_start(&mut ctx);
+        assert_eq!(ctx.world.ground_light[0], 0xFF);
+        assert_eq!(ctx.world.ground_light[112], 0xF0);
+        let index = 0;
+        crate::world::objects::world_number_pair_set(
+            &mut ctx.world.world_objects[index],
+            0,
+            104,
+        );
+        world_ground_light_move(&mut ctx, index);
+        world_show_lines(&mut ctx);
+        // Lines below the new light are not cleared by the original, which
+        // only rewrites the 48 bytes from the new line on.
+        assert_eq!(
+            ctx.picture.lines_tall(LINE_FIXED).get(152),
+            Some(2 * WHITE_SHADE)
+        );
+    }
+
+    #[test]
+    fn layer1_heave_half_circle_line_moves_by_256_dots() {
+        let mut fixture = Fixture::new();
+        let sines = vec![128u8; FINE_TURN as usize];
+        let mut table = sines.clone();
+        table[512] = 0;
+        let tables = WorldTables {
+            world_fine_sines: &table,
+            ..WorldTables::minimal()
+        };
+        let mut ctx = fixture.ctx(&tables);
+        world_layer1_heave_start(&mut ctx);
+        world_show_lines(&mut ctx);
+        assert_eq!(
+            ctx.picture.lines_tall(LINE_SCROLL_Y).get(65),
+            Some(-256)
+        );
+        assert_eq!(
+            ctx.picture.lines_tall(LINE_SCROLL_Y).get(57),
+            Some(2)
+        );
     }
 
     #[test]

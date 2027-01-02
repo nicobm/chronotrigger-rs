@@ -94,6 +94,7 @@ fn window_radius(
         / (SCREEN_WIDTH as f32 * SCREEN_WIDTH as f32
             + SCREEN_LINES as f32 * SCREEN_LINES as f32))
         .sqrt();
+    // The original table is one short: step 31 reads 0 from behind it.
     let radius: i32 = if step <= LAST {
         i32::from(
             screen
@@ -103,21 +104,7 @@ fn window_radius(
                 .unwrap_or(0),
         )
     } else {
-        let last = i32::from(
-            screen
-                .tunnel_window_sizes
-                .get(LAST)
-                .copied()
-                .unwrap_or(0),
-        );
-        let prev = i32::from(
-            screen
-                .tunnel_window_sizes
-                .get(LAST.saturating_sub(1))
-                .copied()
-                .unwrap_or(0),
-        );
-        2 * last - prev
+        0
     };
     let scaled = (radius.max(0) as f32 * larger).round();
     if scaled <= 0.0 {
@@ -317,6 +304,9 @@ mod tests {
             picture.window_use[crate::field::LAYER_1],
             WINDOW_WIN1
         );
+        // Frame 31 is the step past the 31 entry table, so its radius is 0.
+        assert!(window_radius(30, &picture, &view, &screen) > 0);
+        assert_eq!(window_radius(31, &picture, &view, &screen), 0);
     }
 
     #[test]

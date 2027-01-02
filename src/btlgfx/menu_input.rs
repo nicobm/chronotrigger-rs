@@ -172,8 +172,9 @@ fn look_for_targets(context: &mut MenuInputContext<'_>, reach: u8) {
     context.menus.battle_targets.kind = reach;
     find_targets(context, reach);
     if context.menus.battle_targets.nobody {
+        // The original only put the target hand back and did not bring the
+        // list back from behind the panel.
         context.menus.battle_targets.hand = 0;
-        bring_list_back(context);
         return;
     }
     context.menus.battle_targets.changed = true;
@@ -201,9 +202,6 @@ fn go_to_window(context: &mut MenuInputContext<'_>, way: i32) {
         {
             break;
         }
-    }
-    if member == before {
-        return;
     }
     let before_usize = usize::from(before);
     let member_usize = usize::from(member);
@@ -569,7 +567,8 @@ fn item_buttons(context: &mut MenuInputContext<'_>) {
 fn leave_targets(context: &mut MenuInputContext<'_>) {
     context.menus.battle_targets.hand = 0;
     context.menus.battle_targets.picking = false;
-    context.menus.battle_menu.quick_attack = false;
+    // The original did not clear the quick-attack mark when the target
+    // choice was given up, so the next order did not keep its command.
     bring_list_back(context);
     if context.menus.battle_menu.level == LEVEL_COMMANDS {
         context.menus.battle_menu.command_hand_redraw = true;
@@ -905,6 +904,29 @@ mod tests {
         assert_eq!(context.battle.fighters.command_queue[0], 0);
         assert_eq!(shared.borrow().hands_back, 5);
         assert_eq!(shared.borrow().helps, vec![HELP_NONE]);
+        // With commands kept and only one window open, left and right still
+        // put the kept command into the hand in the original.
+        context.menus.battle_menu.keeps_command = true;
+        context.menus.battle_menu.command_hand[0] = 2;
+        context.menus.battle_menu.command_kept[0] = 1;
+        context.menus.battle_menu.window_open = [true, false, false];
+        context.menus.battle_menu.windows_open = 1;
+        context.menus.battle_menu.active = 0;
+        context.menus.battle_menu.level = LEVEL_COMMANDS;
+        context.menus.battle_targets.picking = false;
+        context.menus.battle_buttons.presses = BUTTON_LEFT;
+        battle_gfx_menu_buttons(&mut context);
+        assert_eq!(context.menus.battle_menu.command_hand[0], 1);
+        // An attack by its own button that is given up leaves its mark.
+        context.menus.battle_menu.command_hand[0] = 1;
+        context.menus.battle_buttons.presses = BUTTON_X;
+        battle_gfx_menu_buttons(&mut context);
+        assert!(context.menus.battle_menu.quick_attack);
+        assert!(context.menus.battle_targets.picking);
+        context.menus.battle_buttons.presses = BUTTON_B;
+        battle_gfx_menu_buttons(&mut context);
+        assert!(!context.menus.battle_targets.picking);
+        assert!(context.menus.battle_menu.quick_attack);
         let _ = (shared_sound, TechniqueEntry::default(), FigurePicture::default(), PAIR_TECHNIQUE_FIRST);
     }
 }

@@ -10,7 +10,7 @@ use crate::btlgfx::fighter_boxes::{
 };
 use crate::btlgfx::numbers::{battle_gfx_facing_of, battle_gfx_sine_times};
 use crate::btlgfx::script_straight_ways::{ways_are_over, ways_begin};
-use crate::btlgfx::scripts::ScriptState;
+use crate::btlgfx::scripts::{PART_TARGETS, ScriptState};
 use crate::btlgfx::ways::{
     Mover, MotionKind, Point, QUARTER_TURN, WaysData, WaysState, mover_place, MOVER_FIGURES,
 };
@@ -117,6 +117,48 @@ pub fn battle_gfx_script_walk_on(
 ) -> u8 {
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
+    if part == PART_TARGETS {
+        // The original's second loop went on where the first stopped, at the
+        // end of the list, so no target was counted as walking and the
+        // command went on at once with the targets never marked as moving.
+        let mut index = 0;
+        while index < count {
+            let figure = usize::from(list[index]);
+            if context
+                .ways
+                .movers
+                .get(figure)
+                .is_some_and(|mover| mover.moving)
+            {
+                break;
+            }
+            if let Some(mover) = context.ways.movers.get_mut(figure) {
+                start_walk(mover, NO_END, context.data);
+                mover.moving = false;
+            }
+            index += 1;
+        }
+        let mut walking = 0u8;
+        while index < count {
+            let figure = usize::from(list[index]);
+            let closed = is_way_closed(context, figure);
+            let over = context
+                .ways
+                .movers
+                .get(figure)
+                .is_some_and(|mover| mover.over);
+            if let Some(mover) = context.ways.movers.get_mut(figure) {
+                if over || closed {
+                    mover.moving = false;
+                } else {
+                    mover.moving = true;
+                    walking = walking.wrapping_add(1);
+                }
+            }
+            index += 1;
+        }
+        return if walking != 0 { 0 } else { 1 };
+    }
     set_out(context.ways, &list, count, NO_END, context.data);
     let mut walking = false;
     for &number in list.iter().take(count) {
@@ -143,11 +185,48 @@ pub fn battle_gfx_script_walk_steps(
 ) -> u8 {
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
+    let steps = operand(command, 1);
+    if part == PART_TARGETS {
+        let mut index = 0;
+        let mut under_way = false;
+        while index < count {
+            let figure = usize::from(list[index]);
+            if context
+                .ways
+                .movers
+                .get(figure)
+                .is_some_and(|mover| mover.moving)
+            {
+                under_way = true;
+                break;
+            }
+            if let Some(mover) = context.ways.movers.get_mut(figure) {
+                start_walk(mover, steps, context.data);
+                mover.moving = true;
+            }
+            index += 1;
+        }
+        let mut walking = true;
+        if under_way {
+            let mut not_over = 0u8;
+            for &number in list.iter().take(count) {
+                if let Some(mover) = context.ways.movers.get_mut(usize::from(number)) {
+                    if mover.over {
+                        mover.moving = false;
+                    } else {
+                        not_over = not_over.wrapping_add(1);
+                    }
+                }
+            }
+            walking = not_over != 0;
+        }
+        return if walking { 0 } else { 2 };
+    }
     if set_out(
         context.ways,
         &list,
         count,
-        operand(command, 1),
+        steps,
         context.data,
     ) {
         return 0;
@@ -186,11 +265,81 @@ pub fn battle_gfx_script_walk_steps_free(
 ) -> u8 {
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
+    let steps = operand(command, 1);
+    if part == PART_TARGETS {
+        // The original's free walk of the targets started them all, then
+        // lost its place in the list and never waited for them.
+        let mut index = 0;
+        while index < count {
+            let figure = usize::from(list[index]);
+            if context
+                .ways
+                .movers
+                .get(figure)
+                .is_some_and(|mover| mover.moving)
+            {
+                break;
+            }
+            if let Some(mover) = context.ways.movers.get_mut(figure) {
+                start_walk(mover, steps, context.data);
+                mover.moving = true;
+            }
+            index += 1;
+        }
+        loop {
+            let listed = list.get(index).copied().unwrap_or(FIGHTER_NONE);
+            if listed >= 0x80 {
+                // WalkFreeDone: the count is always 0, so it goes on.
+                return 2;
+            }
+            let figure = usize::from(listed);
+            let over = context
+                .ways
+                .movers
+                .get(figure)
+                .is_some_and(|mover| mover.over);
+            let closed = is_way_closed(context, figure);
+            if !over && !closed {
+                let touches = figure < MOVER_FIGURES
+                    && battle_gfx_fighter_meets(context, figure);
+                if !touches {
+                    let left = context
+                        .ways
+                        .movers
+                        .get(figure)
+                        .map_or(0, |mover| mover.steps_left.wrapping_sub(1));
+                    if let Some(mover) = context.ways.movers.get_mut(figure) {
+                        mover.steps_left = left;
+                    }
+                    if left != 0 {
+                        // The list place is overwritten with the answer (no
+                        // one met, 0), and the done path goes on at once.
+                        return 2;
+                    }
+                    if let Some(mover) = context.ways.movers.get_mut(figure) {
+                        mover.moving = false;
+                    }
+                    index = 1;
+                    continue;
+                }
+                // A meeting overwrote the list place with $80/$81, running
+                // past the list in the original; stop safely here.
+                if let Some(mover) = context.ways.movers.get_mut(figure) {
+                    mover.moving = false;
+                }
+                return 2;
+            }
+            if let Some(mover) = context.ways.movers.get_mut(figure) {
+                mover.moving = false;
+            }
+            index += 1;
+        }
+    }
     set_out(
         context.ways,
         &list,
         count,
-        operand(command, 1),
+        steps,
         context.data,
     );
     let mut walking = false;

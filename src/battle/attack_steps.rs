@@ -133,9 +133,16 @@ impl BattleState {
                 .get(index)
                 .copied()
                 .unwrap_or(false);
-            if locked
-                || who.states[ROW_AILMENTS] & STATE_LOCKED != 0
-                || save_mp(who.accessory, technique.costs[part]) > who.mp as u8
+            if locked {
+                return true;
+            }
+            let saved = save_mp(who.accessory, technique.costs[part]);
+            let mp = who.mp;
+            let cost = u16::from(saved);
+            // Original bug: with exactly the cost in MP, the technique's lock
+            // state was not looked at.
+            if cost != mp
+                && (cost > mp || who.states[ROW_AILMENTS] & STATE_LOCKED != 0)
             {
                 return true;
             }
@@ -333,5 +340,64 @@ mod tests {
         assert_eq!(state.chosen_target, FIRST_ENEMY as u8);
         assert!(state.point_changes[0][FIRST_ENEMY].loss > 0);
         assert_eq!(state.battle_action.number, 0);
+    }
+
+    #[test]
+    fn exact_mp_skips_locked_state_and_critical_mark_stays_for_techniques() {
+        use crate::battle::state::STATE_LOCKED;
+        let mut state = BattleState::default();
+        state.member_place_of[0] = 0;
+        state.fighters.fighters[0].states[ROW_AILMENTS] = STATE_LOCKED;
+        state.fighters.fighters[0].mp = 5;
+        let technique = TechniqueRecord {
+            characters: [0, CHARACTER_NONE, CHARACTER_NONE],
+            costs: [5, 0, 0],
+            steps: [STEP_NONE; 3],
+            ..TechniqueRecord::default()
+        };
+        assert!(!state.cannot_use(&technique));
+        state.fighters.fighters[0].mp = 6;
+        assert!(state.cannot_use(&technique));
+
+        state.fighters.fighters[0].states[ROW_AILMENTS] = 0;
+        state.fighters.fighters[0].mp = 10;
+        state.critical_struck = true;
+        let mut techniques = vec![TechniqueRecord::default(); 124];
+        techniques[1] = TechniqueRecord {
+            characters: [0, CHARACTER_NONE, CHARACTER_NONE],
+            costs: [1, 0, 0],
+            steps: [STEP_NONE; 3],
+            ..TechniqueRecord::default()
+        };
+        techniques[PLAIN_TECHNIQUES as usize] = TechniqueRecord {
+            characters: [0, CHARACTER_NONE, CHARACTER_NONE],
+            steps: [0, STEP_NONE, STEP_NONE],
+            plain: true,
+            ..TechniqueRecord::default()
+        };
+        let steps = vec![crate::data::tables::items::AttackStep::default(); 69];
+        let effects = vec![AddedEffect::default(); ADDED_EFFECTS];
+        let loot = vec![EnemyLoot::default(); 256];
+        let tables = BattleTables {
+            attack_steps: &steps,
+            techniques: &techniques,
+            added_effects: &effects,
+            enemy_loot: &loot,
+            ..BattleTables::default()
+        };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut game = Game::default();
+        state.turn_action = 1;
+        assert!(state.battle_member_technique(&mut game, &tables, draw));
+        assert!(state.critical_struck);
+        state.turn_action = PLAIN_TECHNIQUES;
+        state.who_stands[FIRST_ENEMY] = 1;
+        state.who_takes_part[FIRST_ENEMY] = 1;
+        state.fighters.fighters[FIRST_ENEMY].hp = 50;
+        state.fighters.fighters[FIRST_ENEMY].hp_most = 50;
+        state.chosen_targets = target_alone(FIRST_ENEMY as u8);
+        assert!(state.battle_member_technique(&mut game, &tables, draw));
+        assert!(!state.critical_struck);
     }
 }

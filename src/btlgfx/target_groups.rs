@@ -239,7 +239,7 @@ fn place_of_character(context: &TargetGroupsContext<'_>, character: u8) -> u8 {
     FIGHTER_NONE
 }
 
-fn choose_enemy(context: &mut TargetGroupsContext<'_>) -> u8 {
+fn choose_enemy_mode(context: &mut TargetGroupsContext<'_>, back_goes_forward: bool) -> u8 {
     let forward = BUTTON_RIGHT | BUTTON_UP;
     let back = BUTTON_LEFT | BUTTON_DOWN;
     battle_gfx_target_one_enemy(context);
@@ -266,8 +266,12 @@ fn choose_enemy(context: &mut TargetGroupsContext<'_>) -> u8 {
         context
             .sound
             .request(SOUND_EFFECT_LOWER, 0, SOUND_MIDDLE, 0);
-        context.menus.battle_targets.hand =
-            ((usize::from(context.menus.battle_targets.hand) + count - 1) % count) as u8;
+        let hand = usize::from(context.menus.battle_targets.hand);
+        context.menus.battle_targets.hand = if back_goes_forward {
+            ((hand + 1) % count) as u8
+        } else {
+            ((hand + count - 1) % count) as u8
+        };
     }
     let hand = usize::from(context.menus.battle_targets.hand);
     context
@@ -277,6 +281,16 @@ fn choose_enemy(context: &mut TargetGroupsContext<'_>) -> u8 {
         .get(hand)
         .copied()
         .unwrap_or(FIGHTER_NONE)
+}
+
+fn choose_enemy(context: &mut TargetGroupsContext<'_>) -> u8 {
+    choose_enemy_mode(context, false)
+}
+
+/// `BattleGfxChooseFarEnemy`: a line or band moved the hand on for
+/// every direction, never back in the original.
+fn choose_far_enemy(context: &mut TargetGroupsContext<'_>) -> u8 {
+    choose_enemy_mode(context, true)
 }
 
 fn take_area(context: &mut TargetGroupsContext<'_>, area: SearchArea) {
@@ -312,7 +326,7 @@ fn take_area(context: &mut TargetGroupsContext<'_>, area: SearchArea) {
 }
 
 fn target_line(context: &mut TargetGroupsContext<'_>, member: u8, ends: bool) {
-    let enemy = choose_enemy(context);
+    let enemy = choose_far_enemy(context);
     take_area(
         context,
         SearchArea {
@@ -560,6 +574,12 @@ mod tests {
         battle_gfx_find_group(&mut context);
         assert_eq!(context.fighters.area_found[0], 3);
         assert_eq!(context.fighters.area_found[1], 4);
+        // A line's hand goes on for either direction in the original.
+        context.menus.battle_targets.hand = 0;
+        context.menus.battle_buttons.presses = BUTTON_LEFT;
+        battle_gfx_find_targets(&mut context, 0, 0x0B);
+        assert_eq!(context.search_area.fighters[1], 4);
+        context.menus.battle_buttons.presses = 0;
         let mut list = [FIGHTER_NONE; FIGHTERS + 1];
         list[0] = FIGHTER_NONE;
         list[1] = 5;

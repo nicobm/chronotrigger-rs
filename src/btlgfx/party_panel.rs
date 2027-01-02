@@ -280,9 +280,12 @@ pub fn battle_gfx_refresh_panel(context: &mut PartyPanelContext<'_>) {
             turn + 1
         };
         let next = usize::from(context.menus.battle_menu.panel_turn);
-        if context.figures.present[next] {
-            put_points(context, next);
+        // The original returned here when this member was not there, before
+        // drawing the gauges, so all of them stood still on that turn.
+        if !context.figures.present[next] {
+            return;
         }
+        put_points(context, next);
     }
     if context.menus.battle_menu.gauges != GAUGES_NONE {
         for member in 0..MEMBERS {

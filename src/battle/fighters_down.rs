@@ -229,14 +229,9 @@ impl BattleState {
                         break 'flow flow_wait();
                     }
                     self.clear_shown_results();
-                    if self
-                        .fighters
-                        .fighters
-                        .get(index)
-                        .is_some_and(|who| who.hp != 0)
-                    {
-                        self.stand_up(fighter);
-                    }
+                    // Original bug: a member who came back by himself was not
+                    // made to stand until the next round, so all others down
+                    // still lost the battle.
                     break 'flow flow_done();
                 }
                 _ => break 'flow flow_done(),
@@ -279,7 +274,9 @@ impl BattleState {
                     k.falls_later = self.fighters.enemy_falls;
                     self.fighters.enemy_falls = [false; ENEMIES];
                     self.fighters.any_enemy_falls = false;
-                    for i in 0..usize::from(self.fighters_struck.count).min(FIGHTERS) {
+                    // Original bug: only the first eight places of the struck
+                    // list were looked at for who fell.
+                    for i in 0..ENEMIES.min(self.fighters_struck.fighters.len()) {
                         let fighter = self.fighters_struck.fighters[i];
                         if is_enemy(fighter) {
                             let enemy = usize::from(fighter - FIRST_ENEMY as u8);
@@ -386,6 +383,69 @@ mod tests {
     }
 
     #[test]
+    fn all_others_down_member_who_comes_back_is_not_standing_that_round() {
+        let mut state = BattleState::default();
+        state.who_takes_part[0] = 0;
+        state.who_stands[0] = 0;
+        state.fighters.fighters[0].hp = 0;
+        state.fighters.fighters[0].hp_most = 50;
+        state.fighters.fighters[0].now.magic = 4;
+        state.fighters.fighters[0].guards[ROW_FALLEN] = GUARD_COMES_BACK;
+        let mut host = Host {
+            act_waits: false,
+            message_waits: false,
+            clear_waits: false,
+        };
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_update_who_stands(&mut chain, &mut host, &Game::default()),
+            Flow::Done
+        );
+        assert_eq!(state.who_stands[0], WHO_NONE);
+        assert!(state.party_all_down);
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_update_who_stands(&mut chain, &mut host, &Game::default()),
+            Flow::Done
+        );
+        assert_eq!(state.who_stands[0], 0);
+        assert!(!state.party_all_down);
+    }
+
+    #[test]
+    fn only_first_eight_struck_places_are_checked_for_falls() {
+        let mut state = BattleState::default();
+        state.fighters_struck.fighters = [FIGHTER_NONE; FIGHTERS];
+        state.fighters_struck.fighters[8] = FIRST_ENEMY as u8;
+        state.fighters_struck.count = 9;
+        state.who_stands[FIRST_ENEMY] = WHO_NONE;
+        state.who_takes_part[FIRST_ENEMY] = 7;
+        let mut scripts = vec![crate::data::tables::items::EnemyScript::default(); 258];
+        scripts[7] = crate::data::tables::items::EnemyScript::default();
+        let parts = vec![ScriptPart::default(); 2];
+        let conditions = vec![ScriptCondition::default(); 2];
+        let tables = BattleTables {
+            enemy_scripts: &scripts,
+            script_parts: &parts,
+            script_conditions: &conditions,
+            ..BattleTables::default()
+        };
+        let mut host = Host {
+            act_waits: false,
+            message_waits: false,
+            clear_waits: false,
+        };
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_clear_fallen_enemies(
+                &mut chain, &mut host, &tables, 0, &BattleRequest::default()
+            ),
+            Flow::Done
+        );
+        assert!(!state.enemy_gone[0]);
+    }
+
+    #[test]
     fn fallen_members_come_back_and_enemies_fall_once() {
         let mut state = BattleState::default();
         state.who_takes_part[0] = 0;
@@ -419,9 +479,18 @@ mod tests {
             state.battle_update_who_stands(&mut chain, &mut host, &Game::default()),
             Flow::Done
         );
+        // Original bug: coming back by himself did not count as standing until
+        // the next update, so with everyone else down the battle was lost.
+        assert_eq!(state.who_stands[0], WHO_NONE);
+        assert_eq!(state.fighters.fighters[0].states[ROW_FALLEN] & STATE_FALLEN, STATE_FALLEN);
+        assert!(!state.party_all_down);
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_update_who_stands(&mut chain, &mut host, &Game::default()),
+            Flow::Done
+        );
         assert_eq!(state.who_stands[0], 0);
         assert_eq!(state.fighters.fighters[0].states[ROW_FALLEN] & STATE_FALLEN, 0);
-        assert!(!state.party_all_down);
 
         state.fighters_struck.fighters[0] = FIRST_ENEMY as u8;
         state.fighters_struck.count = 1;

@@ -766,15 +766,19 @@ pub fn world_follower_show_standing(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     world_walker_show_standing(ctx, index, character);
 }
 
+fn raw_distance(from_whole: i32, target: i16) -> u16 {
+    (target as u16).wrapping_sub(from_whole as u16)
+}
+
 fn begin_leg(ctx: &mut WorldCtx<'_, '_>, index: usize, across: bool) {
     let follower = get_obj(ctx, index);
     let way = if across {
-        if world_way_across(world_whole(follower.x), i32::from(follower.walk.target_x)) < 0 {
+        if raw_distance(world_whole(follower.x), follower.walk.target_x) & 0x8000 != 0 {
             WorldWay::Left as u8
         } else {
             WorldWay::Right as u8
         }
-    } else if world_way_down(world_whole(follower.y), i32::from(follower.walk.target_y)) < 0 {
+    } else if raw_distance(world_whole(follower.y), follower.walk.target_y) & 0x8000 != 0 {
         WorldWay::Up as u8
     } else {
         WorldWay::Down as u8
@@ -828,11 +832,20 @@ pub fn world_follower_walks(ctx: &mut WorldCtx<'_, '_>, index: usize) -> bool {
 }
 
 fn is_near(ctx: &WorldCtx<'_, '_>, follower: &WorldObject) -> bool {
-    const NEAR: i32 = 16;
-    let reach = NEAR * which(follower) as i32;
+    // The original box test does not wrap across the map's edges.
+    const NEAR: u16 = 16;
+    let reach = NEAR * which(follower) as u16;
     let leader = ctx.game.travel.walkers[0];
-    world_way_across(world_whole(follower.x), i32::from(leader.x)).abs() <= reach
-        && world_way_down(world_whole(follower.y), i32::from(leader.y)).abs() <= reach
+    let x = world_whole(follower.x) as u16;
+    let y = world_whole(follower.y) as u16;
+    let low_y = y.wrapping_sub(reach);
+    let high_y = y.wrapping_add(reach).wrapping_add(1);
+    if leader.y < low_y || leader.y >= high_y {
+        return false;
+    }
+    let low_x = x.wrapping_sub(reach);
+    let high_x = x.wrapping_add(reach).wrapping_add(1);
+    leader.x >= low_x && leader.x < high_x
 }
 
 /// `WorldFollowerTargetTrail`.
@@ -998,64 +1011,105 @@ struct WaysBlocked {
 
 #[derive(Clone, Copy, Debug, Default)]
 struct WalkerTile {
-    column: i32,
-    row: i32,
+    column: u8,
+    row: u8,
 }
 
-fn cannot_walk(ctx: &WorldCtx<'_, '_>, column: i32, row: i32) -> bool {
-    (crate::world::map::world_read_ground(ctx, column, row) & GROUND_NO_WALKING) != 0
+fn cannot_walk(ctx: &WorldCtx<'_, '_>, column: u8, row: u8) -> bool {
+    (crate::world::map::world_read_ground(ctx, i32::from(column), i32::from(row))
+        & GROUND_NO_WALKING)
+        != 0
 }
 
-fn blocked_across(ctx: &WorldCtx<'_, '_>, walker: &mut WalkerTile, way: i32) -> bool {
-    let step = if way < 0 { -1 } else { 1 };
-    for _ in 0..way.abs() {
-        walker.column += step;
-        if cannot_walk(ctx, walker.column, walker.row - 1) {
-            return true;
+/// The original tries a leg across in 8-bit tile coordinates: the sign of an
+/// 8-bit difference chooses the way, so a distance of 128 tiles or more goes
+/// the wrong way, and the tile bytes run round 255 rather than the world.
+fn blocked_across(ctx: &WorldCtx<'_, '_>, walker: &mut WalkerTile, to_column: u8) -> bool {
+    walker.row = walker.row.wrapping_sub(1);
+    let goal = to_column;
+    let way = (goal.wrapping_sub(walker.column)) as i8;
+    if way != 0 {
+        loop {
+            if way < 0 {
+                walker.column = walker.column.wrapping_sub(1);
+            } else {
+                walker.column = walker.column.wrapping_add(1);
+            }
+            if cannot_walk(ctx, walker.column, walker.row) {
+                walker.row = walker.row.wrapping_add(1);
+                return true;
+            }
+            if walker.column == goal {
+                break;
+            }
         }
     }
+    walker.row = walker.row.wrapping_add(1);
     false
 }
 
-fn blocked_down(ctx: &WorldCtx<'_, '_>, walker: &mut WalkerTile, way: i32) -> bool {
-    let step = if way < 0 { -1 } else { 1 };
-    for _ in 0..way.abs() {
-        walker.row += step;
-        if cannot_walk(ctx, walker.column - 1, walker.row - 1)
-            || cannot_walk(ctx, walker.column, walker.row - 1)
-        {
-            return true;
+/// The same for a leg up or down, checking the walker's own column and the one
+/// before it.
+fn blocked_down(ctx: &WorldCtx<'_, '_>, walker: &mut WalkerTile, to_row: u8) -> bool {
+    walker.row = walker.row.wrapping_sub(1);
+    let goal = to_row.wrapping_sub(1);
+    let way = (goal.wrapping_sub(walker.row)) as i8;
+    if way != 0 {
+        loop {
+            if way < 0 {
+                walker.row = walker.row.wrapping_sub(1);
+            } else {
+                walker.row = walker.row.wrapping_add(1);
+            }
+            if cannot_walk(ctx, walker.column.wrapping_sub(1), walker.row)
+                || cannot_walk(ctx, walker.column, walker.row)
+            {
+                walker.row = walker.row.wrapping_add(1);
+                return true;
+            }
+            if walker.row == goal {
+                break;
+            }
         }
     }
+    walker.row = walker.row.wrapping_add(1);
     false
 }
 
 fn try_ways(ctx: &WorldCtx<'_, '_>, from: Spot, to: Spot) -> WaysBlocked {
-    let start = WalkerTile {
-        column: i32::from(from.x) / TILE_DOTS,
-        row: i32::from(from.y) / TILE_DOTS,
+    let from_column = ((from.x as u32) >> 3) as u8;
+    let from_row = ((from.y as u32) >> 3) as u8;
+    let to_column = ((to.x as u32) >> 3) as u8;
+    let to_row = ((to.y as u32) >> 3) as u8;
+    let mut walker = WalkerTile {
+        column: from_column,
+        row: from_row,
     };
-    let across = world_way_across(
-        i32::from(from.x) / TILE_DOTS * TILE_DOTS,
-        i32::from(to.x) / TILE_DOTS * TILE_DOTS,
-    ) / TILE_DOTS;
-    let down = world_way_down(
-        i32::from(from.y) / TILE_DOTS * TILE_DOTS,
-        i32::from(to.y) / TILE_DOTS * TILE_DOTS,
-    ) / TILE_DOTS;
-    let mut walker = start;
-    let across_first = blocked_across(ctx, &mut walker, across) || blocked_down(ctx, &mut walker, down);
-    let mut walker = start;
-    let down_first = blocked_down(ctx, &mut walker, down) || blocked_across(ctx, &mut walker, across);
+    let across_first = blocked_across(ctx, &mut walker, to_column)
+        || blocked_down(ctx, &mut walker, to_row);
+    let mut walker = WalkerTile {
+        column: from_column,
+        row: from_row,
+    };
+    let down_first =
+        blocked_down(ctx, &mut walker, to_row) || blocked_across(ctx, &mut walker, to_column);
     WaysBlocked {
         across_first,
         down_first,
     }
 }
 
+fn size_of_u16(number: u16) -> u16 {
+    if number & 0x8000 != 0 {
+        number.wrapping_neg()
+    } else {
+        number
+    }
+}
+
 fn plan_free(follower: &mut WorldObject) {
-    let across = world_way_across(world_whole(follower.x), i32::from(follower.walk.target_x)).abs();
-    let down = world_way_down(world_whole(follower.y), i32::from(follower.walk.target_y)).abs();
+    let across = size_of_u16(raw_distance(world_whole(follower.x), follower.walk.target_x));
+    let down = size_of_u16(raw_distance(world_whole(follower.y), follower.walk.target_y));
     follower.walk.legs = if across == 0 || down == 0 { 1 } else { 2 };
     follower.walk.across_first = across > down;
 }
@@ -1279,17 +1333,26 @@ pub fn world_travel_run(ctx: &mut WorldCtx<'_, '_>, _index: usize) -> bool {
     false
 }
 
+/// One coordinate's speed from the original's hardware division. The distance
+/// is the raw 16-bit pixel difference (no short way round the map), and its
+/// bytes are swapped into the divider, so 256 dots or more comes out wrong.
+fn speed_for_48_frames(from: i32, to: u16) -> i32 {
+    const FRAMES: u16 = 48;
+    let distance = to.wrapping_sub(world_whole(from) as u16);
+    let negative = distance & 0x8000 != 0;
+    let size = if negative { distance.wrapping_neg() } else { distance };
+    let dividend = (size & 0x00FF) << 8 | (size >> 8);
+    let quotient = dividend / FRAMES;
+    let speed = i32::from(quotient) << 8;
+    if negative { -speed } else { speed }
+}
+
 /// `WorldObjectSpeedFor48Frames` (`dactyl_followers.c`).
 pub fn world_object_speed_for_48_frames(object: &mut WorldObject, to: Spot) {
-    const FRAMES: i32 = 48;
     object.walk.target_x = to.x as i16;
     object.walk.target_y = to.y as i16;
-    let left_across = world_way_across(world_whole(object.x), i32::from(to.x)) * WORLD_DOT
-        - (object.x & (WORLD_DOT - 1));
-    let left_down = world_way_down(world_whole(object.y), i32::from(to.y)) * WORLD_DOT
-        - (object.y & (WORLD_DOT - 1));
-    object.x_speed = left_across / FRAMES;
-    object.y_speed = left_down / FRAMES;
+    object.x_speed = speed_for_48_frames(object.x, to.x);
+    object.y_speed = speed_for_48_frames(object.y, to.y);
 }
 
 #[cfg(test)]
@@ -1349,6 +1412,28 @@ mod tests {
     }
 
     #[test]
+    fn follower_plans_without_the_world_edge_or_short_way() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let index = 0;
+        let mut follower = ctx.world.world_objects[index];
+        follower.kind = crate::data::tables::WorldObjectKind::Follower as u8;
+        follower.x = 80 * WORLD_DOT;
+        follower.y = 80 * WORLD_DOT;
+        follower.walk.target_x = 1440;
+        follower.walk.target_y = 80;
+        follower.numbers[NUMBER_WHICH] = 1;
+        ctx.world.world_objects[index] = follower;
+        world_follower_plan(&mut ctx, index);
+        world_follower_sets_out(&mut ctx, index);
+        // Across the edge the raw difference is positive, so the follower sets
+        // off the long way round instead of taking the short way.
+        assert_eq!(ctx.world.world_objects[index].x_speed, WORLD_DOT);
+        assert_eq!(ctx.world.world_objects[index].y_speed, 0);
+    }
+
+    #[test]
     fn object_speed_for_48_frames_reaches_its_target() {
         let mut object = WorldObject {
             x: 5 * WORLD_DOT,
@@ -1364,6 +1449,19 @@ mod tests {
         }
         assert_eq!(world_whole(object.x), 53);
         assert_eq!(world_whole(object.y), 10);
+    }
+
+    #[test]
+    fn object_speed_beyond_255_dots_uses_the_swapped_divider_bytes() {
+        let mut object = WorldObject {
+            x: 5 * WORLD_DOT,
+            y: 10 * WORLD_DOT,
+            ..WorldObject::default()
+        };
+        world_object_speed_for_48_frames(&mut object, Spot { x: 305, y: 10 });
+        // size 300 gives dividend 0x2C01; /48 = 234; shifted into 16.16.
+        assert_eq!(object.x_speed, 234 * 256);
+        assert_eq!(object.y_speed, 0);
     }
 
     #[test]

@@ -79,15 +79,25 @@ impl WipeState {
         }
         let mut together = 0u32;
         let mut speed = 0u16;
+        let mut high = 0u16;
         for line in 0..WIPE_LINES {
             if together == 0 {
-                together = u32::from(system_random(random, time) & 0x1F) + 3;
+                let count = u16::from(system_random(random, time) & 0x1F) + 3;
+                // When a line on the way back reaches the rim the original
+                // puts 3 in the high byte of the next run, so the current
+                // speed holds for every line that is left.
+                together = u32::from((high << 8) | count);
                 speed = u16::from(system_random(random, time) & 0x03) + 8;
             }
             together -= 1;
             let edge = &mut self.edges[line];
             if self.way == WipeWay::Uncovers {
-                *edge = edge.saturating_sub(speed);
+                if *edge < speed {
+                    *edge = 0;
+                    high = 3;
+                } else {
+                    *edge -= speed;
+                }
             } else {
                 *edge = (*edge + speed).min(WHOLE_WAY as u16);
             }
@@ -225,6 +235,22 @@ mod tests {
             assert_eq!(va, vb);
         }
         assert_ne!(RandomState::default().word(&time), 0);
+    }
+
+    #[test]
+    fn wipe_back_clipping_holds_the_speed_for_all_remaining_lines() {
+        let time = PlayTime::default();
+        let mut random = RandomState::default();
+        let mut wipe = WipeState::default();
+        wipe.start(WipeWay::Uncovers);
+        wipe.edges.fill(0x80);
+        wipe.edges[0] = 0;
+        let mut expected = RandomState::default();
+        for _ in 0..4 {
+            let _ = expected.byte(&time);
+        }
+        assert!(wipe.step(&mut random, &time));
+        assert_eq!(random, expected);
     }
 
     #[test]

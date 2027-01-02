@@ -6,7 +6,7 @@ use crate::btlgfx::figures::{
     FIGHTERS, FIGHTER_NONE, FigureMotionState, FigurePicture, MEMBERS,
 };
 use crate::btlgfx::fighter_boxes::{
-    BoxesState, FIELD_SQUARES, SQUARE_WALL, square_of,
+    BoxesState, FIELD_SQUARES, square_of,
 };
 use crate::btlgfx::fighter_questions::battle_gfx_is_within;
 use crate::btlgfx::numbers::{battle_gfx_angle_between, battle_gfx_facing_of};
@@ -14,7 +14,7 @@ use crate::btlgfx::screen::BattleBounds;
 use crate::btlgfx::script_points::{
     ScriptPointContext, battle_gfx_script_point,
 };
-use crate::btlgfx::scripts::{PART_ACTOR, ScriptState};
+use crate::btlgfx::scripts::{PART_ACTOR, PART_TARGETS, ScriptState};
 use crate::btlgfx::ways::{
     Facing, FACING_NONE, Point, WaysData, WaysState, mover_place,
 };
@@ -61,53 +61,20 @@ fn operand(command: &[u8], at: usize) -> u8 {
     command.get(at).copied().unwrap_or(0)
 }
 
-fn square_beside(square: i32, distance: i32) -> Option<i32> {
-    const ROW: i32 = 16;
-    let across = ((distance + ROW / 2) & (ROW - 1)) - ROW / 2;
-    let column = square % ROW + across;
-    let row = square / ROW + (distance - across) / ROW;
-    if (0..ROW).contains(&column) && (0..ROW).contains(&row) {
-        Some(row * ROW + column)
-    } else {
-        None
-    }
+fn wrapped_square(square: i32, distance: i32) -> usize {
+    (square as u8).wrapping_add(distance as u8) as usize
 }
 
 fn look_at(map: &[u8; FIELD_SQUARES], square: i32, distance: i32) -> u8 {
-    match square_beside(square, distance) {
-        Some(there) => map.get(there as usize).copied().unwrap_or(SQUARE_WALL),
-        None => SQUARE_WALL,
-    }
+    // The original stepped over the field's edges to the other side:
+    // squares are bytes and a step is an 8-bit addition.
+    map.get(wrapped_square(square, distance))
+        .copied()
+        .unwrap_or(SQUARE_FREE)
 }
 
 fn is_on_path(there: u8) -> bool {
     there & SQUARE_ON_PATH == SQUARE_ON_PATH
-}
-
-fn spread(
-    map: &mut [u8; FIELD_SQUARES],
-    steps: &mut [u8; FIELD_SQUARES],
-    step: u8,
-) -> bool {
-    let mut found = false;
-    for square in 0..FIELD_SQUARES {
-        if steps[square] != step.wrapping_sub(1) {
-            continue;
-        }
-        for distance in NEXT_SQUARES {
-            let Some(next) = square_beside(square as i32, distance) else {
-                continue;
-            };
-            let next = next as usize;
-            if map[next] == SQUARE_GOAL {
-                found = true;
-            } else if map[next] == SQUARE_FREE {
-                map[next] = step;
-                steps[next] = step;
-            }
-        }
-    }
-    found
 }
 
 /// `BattleGfxFindPath`: finds the shortest way over free squares from one
@@ -118,42 +85,97 @@ pub fn battle_gfx_find_path(
     map: &mut [u8; FIELD_SQUARES],
     taken_squares: &[u8; FIELD_SQUARES],
 ) -> bool {
-    const STEPS_MOST: u8 = 30;
-    const NOT_REACHED: u8 = 0xFF;
-    const ROW: i32 = 16;
-    let mut steps = [NOT_REACHED; FIELD_SQUARES];
-    let start = i32::from(square_of(from));
-    let mut goal = i32::from(square_of(to));
-    if goal == start {
-        goal = if start >= ROW { start - ROW } else { start + ROW };
-    }
+    const STEPS_MOST: u8 = 31;
+    const START_MARK: u8 = 0x20;
+    const UP: u8 = 0xF0;
+    const DOWN: u8 = 0x10;
+    const LEFT: u8 = 0xFF;
+    const RIGHT: u8 = 0x01;
     map.copy_from_slice(taken_squares);
-    map[start as usize] = SQUARE_WALL;
-    steps[start as usize] = 0;
-    map[goal as usize] = SQUARE_GOAL;
-    let mut step: u8 = 1;
-    while !spread(map, &mut steps, step) {
-        step = step.wrapping_add(1);
-        if step > STEPS_MOST {
-            return false;
-        }
+    let start = square_of(from);
+    map[usize::from(start)] = START_MARK;
+    let mut goal = square_of(to);
+    if goal == start {
+        goal = goal.wrapping_sub(0x10);
     }
-    let mut square = goal;
+    map[usize::from(goal)] = SQUARE_GOAL;
+    let mut reached = [0u8; FIELD_SQUARES];
+    let mut next = [0u8; FIELD_SQUARES];
+    reached[0] = start;
+    let mut step: u8 = 1;
+    let mut found = false;
     loop {
-        if step == 0 {
-            break;
-        }
-        step -= 1;
-        for distance in NEXT_SQUARES {
-            let Some(next) = square_beside(square, distance) else {
-                continue;
-            };
-            if steps[next as usize] == step {
-                square = next;
+        let mut next_count = 0usize;
+        let mut at = 0usize;
+        loop {
+            let square = reached[at];
+            // A zero ends the list: the square in the upper left corner
+            // could never be reached.
+            if square == 0 {
+                break;
+            }
+            for delta in [UP, DOWN, LEFT, RIGHT] {
+                let there_square = square.wrapping_add(delta);
+                let there = map[usize::from(there_square)];
+                if there == SQUARE_FREE {
+                    map[usize::from(there_square)] = step;
+                    if let Some(slot) = next.get_mut(next_count) {
+                        *slot = there_square;
+                    }
+                    next_count += 1;
+                } else if there == SQUARE_GOAL {
+                    found = true;
+                }
+            }
+            at += 1;
+            if at >= FIELD_SQUARES {
                 break;
             }
         }
-        map[square as usize] = SQUARE_ON_PATH | step;
+        if found {
+            break;
+        }
+        if let Some(slot) = next.get_mut(next_count) {
+            *slot = 0;
+        }
+        let mut copy_at = 0usize;
+        loop {
+            let square = next[copy_at];
+            reached[copy_at] = square;
+            if square == 0 {
+                break;
+            }
+            copy_at += 1;
+            if copy_at >= FIELD_SQUARES {
+                reached[FIELD_SQUARES - 1] = 0;
+                break;
+            }
+        }
+        step = step.wrapping_add(1);
+        if step == STEPS_MOST {
+            return false;
+        }
+    }
+    map[usize::from(start)] = SQUARE_FREE;
+    let mut value = step.wrapping_sub(1);
+    let mut square = goal;
+    loop {
+        let mut chosen = square;
+        let mut there = 0u8;
+        for (i, delta) in [UP, DOWN, LEFT, RIGHT].iter().enumerate() {
+            let at = wrapped_square(i32::from(square), i32::from(*delta as i8));
+            there = map[at];
+            chosen = at as u8;
+            if i < 3 && there == value {
+                break;
+            }
+        }
+        map[usize::from(chosen)] = there | SQUARE_ON_PATH;
+        square = chosen;
+        if value == 0 {
+            break;
+        }
+        value -= 1;
     }
     true
 }
@@ -285,9 +307,7 @@ fn next_hop(context: &mut WalkPathsContext<'_>, number: usize) -> bool {
             hop += ROUND_CORNER;
         }
     }
-    let Some(next) = square_beside(square, distance) else {
-        return false;
-    };
+    let next = wrapped_square(square, distance);
     hop += way as u8 * HOPS_A_WAY;
     let turn = context
         .path_turns
@@ -319,9 +339,9 @@ fn start_path(context: &mut WalkPathsContext<'_>, number: usize, goal: Point) ->
     let Some(map) = context.paths.path_maps.get_mut(number) else {
         return false;
     };
-    if !battle_gfx_find_path(from, goal, map, &taken) {
-        return false;
-    }
+    // The original ignored whether a way was found: it still marked the
+    // fighter as on a path, and he then wandered off to the right.
+    let _ = battle_gfx_find_path(from, goal, map, &taken);
     if let Some(picture) = context.pictures.get_mut(number) {
         picture.path_square = square_of(from);
         picture.path_turn = 0;
@@ -338,6 +358,18 @@ fn battle_gfx_script_walk_round(
     goal: Point,
     length: u8,
 ) -> u8 {
+    if part >= crate::btlgfx::scripts::PART_SPRITES
+        || part == PART_TARGETS
+    {
+        // For all targets together and for sprites the command did nothing
+        // and went on by the length kept from an earlier walk.
+        return context
+            .script
+            .script
+            .parts
+            .get(part)
+            .map_or(0, |own| own.walk_length);
+    }
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_figures(part, &mut list);
     let mut begins = true;
@@ -349,6 +381,11 @@ fn battle_gfx_script_walk_round(
         {
             begins = false;
         }
+    }
+    if begins
+        && let Some(own) = context.script.script.parts.get_mut(part)
+    {
+        own.walk_length = length;
     }
     let mut walking = false;
     for &number in list.iter().take(count) {

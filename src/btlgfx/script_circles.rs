@@ -82,6 +82,40 @@ fn battle_gfx_script_go_round(
 ) -> u8 {
     let mut list = [0u8; FIGHTERS];
     let count = context.script.script_movers(part, &mut list);
+    if part == crate::btlgfx::scripts::PART_TARGETS {
+        // The original counted the targets that were done instead of those
+        // that were not, so the command in practice went on in its second
+        // frame while the targets were still going round.
+        let mut under_way = false;
+        let mut index = 0;
+        while index < count {
+            let number = usize::from(list[index]);
+            if context
+                .ways
+                .movers
+                .get(number)
+                .is_some_and(|mover| mover.moving)
+            {
+                under_way = true;
+                break;
+            }
+            start_round(context.ways, number, middle, round, motion);
+            index += 1;
+        }
+        if !under_way {
+            return 0;
+        }
+        let mut done = 0u8;
+        for &number in list.iter().take(count) {
+            if let Some(mover) = context.ways.movers.get_mut(usize::from(number))
+                && mover.over
+            {
+                mover.moving = false;
+                done = done.wrapping_add(1);
+            }
+        }
+        return if done == 0 { length } else { 0 };
+    }
     if ways_begin(context.ways, &list, count) {
         for &number in list.iter().take(count) {
             start_round(context.ways, usize::from(number), middle, round, motion);

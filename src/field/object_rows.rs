@@ -41,8 +41,19 @@ pub fn object_row_leave(state: &mut FieldState, object_index: usize) {
         {
             *head = object.after;
         }
-    } else if let Some(before) = state.field_objects.get_mut(usize::from(object.before)) {
-        before.after = object.after;
+    } else {
+        if let Some(before) = state.field_objects.get_mut(usize::from(object.before)) {
+            before.after = object.after;
+        }
+        if object.after == NO_OBJECT {
+            // The original writes the preceding object number to
+            // object_before_in_row + 0x80, which aliases object_on_screen[0].
+            if let Some(first) = state.field_objects.first_mut() {
+                first.on_screen = object.before != 0;
+            }
+        } else if let Some(after) = state.field_objects.get_mut(usize::from(object.after)) {
+            after.before = object.before;
+        }
     }
     if object.after != NO_OBJECT
         && let Some(after) = state.field_objects.get_mut(usize::from(object.after))
@@ -120,5 +131,21 @@ mod tests {
         assert_eq!(state.field_objects[0].row, NO_ROW_FIELD);
         object_lists_clear(&mut state);
         assert!(state.row_first.iter().all(|&head| head == NO_OBJECT));
+    }
+
+    #[test]
+    fn leaving_the_tail_writes_the_first_objects_on_screen_flag() {
+        let mut state = FieldState::default();
+        object_lists_clear(&mut state);
+        state.field_objects[0].on_screen = true;
+        state.field_objects[1].screen_y = 0x40;
+        state.field_objects[2].screen_y = 0x40;
+        object_row_enter(&mut state, 2);
+        object_row_enter(&mut state, 1);
+        assert_eq!(state.field_objects[1].after, 2);
+        object_row_leave(&mut state, 2);
+        assert_eq!(state.field_objects[1].after, NO_OBJECT);
+        // The preceding object is 1, so object 0 counts as on screen.
+        assert!(state.field_objects[0].on_screen);
     }
 }

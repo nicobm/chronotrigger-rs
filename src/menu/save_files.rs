@@ -10,8 +10,8 @@ use crate::menu::text_codes::MenuTextState;
 use crate::system::game::story_byte;
 use crate::system::game::{
     Abilities, Arrival, Character, Game, KeptCursors, PlayTime, Settings, Spot, WorldTravel,
-    BAG_PLACES, CHARACTERS, MARCHERS, NAMES, NAME_LETTERS, NO_SAVED_PLACE, SAVED_PLACES,
-    STORY_BYTES, TECH_GROUPS,
+    CHARACTERS, MARCHERS, NAMES, NAME_LETTERS, NO_SAVED_PLACE, SAVED_PLACES, STORY_BYTES,
+    TECH_GROUPS,
 };
 use crate::system::language::language_names_fit;
 use crate::system::types::LanguageState;
@@ -775,7 +775,7 @@ pub fn menu_save_read_new_game(
     put_on_first_gear(game, text, screen_colours, start_characters, host);
     menu_fill_hit_points(game, text, screen_colours, host);
     menu_fill_magic_points(game, text, screen_colours, host);
-    for place_in_bag in 0..BAG_PLACES {
+    for place_in_bag in 0..ITEMS {
         let item = game.bag_items[place_in_bag];
         if usize::from(item) < ITEMS
             && item_facts
@@ -1079,6 +1079,8 @@ mod tests {
         saved.bag_counts[0] = 1;
         saved.bag_items[1] = 0x05;
         saved.bag_counts[1] = 1;
+        saved.bag_items[0xF2] = 0x07;
+        saved.bag_counts[0xF2] = 1;
         saved.characters[0].weapon = 0x01;
         assert!(menu_save_write(
             &mut state,
@@ -1092,6 +1094,7 @@ mod tests {
         start[0].armour = 0x5A;
         let mut facts = vec![ItemFacts::default(); ITEMS];
         facts[0x06].flags = ITEM_OF_THE_STORY;
+        facts[0x07].flags = ITEM_OF_THE_STORY;
         let language = LanguageState::default();
         let first_names = [[0u8; NAME_LETTERS]; NAMES];
         let mut game = Game::default();
@@ -1114,6 +1117,8 @@ mod tests {
         assert_eq!(game.characters[0].weapon, 0x02);
         assert_eq!(game.cash_in_bag(0x01), 1);
         assert_eq!(game.cash_in_bag(0x06), 0);
+        // The original only clears story items from the first 242 places.
+        assert_eq!(game.cash_in_bag(0x07), 1);
         assert_eq!(game.story[story_byte::MAGIC_TAUGHT], 0x55);
         assert_eq!(game.story[story_byte::SONG_FLAGS], SONG_FLAGS_VALUE);
     }
@@ -1124,7 +1129,7 @@ mod tests {
     impl BagTest for Game {
         fn cash_in_bag(&self, item: u8) -> u8 {
             let mut count = 0u8;
-            for n in 0..BAG_PLACES {
+            for n in 0..crate::system::game::BAG_PLACES {
                 if self.bag_items[n] == item {
                     count = self.bag_counts[n];
                 }

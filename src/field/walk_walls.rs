@@ -70,6 +70,33 @@ fn stop(walk_step: &mut WalkStep) {
     walk_step.y = 0;
 }
 
+fn add16(a: u16, b: u16, carry: bool) -> (u16, bool) {
+    let sum = u32::from(a) + u32::from(b) + u32::from(carry);
+    (sum as u16, sum > 0xFFFF)
+}
+
+fn sub16(a: u16, b: u16, carry: bool) -> (u16, bool) {
+    add16(a, !b, carry)
+}
+
+fn right_side(x: u16, step_x: i16) -> u16 {
+    let (side, carry) = add16(x, BODY as u16, false);
+    add16(side, step_x as u16, carry).0
+}
+
+fn right_side_plain(x: u16, step_x: i16) -> u16 {
+    x.wrapping_add(BODY as u16).wrapping_add(step_x as u16)
+}
+
+fn left_side(x: u16, step_x: i16) -> u16 {
+    x.wrapping_sub(BODY as u16).wrapping_add(step_x as u16)
+}
+
+fn left_side_and_carry(x: u16, step_x: i16) -> u16 {
+    let (side, carry) = sub16(x, BODY as u16, true);
+    add16(side, step_x as u16, carry).0
+}
+
 #[allow(clippy::too_many_arguments)]
 fn slide_up_or_down(
     state: &mut FieldState,
@@ -80,20 +107,34 @@ fn slide_up_or_down(
     at: (u16, u16),
     side: i32,
     still: i32,
-    closed_row: i32,
-    open_row: i32,
+    foot: i32,
+    top: i32,
     slide: i32,
 ) {
     walk_step.y = slide as i16;
-    if closed(field_map, slopes, walk_step, side, closed_row + slide) {
-        walk_step.x = 0;
-        if closed(field_map, slopes, walk_step, still, open_row + slide) {
-            walk_step.y = 0;
+    if slide < 0 {
+        if closed(field_map, slopes, walk_step, side, foot + slide) {
+            walk_step.x = 0;
+            if closed(field_map, slopes, walk_step, still, top + slide) {
+                walk_step.y = 0;
+                return;
+            }
+        } else if closed(field_map, slopes, walk_step, side, top + slide) {
+            stop(walk_step);
             return;
         }
-    } else if closed(field_map, slopes, walk_step, side, open_row + slide) {
-        stop(walk_step);
-        return;
+    } else {
+        if closed(field_map, slopes, walk_step, side, foot + slide) {
+            stop(walk_step);
+            return;
+        }
+        if closed(field_map, slopes, walk_step, side, top + slide) {
+            walk_step.x = 0;
+            if closed(field_map, slopes, walk_step, still, foot + slide) {
+                walk_step.y = 0;
+                return;
+            }
+        }
     }
     map_step_taken(state, field_map, slopes, exits, walk_step, at);
 }
@@ -113,13 +154,13 @@ fn slide_aside(
     slide: i32,
 ) {
     walk_step.x = slide as i16;
-    if closed(field_map, slopes, walk_step, closed_column + slide, side) {
+    if closed(field_map, slopes, walk_step, closed_column, side) {
         walk_step.y = 0;
-        if closed(field_map, slopes, walk_step, open_column + slide, still) {
+        if closed(field_map, slopes, walk_step, open_column, still) {
             walk_step.x = 0;
             return;
         }
-    } else if closed(field_map, slopes, walk_step, open_column + slide, side) {
+    } else if closed(field_map, slopes, walk_step, open_column, side) {
         stop(walk_step);
         return;
     }
@@ -135,13 +176,13 @@ fn step_sideways(
     walk_step: &mut WalkStep,
     at: (u16, u16),
 ) {
-    let still = i32::from(at.0)
-        + if walk_step.x < 0 {
-            -BODY
-        } else {
-            BODY
-        };
-    let side = still + i32::from(walk_step.x);
+    let side_value = if walk_step.x < 0 {
+        left_side(at.0, walk_step.x)
+    } else {
+        right_side(at.0, walk_step.x)
+    };
+    let still = i32::from(side_value.wrapping_sub(walk_step.x as u16));
+    let side = i32::from(side_value);
     let foot = i32::from(at.1);
     let top = foot - BODY;
     if object_blocks(state, side, i32::from(at.1) - MIDDLE) {
@@ -225,6 +266,8 @@ fn step_up_or_down(
     {
         walk_step.y = 0;
     } else if left_test == SpotTest::Closed {
+        let closed_at = left + SLIDE;
+        let open_at = i32::from(right_side(at.0, SLIDE as i16));
         slide_aside(
             state,
             field_map,
@@ -234,11 +277,15 @@ fn step_up_or_down(
             at,
             side,
             still,
-            left,
-            right,
+            closed_at,
+            open_at,
             SLIDE,
         );
     } else if right_test == SpotTest::Closed {
+        let (first, carry) = add16((-SLIDE) as u16, at.0, false);
+        let (closed_value, _) = add16(first, BODY as u16, carry);
+        let closed_at = i32::from(closed_value);
+        let open_at = i32::from(left_side(at.0, (-SLIDE) as i16));
         slide_aside(
             state,
             field_map,
@@ -248,8 +295,8 @@ fn step_up_or_down(
             at,
             side,
             still,
-            right,
-            left,
+            closed_at,
+            open_at,
             -SLIDE,
         );
     } else {
@@ -267,28 +314,41 @@ fn step_slanting(
     at: (u16, u16),
 ) {
     let goes_up = walk_step.y < 0;
-    let body = if walk_step.x < 0 { -BODY } else { BODY };
-    let lead_x = i32::from(at.0) + body + i32::from(walk_step.x);
-    let lead_y = i32::from(at.1) - if goes_up { BODY } else { 0 } + i32::from(walk_step.y);
+    let right = walk_step.x >= 0;
+    let step_x = walk_step.x;
+    let lead_x = match (right, goes_up) {
+        (true, true) => right_side(at.0, step_x),
+        (false, _) => left_side(at.0, step_x),
+        (true, false) => right_side_plain(at.0, step_x),
+    };
+    let lead_y = i32::from(at.1)
+        - if goes_up { BODY } else { 0 }
+        + i32::from(walk_step.y);
     let behind = i32::from(at.1) - if goes_up { 0 } else { BODY };
-    if object_blocks(state, lead_x, lead_y) {
+    let behind_y = behind + i32::from(walk_step.y);
+    if object_blocks(state, i32::from(lead_x), lead_y) {
         stop(walk_step);
         return;
     }
-    let corner_closed = closed(field_map, slopes, walk_step, lead_x, lead_y);
+    let corner_closed = closed(field_map, slopes, walk_step, i32::from(lead_x), lead_y);
+    let opposite_x = match (right, goes_up) {
+        (true, true) => left_side(at.0, step_x),
+        (false, _) => right_side(at.0, step_x),
+        (true, false) => left_side_and_carry(at.0, step_x),
+    };
     if closed(
         field_map,
         slopes,
         walk_step,
-        i32::from(at.0) - body + i32::from(walk_step.x),
+        i32::from(opposite_x),
         lead_y,
     ) {
         if closed(
             field_map,
             slopes,
             walk_step,
-            lead_x,
-            behind + i32::from(walk_step.y),
+            i32::from(lead_x),
+            behind_y,
         ) {
             stop(walk_step);
             return;
@@ -297,12 +357,17 @@ fn step_slanting(
         step_sideways(state, field_map, slopes, exits, walk_step, at);
         return;
     }
+    let second_x = match (right, goes_up) {
+        (true, true) => lead_x,
+        (false, _) => left_side_and_carry(at.0, step_x),
+        (true, false) => right_side(at.0, step_x),
+    };
     if closed(
         field_map,
         slopes,
         walk_step,
-        lead_x,
-        behind + i32::from(walk_step.y),
+        i32::from(second_x),
+        behind_y,
     ) {
         walk_step.x = 0;
         step_up_or_down(state, field_map, slopes, exits, walk_step, at);
@@ -460,5 +525,53 @@ mod tests {
         };
         map_step_against_walls(&mut state, &map, &slopes, &exits, &mut walk);
         assert_eq!((walk.x, walk.y), (0, 0));
+    }
+
+    #[test]
+    fn wall_carry_helpers_and_slant_shift_match_the_original() {
+        assert_eq!(right_side(0xFFF0, 1), 0x62);
+        assert_eq!(left_side_and_carry(0x100, 0x10), 0xA1);
+        assert_eq!(left_side_and_carry(0x60, 0x10), 0x00);
+        let slopes = vec![];
+        let exits: Vec<PlaceExit> = Vec::new();
+        let mut state = FieldState {
+            object_count: 1,
+            ..FieldState::default()
+        };
+        state.field_party.members = [0, crate::field::NO_OBJECT, crate::field::NO_OBJECT];
+        let mut map = open_map();
+        // Up-left slant: the second left-corner test is one sixteenth right
+        // when the leader's x is at least BODY.
+        state.field_objects[0] = FieldObject {
+            x: 0x027F,
+            y: 0x0250,
+            ..FieldObject::default()
+        };
+        map.chests[2][2] = 1;
+        let mut walk = WalkStep {
+            x: -16,
+            y: -16,
+            leader_height: 1,
+            ..WalkStep::default()
+        };
+        map_step_against_walls(&mut state, &map, &slopes, &exits, &mut walk);
+        assert_eq!((walk.x, walk.y), (0, -16));
+
+        // Up step with only the right corner closed: the slide-left test
+        // takes the carry of SLIDE_BACK + x when x >= 16.
+        let mut map = open_map();
+        state.field_objects[0] = FieldObject {
+            x: 0x019F,
+            y: 0x0100,
+            ..FieldObject::default()
+        };
+        map.ground[0][2].levels[0].height = 0;
+        let mut walk = WalkStep {
+            y: -16,
+            leader_height: 1,
+            ..WalkStep::default()
+        };
+        map_step_against_walls(&mut state, &map, &slopes, &exits, &mut walk);
+        assert_eq!((walk.x, walk.y), (-16, 0));
     }
 }

@@ -49,25 +49,25 @@ fn push(
     let Some(leader) = state.field_objects.get(usize::from(leader_member)).cloned() else {
         return;
     };
-    let map = &field_map.layers[LAYER_1];
     let way = WAYS[usize::from(leader.facing % FACINGS as u8)];
+    // The original only checks the upper and left map edges; the other two
+    // are allowed to run off the map.
+    if (way[1] < 0 && object_row(&object) == 0)
+        || (way[0] < 0 && object_column(&object) == 0)
+    {
+        return;
+    }
     let column = i32::from(object_column(&object)) + way[0];
     let row = i32::from(object_row(&object)) + way[1];
-    if column < 0
-        || column >= i32::from(map.columns)
-        || row < 0
-        || row >= i32::from(map.rows)
-    {
+    let closed = usize::try_from(row)
+        .ok()
+        .and_then(|r| field_map.ground.get(r))
+        .and_then(|line| usize::try_from(column).ok().and_then(|c| line.get(c)))
+        .is_some_and(|ground| ground.closed_to_objects);
+    if closed {
         return;
     }
-    if field_map
-        .ground
-        .get(row as usize)
-        .and_then(|line| line.get(column as usize))
-        .is_some_and(|ground| ground.closed_to_objects)
-    {
-        return;
-    }
+    let _ = LAYER_1;
     if let Some(slot) = state.script_data.get_mut(usize::from(OWN_SCRIPT_PUSH_TILE)) {
         *slot = column as u8;
     }
@@ -228,5 +228,37 @@ mod tests {
         assert!(state.field_party.push_under_way);
         let next = event_control_once(&mut state, &map, 0, &walk_step, &mut host, 10);
         assert_eq!(next.at, 11);
+
+        // Only the upper and left edges stop a push; right and down may run off.
+        state.field_party.push_under_way = false;
+        state.script_data[usize::from(OWN_SCRIPT_PUSH_TILE)] = 0;
+        state.script_data[usize::from(OWN_SCRIPT_PUSH_TILE) + 1] = 0;
+        state.field_objects[1].x = 0x3F00;
+        state.field_objects[1].y = 0x0100;
+        state.field_objects[0].facing = crate::field::FACE_RIGHT;
+        let _ = event_control(&mut state, &map, 0, &walk_step, &mut host, 10);
+        assert!(state.field_party.push_under_way);
+        assert_eq!(state.script_data[usize::from(OWN_SCRIPT_PUSH_TILE)], 64);
+        state.field_party.push_under_way = false;
+        state.field_objects[1].x = 0x0100;
+        state.field_objects[1].y = 0x3F00;
+        state.field_objects[0].facing = crate::field::FACE_DOWN;
+        let _ = event_control(&mut state, &map, 0, &walk_step, &mut host, 10);
+        assert!(state.field_party.push_under_way);
+        assert_eq!(
+            state.script_data[usize::from(OWN_SCRIPT_PUSH_TILE) + 1],
+            64
+        );
+        state.field_party.push_under_way = false;
+        state.field_objects[1].x = 0;
+        state.field_objects[1].y = 0x0100;
+        state.field_objects[0].facing = crate::field::FACE_LEFT;
+        let _ = event_control(&mut state, &map, 0, &walk_step, &mut host, 10);
+        assert!(!state.field_party.push_under_way);
+        state.field_objects[1].x = 0x0100;
+        state.field_objects[1].y = 0;
+        state.field_objects[0].facing = crate::field::FACE_UP;
+        let _ = event_control(&mut state, &map, 0, &walk_step, &mut host, 10);
+        assert!(!state.field_party.push_under_way);
     }
 }

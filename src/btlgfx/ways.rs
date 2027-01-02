@@ -147,6 +147,7 @@ pub struct WaysState {
     pub leap_peak: Point,
     pub leap_wait: u16,
     pub dash_wait: u16,
+    pub orbit_radius: u8,
 }
 
 impl Default for WaysState {
@@ -156,6 +157,7 @@ impl Default for WaysState {
             leap_peak: Point::default(),
             leap_wait: 0,
             dash_wait: 0,
+            orbit_radius: 0,
         }
     }
 }

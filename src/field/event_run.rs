@@ -111,6 +111,21 @@ fn is_due(object: &mut crate::field::FieldObject) -> bool {
     object.script_countdown == 0
 }
 
+fn restart_countdown(state: &mut FieldState, object: usize) {
+    if let Some(of) = state.field_objects.get_mut(object) {
+        of.script_countdown = of.script_delay;
+    }
+}
+
+fn queue_alone(state: &mut FieldState, object: u8) {
+    state.script_queue_first = object;
+    state.script_queue_last = object;
+    restart_countdown(state, usize::from(object));
+    if let Some(of) = state.field_objects.get_mut(usize::from(object)) {
+        of.in_queue = true;
+    }
+}
+
 /// `EventQueueObjects`: decides which objects' scripts have a turn in this
 /// frame.
 pub fn event_queue_objects(state: &mut FieldState) {
@@ -119,9 +134,43 @@ pub fn event_queue_objects(state: &mut FieldState) {
         let Some(object) = state.field_objects.get_mut(n) else {
             continue;
         };
-        if is_due(object) && !object.out_of_play && !object.in_queue {
-            object.in_queue = true;
-            object.script_countdown = object.script_delay;
+        if !is_due(object) {
+            continue;
+        }
+        let object_type = object.object_type;
+        let out_of_play = object.out_of_play;
+        let number = n as u8;
+        if object_type == OBJECT_LEADER && !out_of_play {
+            if number != state.script_queue_first {
+                let end = state.script_queue_first;
+                if end & 0x80 != 0 {
+                    queue_alone(state, number);
+                } else {
+                    state.script_queue_next[n] = end;
+                    state.script_queue_first = number;
+                    restart_countdown(state, n);
+                    if let Some(of) = state.field_objects.get_mut(n) {
+                        of.in_queue = true;
+                    }
+                }
+            }
+        } else if !out_of_play
+            && number != state.script_queue_last
+            && state.script_queue_next[n] & 0x80 != 0
+        {
+            let end = state.script_queue_last;
+            if end & 0x80 != 0 {
+                queue_alone(state, number);
+            } else {
+                if let Some(slot) = state.script_queue_next.get_mut(usize::from(end)) {
+                    *slot = number;
+                }
+                state.script_queue_last = number;
+                restart_countdown(state, n);
+                if let Some(of) = state.field_objects.get_mut(n) {
+                    of.in_queue = true;
+                }
+            }
         }
     }
 }
@@ -156,30 +205,38 @@ fn run_object(
 /// `EventRunQueue`: gives all objects that are due their turns: the leader
 /// first, the others in their order.
 pub fn event_run_queue(state: &mut FieldState, host: &mut dyn FieldEventRunHost) {
-    let count = usize::from(state.object_count).min(FIELD_OBJECTS);
-    let mut order = [0u8; FIELD_OBJECTS];
-    let mut ordered = 0usize;
-    for leaders in [1u8, 0u8] {
-        for n in 0..count {
-            let Some(object) = state.field_objects.get(n) else {
-                continue;
-            };
-            if object.in_queue && (object.object_type == OBJECT_LEADER) == (leaders == 1)
-                && let Some(slot) = order.get_mut(ordered)
-            {
-                *slot = n as u8;
-                ordered += 1;
-            }
-        }
-    }
-    for &number in order.iter().take(ordered) {
+    loop {
         if state.field_leaves.way != WAY_NONE {
             break;
         }
-        if let Some(object) = state.field_objects.get_mut(usize::from(number)) {
-            object.in_queue = false;
+        if state.script_queue_first & 0x80 != 0 {
+            break;
+        }
+        let number = state.script_queue_first;
+        if number != state.script_queue_last {
+            let next = state
+                .script_queue_next
+                .get(usize::from(number))
+                .copied()
+                .unwrap_or(0xFF);
+            state.script_queue_first = next;
+            if let Some(slot) = state.script_queue_next.get_mut(usize::from(number)) {
+                *slot = 0xFF;
+            }
+        } else {
+            if let Some(slot) = state.script_queue_next.get_mut(usize::from(number)) {
+                *slot = 0xFF;
+            }
+            state.script_queue_first = 0xFF;
+            state.script_queue_last = 0xFF;
+        }
+        if let Some(of) = state.field_objects.get_mut(usize::from(number)) {
+            of.in_queue = false;
         }
         run_object(state, number, host);
+        if state.field_leaves.way != WAY_NONE {
+            break;
+        }
     }
 }
 
@@ -345,8 +402,6 @@ mod tests {
         assert!(queue_state.field_objects[1].in_queue);
         assert_eq!(queue_state.field_objects[1].script_countdown, 4);
         assert_eq!(queue_state.field_objects[0].script_countdown, 2);
-        queue_state.field_objects[0].in_queue = true;
-        queue_state.field_objects[1].in_queue = true;
         queue_state.field_objects[0].script_at = 300;
         queue_state.field_objects[1].script_at = 400;
         queue_state.script_data[300] = 1;
@@ -360,15 +415,21 @@ mod tests {
         assert_eq!(queue_state.field_objects[0].script_at, 301);
         assert!(!queue_state.field_objects[0].in_queue);
         assert!(!queue_state.field_objects[1].in_queue);
-        queue_state.field_objects[1].in_queue = true;
-        queue_state.field_objects[0].in_queue = true;
+        queue_state.field_objects[0].script_delay = 0;
+        queue_state.field_objects[0].script_countdown = 0;
+        queue_state.field_objects[1].script_delay = 0;
+        queue_state.field_objects[1].script_countdown = 0;
         queue_state.field_objects[0].script_at = 300;
         queue_state.field_objects[1].script_at = 400;
+        event_queue_objects(&mut queue_state);
         let mut leave_host = make_host();
         leave_host.leave_on = Some(400);
         event_run_queue(&mut queue_state, &mut leave_host);
         assert_eq!(leave_host.log, vec![(1, 400)]);
         queue_state.field_leaves.way = WAY_NONE;
+        queue_state.script_queue_first = crate::field::NO_OBJECT;
+        queue_state.script_queue_last = crate::field::NO_OBJECT;
+        queue_state.script_queue_next.fill(crate::field::NO_OBJECT);
         let mut turn_state = FieldState {
             object_count: 1,
             ..FieldState::default()
@@ -422,5 +483,52 @@ mod tests {
         assert_eq!(function_state.field_objects[0].saved_at[3], 80);
         assert_eq!(function_state.field_objects[0].script_at, OWN_SCRIPT_GATHER);
         assert_eq!(function_state.field_objects[0].level, 0);
+    }
+
+    #[test]
+    fn queued_middle_object_becoming_leader_cycles_and_drops_the_tail() {
+        let mut state = FieldState {
+            object_count: 3,
+            ..FieldState::default()
+        };
+        for index in 0..3 {
+            state.field_objects[index] = FieldObject {
+                object_type: if index == 2 {
+                    OBJECT_LEADER
+                } else {
+                    OBJECT_PERSON
+                },
+                script_delay: 0,
+                script_countdown: 0,
+                script_at: 100 + index as u16 * 100,
+                ..FieldObject::default()
+            };
+            let base = 100 + index as u16 * 100;
+            state.script_data[usize::from(base)] = 1;
+            state.script_data[usize::from(base + 1)] = 0;
+        }
+        event_queue_objects(&mut state);
+        assert_eq!(
+            (state.script_queue_first, state.script_queue_last),
+            (2, 1)
+        );
+        assert_eq!(state.script_queue_next[2], 0);
+        assert_eq!(state.script_queue_next[0], 1);
+        state.field_objects[0].object_type = OBJECT_LEADER;
+        state.field_objects[1].script_off = true;
+        state.field_objects[2].script_off = true;
+        state.field_objects[0].script_countdown = 0;
+        event_queue_objects(&mut state);
+        assert_eq!(state.script_queue_first, 0);
+        assert_eq!(state.script_queue_next[0], 2);
+        assert_eq!(state.script_queue_next[2], 0);
+        let mut host = make_host();
+        event_run_queue(&mut state, &mut host);
+        // The changed middle leader runs first and again through the cycle;
+        // the trailing object 1 is lost.
+        assert_eq!(
+            host.log,
+            vec![(0, 100), (0, 101), (2, 300), (2, 301), (0, 101)]
+        );
     }
 }

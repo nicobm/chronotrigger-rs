@@ -3,7 +3,7 @@
 //! wear, and the character that the screens work on.
 
 use crate::data::tables::items::{
-    ItemFacts, FIRST_ACCESSORY, FIRST_ARMOUR, FIRST_HELMET, FIRST_USED_ITEM,
+    ItemFacts, FIRST_ACCESSORY, FIRST_ARMOUR, FIRST_HELMET, FIRST_USED_ITEM, ITEMS,
 };
 use crate::menu::member_values::menu_can_wear;
 use crate::menu::text_codes::MenuTextState;
@@ -87,12 +87,24 @@ fn stands_for_nothing(item: u8) -> bool {
 }
 
 /// `MenuBagFind`: finds an item in the bag. A place without a count does not
-/// count.
+/// count; after such a place the original reads `item_chosen` again, which
+/// can be another number than the one looked for.
 #[must_use]
 pub fn menu_bag_find(game: &Game, item: u8) -> i32 {
+    menu_bag_find_chosen(game, item, item)
+}
+
+/// `MenuBagFind` with the selected item explicitly: the original reloads
+/// `item_chosen` after a place whose item matches but whose count is 0.
+#[must_use]
+pub fn menu_bag_find_chosen(game: &Game, item: u8, item_chosen: u8) -> i32 {
+    let mut wanted = item;
     for place in 0..BAG_PLACES {
-        if game.bag_items[place] == item && game.bag_counts[place] != 0 {
-            return place as i32;
+        if game.bag_items[place] == wanted {
+            if game.bag_counts[place] != 0 {
+                return place as i32;
+            }
+            wanted = item_chosen;
         }
     }
     NOT_IN_BAG
@@ -198,21 +210,40 @@ pub fn menu_count_wearers(
     wearers
 }
 
+/// The original sorter, with its sentinel and its early stop at a strength of
+/// 0. A thing without strength ends the inner search, so whatever stands
+/// behind it in the list is not sorted past it.
 fn sort_by_strength(text: &mut MenuTextState, item_facts: &[ItemFacts]) {
-    let count = usize::from(text.wearable_count);
-    for first in 0..count {
-        for n in (first + 1)..count {
-            let strength = item_facts
-                .get(usize::from(text.wearable_items[n]))
-                .map_or(0, |facts| facts.strength);
-            let first_strength = item_facts
-                .get(usize::from(text.wearable_items[first]))
-                .map_or(0, |facts| facts.strength);
-            if strength != 0 && strength >= first_strength {
-                text.wearable_items.swap(first, n);
-                text.wearable_counts.swap(first, n);
+    let strength_of = |item: u8| -> u8 {
+        item_facts
+            .get(usize::from(item))
+            .map_or(0, |facts| facts.strength)
+    };
+    let mut first = 0usize;
+    loop {
+        let best = text.wearable_items.get(first).copied().unwrap_or(0);
+        if best == 0 {
+            return;
+        }
+        let mut best_strength = strength_of(best);
+        let mut at = first;
+        loop {
+            at += 1;
+            let item = text.wearable_items.get(at).copied().unwrap_or(0);
+            let strength = strength_of(item);
+            if strength == 0 {
+                break;
+            }
+            if strength < best_strength {
+                continue;
+            }
+            best_strength = strength;
+            if first < BAG_PLACES && at < BAG_PLACES {
+                text.wearable_items.swap(first, at);
+                text.wearable_counts.swap(first, at);
             }
         }
+        first += 1;
     }
 }
 
@@ -223,7 +254,7 @@ pub fn menu_list_equipment(game: &Game, text: &mut MenuTextState, item_facts: &[
     text.wearable_counts = [0; BAG_PLACES];
     text.wearable_count = 0;
     let place = ItemClass::from_u8(text.equipment_place);
-    for place_in_bag in 0..BAG_PLACES {
+    for place_in_bag in 0..ITEMS {
         let item = game.bag_items[place_in_bag];
         if item != 0 && menu_item_class(item) == place && menu_can_wear(text, item_facts, item) {
             let at = usize::from(text.wearable_count);
@@ -310,6 +341,56 @@ mod tests {
         assert_eq!(game.bag_counts[1], 0);
         assert_eq!(game.bag_items[1], 0);
         let _ = (ITEMS, ACCESSORY_HALF_MORE_LIFE, armor);
+    }
+
+    #[test]
+    fn original_bag_find_scan_and_sort_quirks() {
+        let mut game = Game::default();
+        game.bag_items[0] = 5;
+        game.bag_counts[0] = 0;
+        game.bag_items[1] = 0;
+        game.bag_counts[1] = 3;
+        game.bag_items[2] = 5;
+        game.bag_counts[2] = 7;
+        // The original reloads item_chosen after a place of count 0, so a
+        // different selected item makes it look for that one instead.
+        assert_eq!(menu_bag_find_chosen(&game, 5, 0), 1);
+        assert_eq!(menu_bag_find(&game, 5), 2);
+
+        let mut facts = vec![ItemFacts::default(); ITEMS];
+        for (item, strength) in [(1u8, 5u8), (2, 0), (3, 9), (4, 7)] {
+            facts[usize::from(item)] = ItemFacts {
+                wearers: 0x80,
+                strength,
+                ..ItemFacts::default()
+            };
+        }
+        let mut game = Game::default();
+        for (at, item) in [(0usize, 1u8), (1, 2), (2, 3), (3, 4)] {
+            game.bag_items[at] = item;
+            game.bag_counts[at] = 1;
+        }
+        let mut text = MenuTextState {
+            equipment_place: ItemClass::Weapon as u8,
+            ..MenuTextState::default()
+        };
+        menu_list_equipment(&game, &mut text, &facts);
+        assert_eq!(text.wearable_count, 4);
+        assert_eq!(&text.wearable_items[..4], &[1, 3, 4, 2]);
+
+        let mut game = Game::default();
+        game.bag_items[241] = 1;
+        game.bag_counts[241] = 1;
+        game.bag_items[242] = 3;
+        game.bag_counts[242] = 1;
+        let mut text = MenuTextState {
+            equipment_place: ItemClass::Weapon as u8,
+            ..MenuTextState::default()
+        };
+        menu_list_equipment(&game, &mut text, &facts);
+        // Only the first 242 bag places are looked through.
+        assert_eq!(text.wearable_count, 1);
+        assert_eq!(text.wearable_items[0], 1);
     }
 
     #[test]

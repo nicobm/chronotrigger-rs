@@ -4,9 +4,7 @@
 
 use std::ops::{Deref, DerefMut};
 
-use crate::btlgfx::art::{
-    PALETTE_ACTION, PALETTE_ENEMIES, PALETTE_HANDS, PALETTE_OWN, PALETTE_ROUND,
-};
+use crate::btlgfx::art::{PALETTE_HANDS, PALETTE_ROUND};
 use crate::btlgfx::battle_palettes::SPRITE_COLOURS;
 use crate::btlgfx::battle_sprite_list::{SpriteListContext, battle_gfx_build_sprite_list};
 use crate::btlgfx::battle_state::{
@@ -43,7 +41,6 @@ const TWO_SECONDS: u16 = 120;
 const BLINK_FRAMES: u8 = 12;
 const MENU_FRAMES: u32 = 4;
 const JOINED_OTHER: usize = FIRST_ENEMY + 6;
-const PART_MOST: u16 = 31;
 
 /// The state and tables that the battle's frame work reads and changes.
 pub struct BattleFrameWorkContext<'a> {
@@ -131,7 +128,7 @@ fn step_colour_round(context: &mut BattleFrameWorkContext<'_>) {
 fn battle_gfx_glow_members(context: &mut BattleFrameWorkContext<'_>) {
     for member in 0..MEMBERS {
         if !context.figures.glows[member]
-            || context.figures.palettes_swapped
+            || context.figures.other_palettes_count != 0
             || context.pictures[member].palette == PALETTE_ROUND
         {
             continue;
@@ -158,57 +155,10 @@ fn battle_gfx_glow_members(context: &mut BattleFrameWorkContext<'_>) {
     }
 }
 
-/// One part of a colour, changed as far on the way to black or to full light
-/// as `now` is from `usual`.
-fn change_part(part: u16, usual: u32, now: u32, count: u32) -> u16 {
-    let full = 31 * count;
-    if now <= usual {
-        (u32::from(part) * now)
-            .checked_div(usual)
-            .map_or(part, |scaled| scaled as u16)
-    } else if full > usual {
-        (u32::from(part) + (31 - u32::from(part)) * (now - usual) / (full - usual)) as u16
-    } else {
-        part
-    }
-}
-
-/// `BattleGfxOwnColours`: shows the enemies that have colours of their own.
-pub fn battle_gfx_own_colours(context: &mut BattleFrameWorkContext<'_>) {
-    const FIRST: usize = SPRITE_COLOURS + PALETTE_ENEMIES as usize * ROW_COLOURS + 1;
-    let mut usual = [0u32; 3];
-    let mut now = [0u32; 3];
-    for n in 0..FIGURE_COLOURS {
-        for (part, shift) in (0..3).map(|part| (part, part * 5)) {
-            if let Some(&value) = context.screen_colours.get(FIRST + n) {
-                usual[part] += u32::from((value >> shift) & PART_MOST);
-            }
-            if let Some(&value) = context.shown_colours.get(FIRST + n) {
-                now[part] += u32::from((value >> shift) & PART_MOST);
-            }
-        }
-    }
-    for enemy in 0..ENEMIES {
-        let figure = FIRST_ENEMY + enemy;
-        if !context.figures.present[figure] || context.pictures[figure].palette != PALETTE_ACTION {
-            continue;
-        }
-        let colours = usize::from(context.request.enemies[enemy].colours);
-        let meant = context.figure_colours.get(colours).copied().unwrap_or_default();
-        let base = (usize::from(PALETTE_OWN) + enemy - 8) * ROW_COLOURS;
-        for (n, &own) in meant.iter().enumerate() {
-            let mut colour = 0u16;
-            for part in 0..3 {
-                let shifted = (own >> (part * 5)) & PART_MOST;
-                colour |= change_part(shifted, usual[part], now[part], FIGURE_COLOURS as u32)
-                    << (part * 5);
-            }
-            if let Some(slot) = context.picture.more_colours.get_mut(base + 1 + n) {
-                *slot = colour;
-            }
-        }
-    }
-}
+/// `BattleGfxOwnColours`: the original had no pass for enemies with a line
+/// of colours of their own; an enemy whose palette is the action's stays in
+/// that line.
+pub fn battle_gfx_own_colours(_context: &mut BattleFrameWorkContext<'_>) {}
 
 /// The hands and the marker have a colour that runs.
 fn glow_pointer(context: &mut BattleFrameWorkContext<'_>) {
@@ -615,6 +565,17 @@ mod tests {
         };
         context.figures.present[FIRST_ENEMY] = true;
         battle_gfx_own_colours(&mut context);
+        // The original had no own colours line for an enemy: he stays in the
+        // action's palette.
+        assert_eq!(
+            crate::btlgfx::battle_sprite_list::figure_palette(
+                FIRST_ENEMY,
+                &context.gfx.figures,
+                &context.gfx.pictures,
+            ),
+            0
+        );
+        assert_eq!(context.picture.more_colours[81], 0);
         assert_eq!(FIRST_BUTTON_PAUSE, 15);
         assert_eq!(NEXT_BUTTON_PAUSE, 1);
         assert_eq!(LONG_BUTTON_PAUSE, 24);

@@ -58,11 +58,18 @@ impl BattleState {
             return;
         }
         self.start_state_clock(target, row, bits);
-        if row == ROW_AILMENTS as u8 && bits & STATE_SLOW != 0 {
-            if self.fighters.fighters[usize::from(target)].gear_states[0] & STATE_HASTE != 0 {
-                self.fighters.fighters[usize::from(target)].states[ROW_AILMENTS] &= !STATE_SLOW;
+        // Original bug: any state in the first three rows ended haste on a slow
+        // target, and ended slowness on anyone else, whether or not the new
+        // state was haste or slowness.
+        if usize::from(row) <= 2
+            && let Some(who) = self.fighters.fighters.get_mut(usize::from(target))
+        {
+            if who.states[ROW_AILMENTS] & STATE_SLOW != 0
+                && who.gear_states[0] & STATE_HASTE == 0
+            {
+                who.states[ROW_HELP] &= !STATE_HASTE;
             } else {
-                self.fighters.fighters[usize::from(target)].states[ROW_HELP] &= !STATE_HASTE;
+                who.states[ROW_AILMENTS] &= !STATE_SLOW;
             }
         }
         if row == ROW_HELP as u8 && bits & STATE_HASTE != 0 {
@@ -104,5 +111,27 @@ mod tests {
         assert_eq!(state.fighters.fighters[0].states[ROW_AILMENTS] & STATE_SLOW, 0);
         state.battle_give_state(0, ROW_COMES_BACK as u8, STATE_HASTE);
         assert_ne!(state.fighters.fighters[0].guards[ROW_FALLEN] & STATE_HASTE, 0);
+    }
+
+    #[test]
+    fn any_new_ailment_ends_slow_or_hastes_slow_rule_as_original() {
+        let mut state = BattleState::default();
+        state.set_clock_lengths();
+        state.fighters.fighters[0].states[ROW_HELP] = STATE_HASTE;
+        state.fighters.fighters[0].states[ROW_AILMENTS] = STATE_SLOW;
+        state.battle_give_state(0, ROW_AILMENTS as u8, crate::battle::state::STATE_ASLEEP);
+        assert_eq!(state.fighters.fighters[0].states[ROW_HELP] & STATE_HASTE, 0);
+
+        state.fighters.fighters[1].states[ROW_HELP] = STATE_HASTE;
+        state.fighters.fighters[1].states[ROW_AILMENTS] = 0;
+        state.battle_give_state(1, ROW_AILMENTS as u8, crate::battle::state::STATE_ASLEEP);
+        assert_eq!(state.fighters.fighters[1].states[ROW_HELP] & STATE_HASTE, STATE_HASTE);
+
+        // with lasting gear haste the slow is removed instead
+        state.fighters.fighters[2].states[ROW_HELP] = 0;
+        state.fighters.fighters[2].states[ROW_AILMENTS] = STATE_SLOW;
+        state.fighters.fighters[2].gear_states[0] = STATE_HASTE;
+        state.battle_give_state(2, ROW_AILMENTS as u8, crate::battle::state::STATE_ASLEEP);
+        assert_eq!(state.fighters.fighters[2].states[ROW_AILMENTS] & STATE_SLOW, 0);
     }
 }

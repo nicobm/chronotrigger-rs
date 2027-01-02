@@ -31,6 +31,8 @@ pub struct ScriptPart {
     pub place: u32,
     pub return_place: u32,
     pub wait: u8,
+    pub move_length: u8,
+    pub walk_length: u8,
 }
 
 /// `ActionScript`.

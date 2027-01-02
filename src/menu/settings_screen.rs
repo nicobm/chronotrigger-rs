@@ -237,6 +237,7 @@ fn menu_settings_open(
         state.settings.settings_line = PLACE_COMMAND_CURSOR;
     }
     state.cursor.menu_cursor = state.settings.settings_line;
+    state.cursor.menu_cursor_high = state.settings.settings_line;
     state.cursor.cursor_before = state.settings.settings_line;
     host.menu_commands_run(state, text, LIST_SETTINGS_CHOOSE);
     for n in 0..SETTINGS_PLACES {

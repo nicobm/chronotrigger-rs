@@ -91,14 +91,20 @@ impl BattleState {
             if entry.item == 0 {
                 continue;
             }
-            let mut place = bag_place_of(game, entry.item);
+            let place = bag_place_of(game, entry.item);
             if place == BAG_PLACES {
-                place = bag_place_of(game, 0);
+                // Original bug: with the bag full the first new item ended the
+                // way back, and the rest of the battle's list was dropped.
+                let empty = bag_place_of(game, 0);
+                if empty == BAG_PLACES {
+                    break;
+                }
+                game.bag_items[empty] = entry.item;
+                game.bag_counts[empty] = entry.count;
+                continue;
             }
-            if place < BAG_PLACES {
-                game.bag_items[place] = if entry.count == 0 { 0 } else { entry.item };
-                game.bag_counts[place] = entry.count;
-            }
+            game.bag_items[place] = if entry.count == 0 { 0 } else { entry.item };
+            game.bag_counts[place] = entry.count;
         }
     }
 }
@@ -151,5 +157,30 @@ mod tests {
         state.battle_keep_items(&mut game);
         assert_eq!(game.bag_items[0], 0xBD);
         assert_eq!(game.bag_counts[0], 2);
+    }
+
+    #[test]
+    fn full_bag_stops_the_battle_item_list_at_the_first_new_item() {
+        let mut state = BattleState::default();
+        let mut game = Game::default();
+        for place in 0..BAG_PLACES {
+            game.bag_items[place] = 1 + (place as u8 % 200);
+            game.bag_counts[place] = 1;
+        }
+        state.battle_items[0] = BattleItem {
+            item: 250,
+            count: 3,
+            ..BattleItem::default()
+        };
+        state.battle_items[1] = BattleItem {
+            item: 251,
+            count: 4,
+            ..BattleItem::default()
+        };
+        state.battle_keep_items(&mut game);
+        assert_eq!(game.bag_items[0], 1);
+        assert_eq!(game.bag_counts[0], 1);
+        assert!(!game.bag_items.contains(&250));
+        assert!(!game.bag_items.contains(&251));
     }
 }

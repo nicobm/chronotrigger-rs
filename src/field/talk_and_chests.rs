@@ -40,8 +40,7 @@ pub trait FieldTalkHost {
 /// talk to.
 #[must_use]
 pub fn field_talk_partner(state: &FieldState) -> u8 {
-    const REACH: i32 = 28 * STEP_DOT;
-    const REACH_ASIDE: i32 = 12 * STEP_DOT;
+    const REACH: u16 = 28 * STEP_DOT as u16;
     let Some(leader_index) = party_object(state, 0) else {
         return NO_OBJECT;
     };
@@ -53,24 +52,59 @@ pub fn field_talk_partner(state: &FieldState) -> u8 {
         let Some(object) = state.field_objects.get(number) else {
             continue;
         };
-        let across = i32::from((object.x.wrapping_sub(leader.x)) as i16);
-        let down = i32::from((object.y.wrapping_sub(leader.y)) as i16);
-        let upright = leader.facing == FACE_UP || leader.facing == FACE_DOWN;
-        let mut ahead = if upright { down } else { across };
-        let aside = if upright { across } else { down };
-        if leader.facing == FACE_UP || leader.facing == FACE_LEFT {
-            ahead = -ahead;
+        if !object.on_screen || object.out_of_play {
+            continue;
         }
-        if number != leader_index
-            && object.on_screen
-            && !object.out_of_play
-            && (0..REACH).contains(&ahead)
-            && aside.abs() < REACH_ASIDE
-        {
+        let mut candidate = true;
+        let mut carry = true;
+        if object.object_type != crate::field::OBJECT_BARE {
+            candidate = number != leader_index;
+            carry = number >= leader_index;
+        }
+        if !candidate {
+            continue;
+        }
+        let near = match leader.facing {
+            FACE_UP => {
+                let away = distance(object.y, leader.y, carry);
+                away & 0x8000 != 0
+                    && !away < REACH
+                    && close_aside(object.x, leader.x)
+            }
+            FACE_DOWN => {
+                let away = distance(object.y, leader.y, carry);
+                away & 0x8000 == 0
+                    && away < REACH
+                    && close_aside(object.x, leader.x)
+            }
+            FACE_LEFT => {
+                let away = distance(object.x, leader.x, carry);
+                away & 0x8000 != 0
+                    && !away < REACH
+                    && close_aside(object.y, leader.y)
+            }
+            _ => {
+                let away = distance(object.x, leader.x, carry);
+                away & 0x8000 == 0
+                    && away < REACH
+                    && close_aside(object.y, leader.y)
+            }
+        };
+        if near {
             return number as u8;
         }
     }
     NO_OBJECT
+}
+
+fn distance(position: u16, kept: u16, carry: bool) -> u16 {
+    (u32::from(position) + u32::from(!kept) + u32::from(carry)) as u16
+}
+
+fn close_aside(position: u16, kept: u16) -> bool {
+    let away = distance(position, kept, false);
+    let away = if away & 0x8000 != 0 { !away } else { away };
+    away < 12 * STEP_DOT as u16
 }
 
 fn chest_at<'a>(
@@ -359,5 +393,54 @@ mod tests {
         assert!(host.talked.is_empty());
         state.field_party.members = [NO_OBJECT, NO_OBJECT, NO_OBJECT];
         assert_eq!(field_talk_partner(&state), NO_OBJECT);
+    }
+
+    #[test]
+    fn talk_reach_carry_aside_and_bare_rules_match_the_original() {
+        let mut state = FieldState {
+            object_count: 3,
+            ..FieldState::default()
+        };
+        // Leader is object 2; object 1 has the carry clear, so 0x1C0 away
+        // is 0x1BF after the extra subtraction and is in reach.
+        state.field_party.members = [2, NO_OBJECT, NO_OBJECT];
+        state.field_objects[2] = FieldObject {
+            x: 0x0200,
+            y: 0x0200,
+            facing: crate::field::FACE_RIGHT,
+            ..FieldObject::default()
+        };
+        state.field_objects[1] = FieldObject {
+            x: 0x0200 + 0x1C0,
+            y: 0x0200,
+            on_screen: true,
+            object_type: crate::field::OBJECT_PERSON,
+            ..FieldObject::default()
+        };
+        assert_eq!(field_talk_partner(&state), 1);
+        // The same position with the leader first has carry set and fails.
+        state.field_party.members = [0, NO_OBJECT, NO_OBJECT];
+        state.field_objects[0] = state.field_objects[2].clone();
+        assert_eq!(field_talk_partner(&state), NO_OBJECT);
+        // Side 0xC0 is allowed on the positive side, but -0xC0 is not.
+        state.field_objects[0].x = 0x1000;
+        state.field_objects[0].y = 0x1000;
+        state.field_objects[1].x = 0x1100;
+        state.field_objects[1].y = 0x1000 + 0xC0;
+        assert_eq!(field_talk_partner(&state), 1);
+        state.field_objects[1].y = 0x1000u16.wrapping_sub(0xC0);
+        assert_eq!(field_talk_partner(&state), NO_OBJECT);
+        // A no-sprite (bare) candidate skips the leader exclusion and keeps
+        // the carry set, so a bare one on the same spot can be the partner,
+        // while a lower-numbered person on the same spot has carry clear.
+        state.field_party.members = [2, NO_OBJECT, NO_OBJECT];
+        state.field_objects[2].x = 0x1000;
+        state.field_objects[2].y = 0x1000;
+        state.field_objects[1].x = 0x1000;
+        state.field_objects[1].y = 0x1000;
+        state.field_objects[1].object_type = crate::field::OBJECT_PERSON;
+        assert_eq!(field_talk_partner(&state), NO_OBJECT);
+        state.field_objects[1].object_type = crate::field::OBJECT_BARE;
+        assert_eq!(field_talk_partner(&state), 1);
     }
 }

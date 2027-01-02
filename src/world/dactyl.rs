@@ -93,14 +93,32 @@ fn show_flapping(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     set_picture(ctx, index, picture);
 }
 
-fn left_across(object: &WorldObject) -> i32 {
-    world_way_across(world_whole(object.x), i32::from(object.walk.target_x)) * WORLD_DOT
-        - (object.x & (WORLD_DOT - 1))
-}
-
-fn left_down(object: &WorldObject) -> i32 {
-    world_way_down(world_whole(object.y), i32::from(object.walk.target_y)) * WORLD_DOT
-        - (object.y & (WORLD_DOT - 1))
+/// `WorldWingDactylHoldSpeed`'s original clamp. It compares only the whole
+/// pixel of the speed, uses raw pixel differences, and treats the world as
+/// 1024 dots across when wrapping a distance over half of it.
+fn hold_speed_down(speed: i32, target: i16, place: i32, half_way: u16) -> i32 {
+    let bits = speed as u32;
+    let fraction = bits as u16;
+    let whole = (bits >> 16) as u16;
+    let negative = whole & 0x8000 != 0;
+    let pixels = if negative {
+        let carry = (u32::from(!fraction) + 1) > 0xFFFF;
+        u32::from(!whole).wrapping_add(u32::from(carry)) as u16
+    } else {
+        whole
+    };
+    let mut distance = (target as u16).wrapping_sub(world_whole(place) as u16);
+    if distance & 0x8000 != 0 {
+        distance = distance.wrapping_neg();
+    }
+    if distance >= half_way {
+        distance = distance.wrapping_sub(0x400).wrapping_neg();
+    }
+    if distance >= pixels {
+        return speed;
+    }
+    let value = i32::from(distance) << 16;
+    if negative { -value } else { value }
 }
 
 fn target_beside_leader(ctx: &mut WorldCtx<'_, '_>, index: usize) {
@@ -153,23 +171,20 @@ fn take_course(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     set_obj(ctx, index, wing);
 }
 
-fn held(speed: i32, distance: i32) -> i32 {
-    let most = distance.abs();
-    if speed > most {
-        most
-    } else if speed < -most {
-        -most
-    } else {
-        speed
-    }
-}
-
 fn hold_speed(ctx: &mut WorldCtx<'_, '_>, index: usize) {
     let mut wing = get_obj(ctx, index);
-    let across = left_across(&wing);
-    let down = left_down(&wing);
-    wing.x_speed = held(wing.x_speed, across);
-    wing.y_speed = held(wing.y_speed, down);
+    wing.x_speed = hold_speed_down(
+        wing.x_speed,
+        wing.walk.target_x,
+        wing.x,
+        0x0300,
+    );
+    wing.y_speed = hold_speed_down(
+        wing.y_speed,
+        wing.walk.target_y,
+        wing.y,
+        0x0200,
+    );
     set_obj(ctx, index, wing);
 }
 
@@ -483,6 +498,22 @@ mod tests {
         assert_eq!(wing.state, 1);
         assert_eq!(wing.depth, DEPTH_ON_GROUND);
         assert_eq!(world_spot_of(&wing), crate::system::game::Spot { x: 100, y: 120 });
+    }
+
+    #[test]
+    fn wing_hold_speed_uses_the_original_1024_dot_map_width() {
+        let mut fixture = Fixture::new();
+        let tables = WorldTables::minimal();
+        let mut ctx = fixture.ctx(&tables);
+        let index = slot_of(&ctx, WorldObjectKind::WingDactyl);
+        let mut wing = ctx.world.world_objects[index];
+        wing.x = 100 * WORLD_DOT;
+        wing.walk.target_x = 900;
+        wing.x_speed = 300 * WORLD_DOT;
+        ctx.world.world_objects[index] = wing;
+        hold_speed(&mut ctx, index);
+        // 800 dots away wraps as if the map were 1024 across, to +224.
+        assert_eq!(ctx.world.world_objects[index].x_speed, 224 * WORLD_DOT);
     }
 
     #[test]

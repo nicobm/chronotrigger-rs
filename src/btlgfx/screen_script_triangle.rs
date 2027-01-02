@@ -230,13 +230,153 @@ pub fn battle_gfx_screen_triangle_on_party(
     }
 }
 
+fn halfway(from: u8, to: u8) -> u8 {
+    let half = if from >= to {
+        (from - to) >> 1
+    } else {
+        ((to - from) >> 1).wrapping_neg()
+    };
+    to.wrapping_add(half)
+}
+
+fn keep_apart(first: &mut u8, second: u8) {
+    let gap = first.wrapping_sub(second);
+    if !(0x04..0xFC).contains(&gap) {
+        *first = first.wrapping_add(4);
+    }
+}
+
+fn order_ends(left: &mut [u8; 2], right: &mut [u8; 2]) {
+    if left[0] >= right[0] {
+        std::mem::swap(left, right);
+    }
+}
+
+fn line_slope(left: [u8; 2], right: [u8; 2]) -> i16 {
+    let across = right[0].wrapping_sub(left[0]);
+    let end = right[1];
+    let start = left[1];
+    let dividend = if end >= start {
+        u16::from(end - start) << 8
+    } else {
+        u16::from(start - end) << 8
+    };
+    let quotient = if across == 0 {
+        0xFFFFu16
+    } else {
+        dividend / u16::from(across)
+    };
+    if end >= start {
+        quotient as i16
+    } else {
+        quotient.wrapping_neg() as i16
+    }
+}
+
+fn height_at_edge(left: [u8; 2], slope: i16) -> u16 {
+    let across = left[0];
+    let magnitude = slope.unsigned_abs();
+    let product = u32::from(across) * u32::from(magnitude);
+    let mut high = ((product >> 8) & 0xFFFF) as u16;
+    if slope < 0 {
+        high = high.wrapping_neg();
+    }
+    u16::from(left[1]).wrapping_sub(high)
+}
+
+fn scale_division(numerator: &mut u16, divisor: &mut u16) -> bool {
+    let mut number = *numerator;
+    let mut up = 0u32;
+    while up < 8 && number & 0x8000 == 0 {
+        number = number.wrapping_shl(1);
+        up += 1;
+    }
+    if up == 0 {
+        *divisor >>= 8;
+        return true;
+    }
+    *numerator = numerator.wrapping_shl(up);
+    if up == 8 {
+        return false;
+    }
+    let original = *divisor;
+    *divisor = original >> (8 - up);
+    (original >> (7 - up)) & 1 != 0
+}
+
+fn divide_words(mut dividend: u16, divisor: u16, mut carry: bool) -> u16 {
+    if dividend == 0 || divisor == 0 {
+        return 0;
+    }
+    let mut remainder = 0u16;
+    let mut quotient = 0u16;
+    for _ in 0..16 {
+        let sum = (u32::from(dividend) << 1) | u32::from(carry);
+        dividend = sum as u16;
+        carry = sum > 0xFFFF;
+        let sum = (u32::from(remainder) << 1) | u32::from(carry);
+        remainder = sum as u16;
+        let subtracted = u32::from(remainder) + u32::from(!divisor) + 1;
+        remainder = subtracted as u16;
+        carry = subtracted > 0xFFFF;
+        if !carry {
+            remainder = remainder.wrapping_add(divisor);
+        }
+        let sum = (u32::from(quotient) << 1) | u32::from(carry);
+        quotient = sum as u16;
+        carry = sum > 0xFFFF;
+    }
+    quotient
+}
+
+fn corner_byte(value: f32) -> u8 {
+    value.round() as i32 as u8
+}
+
 /// `BattleGfxTriangleMiddle`: works out the middle of a triangle from its
 /// corners, and sets its scale back to the whole.
+///
+/// The original found it as the crossing of two medians in fixed-point
+/// arithmetic, moving side midpoints apart by four dots when they lay too
+/// close; the middle could therefore be up to four dots beside the true one.
 pub fn battle_gfx_triangle_middle(triangle: &mut ScreenTriangle) {
     let corners = triangle.corners;
     triangle.scale = WHOLE;
-    triangle.x = ((corners[0].x + corners[1].x + corners[2].x) / CORNERS as f32).round() as i16;
-    triangle.y = ((corners[0].y + corners[1].y + corners[2].y) / CORNERS as f32).round() as i16;
+    let c0 = [corner_byte(corners[0].x), corner_byte(corners[0].y)];
+    let c1 = [corner_byte(corners[1].x), corner_byte(corners[1].y)];
+    let c2 = [corner_byte(corners[2].x), corner_byte(corners[2].y)];
+    let mut mid01 = [halfway(c0[0], c1[0]), halfway(c0[1], c1[1])];
+    let mut end_0 = c2;
+    let mut mid02 = [halfway(c0[0], c2[0]), halfway(c0[1], c2[1])];
+    let mut end_1 = c1;
+    keep_apart(&mut mid01[0], mid02[0]);
+    keep_apart(&mut mid01[1], mid02[1]);
+    order_ends(&mut mid01, &mut end_0);
+    order_ends(&mut mid02, &mut end_1);
+    let slope0 = line_slope(mid01, end_0);
+    let slope1 = line_slope(mid02, end_1);
+    let height0 = height_at_edge(mid01, slope0);
+    let height1 = height_at_edge(mid02, slope1);
+    let rise = height1.wrapping_sub(height0);
+    let mut negative = rise & 0x8000 != 0;
+    let mut numerator = if negative { rise.wrapping_neg() } else { rise };
+    let mut run = (slope0 as u16).wrapping_sub(slope1 as u16);
+    if run & 0x8000 != 0 {
+        run = run.wrapping_neg();
+        negative = !negative;
+    }
+    let mut divisor = run;
+    let carry = scale_division(&mut numerator, &mut divisor);
+    let mut quotient = divide_words(numerator, divisor, carry);
+    if negative {
+        quotient = quotient.wrapping_neg();
+    }
+    let across = (quotient & 0xFF) as u8;
+    triangle.x = i16::from(across);
+    let product = u32::from(across) * u32::from(slope0 as u16);
+    let down = ((product >> 8) & 0xFFFF) as u16;
+    let sum = down.wrapping_add(height0);
+    triangle.y = i16::from((sum & 0xFF) as u8);
 }
 
 /// `BattleGfxScreenTriangleMiddle`: sets a triangle's middle from its corners.
@@ -641,7 +781,7 @@ mod tests {
                 context.effect.screen_triangles[0].x,
                 context.effect.screen_triangles[0].y
             ),
-            (20, 27)
+            (255, 40)
         );
         battle_gfx_screen_solid_set(&mut context, &[0, 1, 2, 3]);
         assert_eq!(context.effect.screen_triangles[0].turns, [1, 2, 3]);
@@ -652,7 +792,7 @@ mod tests {
         battle_gfx_screen_save_triangles(&mut context, &[3]);
         context.effect.screen_triangles[0].x = 999;
         battle_gfx_screen_load_triangles(&mut context, &[3]);
-        assert_eq!(context.effect.screen_triangles[0].x, 20);
+        assert_eq!(context.effect.screen_triangles[0].x, 255);
     }
 
     #[test]

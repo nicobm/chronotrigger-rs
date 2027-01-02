@@ -139,11 +139,13 @@ impl BattleState {
         if is_down != fallen {
             return false;
         }
+        // Original bug: a kept-back enemy was looked for at his fighter number
+        // instead of his place among the enemies (out-of-range places guarded).
         !fallen
             || !is_enemy(target)
             || !self
                 .enemy_kept_back
-                .get(usize::from(target.saturating_sub(FIRST_ENEMY as u8)))
+                .get(usize::from(target))
                 .copied()
                 .unwrap_or(false)
     }
@@ -193,6 +195,48 @@ impl BattleState {
         }
     }
 
+    /// Original `drop_fallen`: at an empty place the entry after it was
+    /// lost, because the place was passed and the list shifted from there.
+    fn drop_fallen(&mut self) {
+        let mut at = 0usize;
+        loop {
+            let who = self.turn_targets.fighters[at];
+            if who == FIGHTER_NONE {
+                at += 1;
+            } else if self
+                .who_stands
+                .get(usize::from(who))
+                .copied()
+                .unwrap_or(WHO_NONE)
+                != WHO_NONE
+            {
+                at += 1;
+                if at >= FIGHTERS {
+                    return;
+                }
+                continue;
+            }
+            if at >= FIGHTERS - 1 {
+                return;
+            }
+            for i in at..FIGHTERS - 1 {
+                self.turn_targets.fighters[i] = self.turn_targets.fighters[i + 1];
+            }
+        }
+    }
+
+    /// Original `count_targets`: false when all eleven places are filled.
+    fn count_targets(&mut self) -> bool {
+        for i in 0..FIGHTERS {
+            if self.turn_targets.fighters[i] == FIGHTER_NONE {
+                self.turn_targets.count = i as u8;
+                return true;
+            }
+        }
+        self.turn_targets.count = 0;
+        false
+    }
+
     fn area_needs_target(reach: u8) -> bool {
         !matches!(reach, 0x10 | 0x11 | 0x13 | 0x14 | 0x15 | 0x1B | REACH_AND_CHOSEN)
     }
@@ -205,41 +249,42 @@ impl BattleState {
         host: &mut dyn BattleHost,
         draw: BattleDraw<'_>,
     ) -> Outcome {
-        let chosen_stands = self.chosen_target != FIGHTER_NONE
-            && self
-                .who_stands
-                .get(usize::from(self.chosen_target))
-                .copied()
-                .unwrap_or(WHO_NONE)
-                != WHO_NONE;
-        let mut chosen_too = reach == REACH_AND_CHOSEN && chosen_stands;
         if Self::area_needs_target(reach) && !self.replace_fallen_target(draw) {
             return Outcome::CannotBeDone;
         }
         self.battle_find_in_strike_area(area, tables.techniques, tables.strike_areas, host);
         let found = self.fighters.area_found;
-        let mut i = 0usize;
-        while i < FIGHTERS && found[i] != FIGHTER_NONE {
+        self.turn_targets.fighters = [FIGHTER_NONE; FIGHTERS];
+        for i in 0..FIGHTERS {
             let fighter = found[i];
-            let stands = self
-                .who_stands
-                .get(usize::from(fighter))
-                .copied()
-                .unwrap_or(WHO_NONE);
             let kept_back = is_enemy(fighter)
                 && self
                     .enemy_kept_back
                     .get(usize::from(fighter.saturating_sub(FIRST_ENEMY as u8)))
                     .copied()
                     .unwrap_or(false);
-            if stands != WHO_NONE && !kept_back {
-                self.strike_too(fighter);
-                chosen_too = chosen_too && fighter != self.chosen_target;
+            if !kept_back {
+                self.turn_targets.fighters[i] = fighter;
             }
-            i += 1;
         }
-        if chosen_too {
-            self.strike_too(self.chosen_target);
+        if reach == REACH_AND_CHOSEN {
+            // Original bug: the chosen target was added again even when the
+            // area already held him, so he appeared twice.
+            let mut write = None;
+            for (i, &fighter) in self.turn_targets.fighters.iter().enumerate() {
+                if fighter == FIGHTER_NONE {
+                    write = Some(i);
+                    break;
+                }
+            }
+            if let Some(i) = write {
+                self.turn_targets.fighters[i] = self.chosen_target;
+            }
+        } else {
+            self.drop_fallen();
+        }
+        if !self.count_targets() {
+            return Outcome::CannotBeDone;
         }
         if self.turn_targets.count != 0 {
             Outcome::TargetsFound
@@ -355,7 +400,7 @@ const _: () = {
 mod tests {
     use super::*;
     use crate::battle::state::BattleState;
-    use crate::data::tables::items::{AttackStep, TechniqueRecord};
+    use crate::data::tables::items::{AttackStep, StrikeArea, TechniqueRecord};
 
     struct Host;
     impl BattleHost for Host {
@@ -374,6 +419,190 @@ mod tests {
             state.clear_results();
         }
         fn battle_gfx_may_not_choose(&mut self, _state: &mut BattleState, _member: u8) {}
+    }
+
+    struct AreaHost {
+        area: [u8; FIGHTERS + 1],
+    }
+    impl BattleHost for AreaHost {
+        fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
+        fn battle_gfx_find_group(&mut self, state: &mut BattleState) {
+            state.fighters.area_found = self.area;
+        }
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
+            Flow::Done
+        }
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
+            Flow::Done
+        }
+        fn battle_enter_points(&mut self, state: &mut BattleState) {
+            state.clear_results();
+        }
+        fn battle_gfx_may_not_choose(&mut self, _state: &mut BattleState, _member: u8) {}
+    }
+
+    fn area_tables() -> Vec<StrikeArea> {
+        vec![crate::data::tables::items::StrikeArea::default(); 12]
+    }
+
+    #[test]
+    fn all_eleven_targets_filled_is_a_failure() {
+        let mut state = BattleState::default();
+        state.turn_actor = 0;
+        state.turn_kind = ACTION_TECHNIQUE;
+        state.chosen_target = FIRST_ENEMY as u8;
+        state.member_place_of[0] = 0;
+        state.who_stands[0] = 0;
+        for (fighter, stand) in state.who_stands.iter_mut().enumerate().take(FIGHTERS) {
+            *stand = fighter as u8;
+        }
+        let mut techniques = vec![TechniqueRecord::default(); 117];
+        techniques[0] = TechniqueRecord {
+            characters: [0, CHARACTER_NONE, CHARACTER_NONE],
+            reach: REACH_OTHER_SIDE,
+            area: 1,
+            ..TechniqueRecord::default()
+        };
+        let areas = area_tables();
+        let tables = BattleTables {
+            techniques: &techniques,
+            attack_steps: &vec![AttackStep::default(); 69],
+            strike_areas: &areas,
+            ..BattleTables::default()
+        };
+        let diffable = [3u8, 4, 5, 6, 7, 8, 9, 10, 0, 1, 2, 0xFF];
+        let mut host = AreaHost { area: diffable };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_choose_action_targets(
+                &mut chain, &mut host, &crate::system::game::Game::default(), &tables, draw
+            ),
+            Flow::Done
+        );
+        assert!(state.action_failed);
+        assert_eq!(state.turn_targets.count, 0);
+    }
+
+    #[test]
+    fn empty_place_in_area_list_loses_the_target_behind_as_original() {
+        let mut state = BattleState::default();
+        state.turn_actor = 0;
+        state.turn_kind = ACTION_TECHNIQUE;
+        state.chosen_target = FIRST_ENEMY as u8;
+        state.member_place_of[0] = 0;
+        state.who_stands[0] = 0;
+        state.who_stands[FIRST_ENEMY] = 1;
+        state.who_stands[FIRST_ENEMY + 1] = 2;
+        let mut techniques = vec![TechniqueRecord::default(); 117];
+        techniques[0] = TechniqueRecord {
+            characters: [0, CHARACTER_NONE, CHARACTER_NONE],
+            reach: REACH_OTHER_SIDE,
+            area: 1,
+            ..TechniqueRecord::default()
+        };
+        let areas = area_tables();
+        let tables = BattleTables {
+            techniques: &techniques,
+            attack_steps: &vec![AttackStep::default(); 69],
+            strike_areas: &areas,
+            ..BattleTables::default()
+        };
+        let mut area = [FIGHTER_NONE; FIGHTERS + 1];
+        area[0] = FIRST_ENEMY as u8;
+        area[1] = FIGHTER_NONE;
+        area[2] = (FIRST_ENEMY + 1) as u8;
+        let mut host = AreaHost { area };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_choose_action_targets(
+                &mut chain, &mut host, &crate::system::game::Game::default(), &tables, draw
+            ),
+            Flow::Done
+        );
+        assert!(!state.action_failed);
+        assert_eq!(state.turn_targets.count, 1);
+        assert_eq!(state.turn_targets.fighters[0], FIRST_ENEMY as u8);
+    }
+
+    #[test]
+    fn kept_back_check_reads_fighter_number_place_as_original() {
+        let mut state = BattleState::default();
+        state.turn_actor = 0;
+        state.turn_kind = ACTION_TECHNIQUE;
+        state.chosen_target = FIRST_ENEMY as u8;
+        state.member_place_of[0] = 0;
+        state.who_stands[0] = 0;
+        state.who_stands[FIRST_ENEMY] = 1;
+        state.fighters.fighters[FIRST_ENEMY].states[crate::btlgfx::battle_state::ROW_FALLEN] =
+            crate::btlgfx::battle_state::STATE_FALLEN;
+        state.enemy_kept_back[3] = true;
+        let mut techniques = vec![TechniqueRecord::default(); 117];
+        techniques[0] = TechniqueRecord {
+            characters: [0, CHARACTER_NONE, CHARACTER_NONE],
+            reach: REACH_FALLEN_FRIEND,
+            ..TechniqueRecord::default()
+        };
+        let tables = BattleTables {
+            techniques: &techniques,
+            attack_steps: &vec![AttackStep::default(); 69],
+            ..BattleTables::default()
+        };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut host = Host;
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_choose_action_targets(
+                &mut chain, &mut host, &crate::system::game::Game::default(), &tables, draw
+            ),
+            Flow::Done
+        );
+        assert!(state.action_failed);
+    }
+
+    #[test]
+    fn area_and_chosen_target_adds_chosen_twice_as_original() {
+        let mut state = BattleState::default();
+        state.turn_actor = 0;
+        state.turn_kind = ACTION_TECHNIQUE;
+        state.chosen_target = FIRST_ENEMY as u8;
+        state.member_place_of[0] = 0;
+        state.who_stands[0] = 0;
+        state.who_stands[FIRST_ENEMY] = 1;
+        let mut techniques = vec![TechniqueRecord::default(); 117];
+        techniques[0] = TechniqueRecord {
+            characters: [0, CHARACTER_NONE, CHARACTER_NONE],
+            reach: 0x32,
+            area: 1,
+            ..TechniqueRecord::default()
+        };
+        let areas = area_tables();
+        let tables = BattleTables {
+            techniques: &techniques,
+            attack_steps: &vec![AttackStep::default(); 69],
+            strike_areas: &areas,
+            ..BattleTables::default()
+        };
+        let mut area = [FIGHTER_NONE; FIGHTERS + 1];
+        area[0] = FIRST_ENEMY as u8;
+        let mut host = AreaHost { area };
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_choose_action_targets(
+                &mut chain, &mut host, &crate::system::game::Game::default(), &tables, draw
+            ),
+            Flow::Done
+        );
+        assert!(!state.action_failed);
+        assert_eq!(state.turn_targets.count, 2);
+        assert_eq!(state.turn_targets.fighters[0], FIRST_ENEMY as u8);
+        assert_eq!(state.turn_targets.fighters[1], FIRST_ENEMY as u8);
     }
 
     #[test]

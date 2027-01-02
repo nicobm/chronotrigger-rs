@@ -126,19 +126,37 @@ pub fn world_chance_number(world: &mut WorldState, tables: &WorldTables<'_>) -> 
         .unwrap_or(0)
 }
 
-fn touch(distance: i32, first_back: i32, first_forth: i32, second_back: i32, second_forth: i32) -> bool {
-    if distance == 0 {
+/// One side of `WorldThingsTouch`: the original compares plain unsigned 16-bit
+/// distances, so two things on opposite sides of the world's edge do not touch,
+/// and subtracts the two reaches with wrapping arithmetic.
+fn within(distance: u16, near: u16, far: u16) -> bool {
+    distance.wrapping_sub(near).wrapping_sub(far) & 0x8000 != 0
+}
+
+fn touch_across(first: u16, first_box: &WorldBox, second: u16, second_box: &WorldBox) -> bool {
+    if second == first {
         return true;
     }
-    if distance > 0 {
-        distance < first_forth + second_back
+    if second > first {
+        within(second.wrapping_sub(first), first_box.right, second_box.left)
     } else {
-        -distance < second_forth + first_back
+        within(first.wrapping_sub(second), first_box.left, second_box.right)
     }
 }
 
-/// `WorldThingsTouch`: whether two things on the map touch, also across the
-/// world's edge.
+fn touch_down(first: u16, first_box: &WorldBox, second: u16, second_box: &WorldBox) -> bool {
+    if second == first {
+        return true;
+    }
+    if second > first {
+        within(second.wrapping_sub(first), first_box.down, second_box.up)
+    } else {
+        within(first.wrapping_sub(second), first_box.up, second_box.down)
+    }
+}
+
+/// `WorldThingsTouch`: whether two things on the map touch. The original does
+/// not consider the map's edges.
 #[must_use]
 pub fn world_things_touch(
     first: Spot,
@@ -146,19 +164,8 @@ pub fn world_things_touch(
     second: Spot,
     second_box: &WorldBox,
 ) -> bool {
-    touch(
-        world_way_across(i32::from(first.x), i32::from(second.x)),
-        i32::from(first_box.left),
-        i32::from(first_box.right),
-        i32::from(second_box.left),
-        i32::from(second_box.right),
-    ) && touch(
-        world_way_down(i32::from(first.y), i32::from(second.y)),
-        i32::from(first_box.up),
-        i32::from(first_box.down),
-        i32::from(second_box.up),
-        i32::from(second_box.down),
-    )
+    touch_across(first.x, first_box, second.x, second_box)
+        && touch_down(first.y, first_box, second.y, second_box)
 }
 
 #[cfg(test)]
@@ -262,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn boxes_touch_across_edges() {
+    fn boxes_touch_without_wrapping_the_world_edge() {
         let box8 = WorldBox {
             left: 8,
             right: 8,
@@ -276,7 +283,8 @@ mod tests {
             y: 100,
         };
         assert!(world_things_touch(a, &box8, b, &box8));
-        assert!(world_things_touch(a, &box8, wrap, &box8));
+        // The original's touch test does not wrap across the map edge.
+        assert!(!world_things_touch(a, &box8, wrap, &box8));
         assert!(!world_things_touch(
             a,
             &box8,

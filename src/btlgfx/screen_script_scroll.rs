@@ -112,9 +112,13 @@ pub fn battle_gfx_screen_to_enemy_height(
     let y = context
         .ways
         .figure_mover(FIRST_ENEMY)
-        .map_or(0, |mover| i32::from(mover.y));
+        .map_or(0, |mover| i32::from(mover.y) & 0xFF);
+    // The original took the difference as an unsigned byte and added it to
+    // the scroll: an enemy above line 111 goes the right way, below it the
+    // scroll is 256 lines off.
+    let difference = (DRAWN_FOR - y) as u8;
     if let Some(own) = context.scripts.get_mut(context.own_index) {
-        move_layer(own, 0, y - DRAWN_FOR);
+        own.moved_y = own.moved_y.wrapping_add(i16::from(difference));
     }
 }
 
@@ -251,29 +255,25 @@ fn battle_gfx_circle_path_step(
     own.path_angles[1] = own.path_angles[1].wrapping_add(SPEED_DOWN);
     own.path_angles[2] = own.path_angles[2].wrapping_add(SPEED_ACROSS);
     let angles = own.path_angles;
+    // The original added the two ways to the middle in a byte, so a place
+    // past an edge came round on the other side.
+    let x = (middle.x as u8)
+        .wrapping_add(
+            battle_gfx_effect_cosine_times(battle_sines, angles[0], sizes.across) as u8,
+        )
+        .wrapping_add(
+            battle_gfx_effect_cosine_times(battle_sines, angles[2], sizes.more_across) as u8,
+        );
+    let y = (middle.y as u8)
+        .wrapping_add(
+            battle_gfx_effect_sine_times(battle_sines, angles[0], sizes.down) as u8,
+        )
+        .wrapping_add(
+            battle_gfx_effect_sine_times(battle_sines, angles[1], sizes.more_down) as u8,
+        );
     Point {
-        x: (i32::from(middle.x)
-            + i32::from(battle_gfx_effect_cosine_times(
-                battle_sines,
-                angles[0],
-                sizes.across,
-            ))
-            + i32::from(battle_gfx_effect_cosine_times(
-                battle_sines,
-                angles[2],
-                sizes.more_across,
-            ))) as i16,
-        y: (i32::from(middle.y)
-            + i32::from(battle_gfx_effect_sine_times(
-                battle_sines,
-                angles[0],
-                sizes.down,
-            ))
-            + i32::from(battle_gfx_effect_sine_times(
-                battle_sines,
-                angles[1],
-                sizes.more_down,
-            ))) as i16,
+        x: i16::from(x),
+        y: i16::from(y),
     }
 }
 
@@ -310,7 +310,6 @@ pub fn battle_gfx_screen_spiral(
     operands: &[u8],
 ) {
     const MIDDLE: Point = Point { x: 128, y: 135 };
-    const OTHER_SIDE: i32 = 256;
     let frames = context.screen.frames;
     if frames & 3 == 0 {
         context.waves.spiral_count = context.waves.spiral_count.wrapping_add(1);
@@ -330,9 +329,11 @@ pub fn battle_gfx_screen_spiral(
     if let Some(own) = context.scripts.get_mut(context.own_index) {
         let mut place = battle_gfx_circle_path_step(own, MIDDLE, sizes, sines);
         if frames & 1 != 0 {
+            // The original turned the low byte of the pinned place over:
+            // 256 - x in a byte, so x = 0 stays 0.
             place = Point {
-                x: (OTHER_SIDE - i32::from(place.x)) as i16,
-                y: (OTHER_SIDE - i32::from(place.y)) as i16,
+                x: i16::from((place.x as u8).wrapping_neg()),
+                y: i16::from((place.y as u8).wrapping_neg()),
             };
         }
         pin_layer(own, place);
@@ -582,10 +583,11 @@ mod tests {
             battle_gfx_screen_move_layer(context, &[0xE0]);
             assert_eq!((context.scripts[0].moved_x, context.scripts[0].moved_y), (0, 0));
             battle_gfx_screen_to_enemy_height(context, &[]);
-            assert_eq!(context.scripts[0].moved_y, -39);
+            // Enemy at line 150: 111 - 150 wraps to 217 in the original.
+            assert_eq!(context.scripts[0].moved_y, 217);
             battle_gfx_screen_start_swing(context, &[2]);
             assert_eq!(context.scripts[0].swing_change, 32767);
-            assert_eq!(context.scripts[0].swing_middle, -39);
+            assert_eq!(context.scripts[0].swing_middle, 217);
             battle_gfx_screen_scatter(context, &[0x80, 0]);
             assert_eq!(context.scripts[0].scattered[0], 1);
             assert_eq!(context.scripts[0].scattered[1], 2);
@@ -602,8 +604,8 @@ mod tests {
                 crate::btlgfx::screen::FinePoint { x: 30.0, y: 30.0 },
             ];
             battle_gfx_screen_pin_to_triangle(context, &[0]);
-            assert_eq!((context.effect.screen_triangles[0].x, context.effect.screen_triangles[0].y), (20, 23));
-            assert_eq!((context.scripts[0].layer_x, context.scripts[0].layer_y), (-20, -23));
+            assert_eq!((context.effect.screen_triangles[0].x, context.effect.screen_triangles[0].y), (13, 19));
+            assert_eq!((context.scripts[0].layer_x, context.scripts[0].layer_y), (-13, -19));
         });
     }
 

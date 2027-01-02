@@ -14,6 +14,10 @@ use crate::system::game::Arrival;
 
 const MIDDLE_OF_TILE: u8 = 0x80;
 
+fn sub16(a: u16, b: u16, carry: bool) -> u16 {
+    (u32::from(a) + u32::from(!b) + u32::from(carry)) as u16
+}
+
 /// `MapObjectBlocksStep`: looks for an object that the leader would run into at
 /// the spot stepped to.
 pub fn map_object_blocks_step(state: &mut FieldState, spot: (u16, u16)) -> bool {
@@ -32,11 +36,25 @@ pub fn map_object_blocks_step(state: &mut FieldState, spot: (u16, u16)) -> bool 
         {
             continue;
         }
-        let dx = i32::from((object.x.wrapping_sub(spot.0)) as i16).abs();
-        let dy = i32::from((object.y.wrapping_sub(spot.1)) as i16).abs();
-        if dy < NEAR && dx < NEAR {
-            state.field_party.talk = number as u8;
-            return state.field_objects[number].solid;
+        let third = state.field_party.members[2];
+        let carry = number as u8 >= third;
+        let dy = sub16(object.y, spot.1, carry);
+        let dy = if dy & 0x8000 != 0 {
+            dy.wrapping_neg()
+        } else {
+            dy
+        };
+        if dy < NEAR as u16 {
+            let dx = sub16(object.x, spot.0, false);
+            let dx = if dx & 0x8000 != 0 {
+                dx.wrapping_neg()
+            } else {
+                dx
+            };
+            if dx < NEAR as u16 {
+                state.field_party.talk = number as u8;
+                return state.field_objects[number].solid;
+            }
         }
     }
     false
@@ -336,7 +354,7 @@ mod tests {
             tile
         ));
         let mut state = FieldState {
-            object_count: 2,
+            object_count: 4,
             ..FieldState::default()
         };
         state.field_party.members = [0, NO_OBJECT, NO_OBJECT];
@@ -355,6 +373,26 @@ mod tests {
         state.field_objects[1].on_screen = false;
         assert!(!map_object_blocks_step(&mut state, (0x0118, 0x0110)));
         assert_eq!(state.field_party.talk, NO_OBJECT);
+        // Column difference has the carry cleared, so exactly 0xE0 is within range.
+        state.field_objects[1].on_screen = true;
+        state.field_objects[1].solid = true;
+        state.field_objects[1].x = 0x0110 + 0xE0;
+        state.field_objects[1].y = 0x0110;
+        assert!(map_object_blocks_step(&mut state, (0x0110, 0x0110)));
+        state.field_objects[1].x = 0x0110 + 0xE1;
+        assert!(!map_object_blocks_step(&mut state, (0x0110, 0x0110)));
+        // Row difference is one smaller when the object precedes the third member.
+        state.field_objects[1].x = 0x0110;
+        state.field_objects[1].y = 0x0110 + 0xE0;
+        state.field_party.members = [0, 3, 2];
+        assert!(map_object_blocks_step(&mut state, (0x0110, 0x0110)));
+        // With the third member at object 0, object 1 has the carry set and
+        // exactly 0xE0 is outside the range.
+        state.field_party.members[2] = 0;
+        assert!(!map_object_blocks_step(&mut state, (0x0110, 0x0110)));
+        state.field_objects[1].y = 0x0110 + 0xDF;
+        assert!(map_object_blocks_step(&mut state, (0x0110, 0x0110)));
+        state.field_objects[1].on_screen = false;
         let exits = vec![PlaceExit {
             column: 1,
             row: 1,

@@ -99,7 +99,10 @@ impl BattleState {
             let length = self.clocks[TIMER_TURN][fighter].length;
             self.clocks[TIMER_TURN][fighter].left = length;
             self.enemy_turns[enemy].part_begun = PART_NONE;
-            self.fighter_stand_in[fighter] = fighter as u8;
+            // Original bug: the stand-in was written at the enemy's place 0..7
+            // instead of at his fighter number 3..10, so party places and
+            // other enemies were touched.
+            self.fighter_stand_in[enemy] = enemy as u8;
             self.enemy_gone[enemy] = false;
             self.battle_make_enemy_record(enemy as u8, enemy_records);
             if comes_with == COMES_WITH_HALF {
@@ -186,6 +189,13 @@ mod tests {
         assert_eq!(state.fighters.fighters[FIRST_ENEMY].hp, 15);
         assert_eq!(state.clocks[TIMER_TURN][FIRST_ENEMY].left, 40);
         assert_eq!(state.chosen_targets.fighters[0], FIRST_ENEMY as u8);
+
+        state.fighter_stand_in = [0; FIGHTERS];
+        state.who_stands[FIRST_ENEMY] = WHO_NONE;
+        state.battle_enemy_brings_back(COMES_WITH_HALF, &records);
+        assert_eq!(state.fighter_stand_in[0], 0);
+        assert_eq!(state.fighter_stand_in[FIRST_ENEMY], 0);
+        assert_eq!(state.fighter_stand_in[FIRST_ENEMY + 2], 0);
 
         state.battle_fell_all_enemies();
         assert_eq!(state.fighters.fighters[FIRST_ENEMY].states[ROW_FALLEN], STATE_FALLEN);

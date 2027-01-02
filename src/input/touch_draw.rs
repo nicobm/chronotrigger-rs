@@ -184,10 +184,12 @@ impl TouchDrawState {
         japanese: bool,
         clock: u32,
     ) -> TouchLook {
-        let mut look = TouchLook::default();
-        look.dot = dot;
-        look.japanese = japanese;
-        look.design = game.settings.window_design;
+        let mut look = TouchLook {
+            dot,
+            japanese,
+            design: game.settings.window_design,
+            ..TouchLook::default()
+        };
         if which == DRAWN_STICK {
             look.ways = if stick.held { stick.ways } else { 0 };
         } else if which == DRAWN_KNOB {
@@ -198,6 +200,7 @@ impl TouchDrawState {
         look
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_control(
         &mut self,
         which: usize,
@@ -219,10 +222,10 @@ impl TouchDrawState {
         screen.clear();
         if which == DRAWN_STICK {
             touch_art_stick(screen, ctx, &look);
-        } else if which != DRAWN_KNOB {
-            if let Some(spot) = spot_of(which - DRAWN_SPOTS) {
-                touch_art_spot(screen, ctx, spot, &look);
-            }
+        } else if which != DRAWN_KNOB
+            && let Some(spot) = spot_of(which - DRAWN_SPOTS)
+        {
+            touch_art_spot(screen, ctx, spot, &look);
         }
         let (wide, high) = Self::find_size(which, &look);
         if !self.enlarge(screen, which, wide, high, &look, ctx) {

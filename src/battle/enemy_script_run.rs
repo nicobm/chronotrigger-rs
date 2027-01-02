@@ -74,6 +74,7 @@ impl BattleState {
             return self.script_result;
         };
         let mut made_ready = false;
+        let mut pending_pick = false;
         for n in 0..usize::from(tried.conditions) {
             let condition_index = usize::from(tried.first_condition) + n;
             let Some(condition) = tables.script_conditions.get(condition_index).copied() else {
@@ -85,7 +86,15 @@ impl BattleState {
                 self.script_result = SCRIPT_FAILS;
                 break;
             }
-            if Self::condition_picks_somebody(&condition) && (!last || made_ready) {
+            if Self::condition_picks_somebody(&condition) {
+                if !last || made_ready {
+                    pending_pick = true;
+                    continue;
+                }
+                pending_pick = false;
+            } else if pending_pick {
+                // Original bug: while a picked target was kept, a later
+                // condition that does not pick one made no action ready.
                 continue;
             }
             if !self.battle_script_make_ready(part, host, tables, draw) {
@@ -208,5 +217,61 @@ mod tests {
         assert_eq!(state.enemy_turns[0].part_begun, 0);
         assert_eq!(state.chosen_targets.fighters[0], FIRST_ENEMY as u8);
         assert_eq!(state.fighters.enemy_aims[0], FIRST_ENEMY as u8);
+    }
+
+    #[test]
+    fn picked_target_followed_by_nonpicking_condition_leaves_action_unready() {
+        let mut state = BattleState::default();
+        state.script_enemy = 0;
+        state.turn_actor = FIRST_ENEMY as u8;
+        state.who_takes_part[FIRST_ENEMY] = 7;
+        state.who_stands[FIRST_ENEMY] = 7;
+        state.fighters.fighters[FIRST_ENEMY].hp = 1;
+        state.fighters.fighters[FIRST_ENEMY].hp_most = 10;
+        let mut scripts = vec![EnemyScript::default(); 258];
+        scripts[7] = EnemyScript {
+            first_part: 0,
+            turn_parts: 1,
+            answer_parts: 0,
+        };
+        let parts = vec![ScriptPart {
+            first_condition: 0,
+            first_action: 0,
+            conditions: 2,
+            actions: 1,
+        }];
+        let conditions = vec![
+            ScriptCondition {
+                kind: 1,
+                who: 2,
+                ..ScriptCondition::default()
+            },
+            ScriptCondition::default(),
+        ];
+        let actions = vec![ScriptAction {
+            kind: ACTION_WALK,
+            who: 2,
+            move_kind: 0x11,
+            ..ScriptAction::default()
+        }];
+        let tables = BattleTables {
+            enemy_scripts: &scripts,
+            script_parts: &parts,
+            script_conditions: &conditions,
+            script_actions: &actions,
+            ..BattleTables::default()
+        };
+        let mut host = Host;
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        assert_eq!(
+            state.battle_script_try_part(0, &mut host, &tables, draw),
+            SCRIPT_HOLDS
+        );
+        assert!(!state.enemy_turns[0].ready);
+        assert_eq!(
+            state.enemy_turns[0].part_begun,
+            crate::battle::state::PART_NONE
+        );
     }
 }

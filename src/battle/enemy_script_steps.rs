@@ -23,6 +23,13 @@ struct RunKeep {
     answered: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AimResult {
+    Ready,
+    LostTurn,
+    PartyGone,
+}
+
 impl BattleState {
     /// `BattleScriptPrepareAll`.
     pub fn battle_script_prepare_all(
@@ -180,7 +187,7 @@ impl BattleState {
         game: &mut Game,
         tables: &BattleTables<'_>,
         draw: BattleDraw<'_>,
-    ) -> bool {
+    ) -> AimResult {
         let technique = action.kind == ACTION_USE_TECHNIQUE;
         let mut target = if self.turn_targets.count == 0 {
             FIGHTER_NONE
@@ -198,10 +205,18 @@ impl BattleState {
                 .unwrap_or(WHO_NONE)
                 == WHO_NONE
         {
+            // Original bug: the turn was lost but it still asked for an
+            // answer, as though another enemy had been struck.
+            let unanswered = technique
+                && tables
+                    .enemy_techniques
+                    .get(usize::from(self.turn_action))
+                    .is_some_and(|attack| attack.elements & SORT_UNANSWERED != 0);
+            *answered = !unanswered;
             if let Some(slot) = self.fighters.fighter_wanted_moves.get_mut(usize::from(self.turn_actor)) {
                 *slot = MOVE_STANDS;
             }
-            return false;
+            return AimResult::LostTurn;
         }
         if target == FIGHTER_NONE
             || self
@@ -213,7 +228,7 @@ impl BattleState {
         {
             target = self.any_member(draw);
             if target == FIGHTER_NONE {
-                return false;
+                return AimResult::PartyGone;
             }
             if let Some(slot) = self.turn_targets.fighters.first_mut() {
                 *slot = target;
@@ -232,7 +247,11 @@ impl BattleState {
                 .get(usize::from(self.turn_action))
                 .is_some_and(|attack| attack.elements & SORT_UNANSWERED != 0);
         *answered = is_enemy(target) && !unanswered;
-        self.chosen_targets.count != 0 && self.enemy_still_able()
+        if self.chosen_targets.count != 0 && self.enemy_still_able() {
+            AimResult::Ready
+        } else {
+            AimResult::LostTurn
+        }
     }
 
     fn end_action(&mut self, answered: bool) {
@@ -306,14 +325,16 @@ impl BattleState {
                     {
                         break 'flow flow_wait();
                     }
-                    let mut aimed = true;
+                    let mut aimed = AimResult::Ready;
                     if self.script_result == SCRIPT_HOLDS && self.script_next_step == SCRIPT_STRIKES {
                         let mut answered = k.answered;
                         aimed = self.aim_action(&action, &mut answered, game, tables, draw);
                         k.answered = answered;
                     }
-                    if self.script_result != SCRIPT_HOLDS || !aimed {
-                        self.end_action(k.answered);
+                    if self.script_result != SCRIPT_HOLDS || aimed != AimResult::Ready {
+                        if aimed != AimResult::PartyGone {
+                            self.end_action(k.answered);
+                        }
                         break 'flow flow_done();
                     }
                     at = SHOWS;
@@ -446,5 +467,65 @@ mod tests {
         assert_eq!(state.enemy_turns[0].next_action, 1);
         assert!(!state.enemy_turns[0].ready);
         assert_eq!(state.script_result, SCRIPT_HOLDS);
+    }
+
+    #[test]
+    fn lost_turn_on_fallen_enemy_target_still_asks_for_answer() {
+        let mut state = BattleState::default();
+        state.script_enemy = 0;
+        state.turn_actor = FIRST_ENEMY as u8;
+        state.who_takes_part[FIRST_ENEMY] = 7;
+        state.who_stands[FIRST_ENEMY] = 7;
+        state.turn_targets.fighters[0] = (FIRST_ENEMY + 1) as u8;
+        state.turn_targets.count = 1;
+        state.who_stands[FIRST_ENEMY + 1] = WHO_NONE;
+        let action = ScriptAction {
+            kind: ACTION_USE_TECHNIQUE,
+            number: 0,
+            ..ScriptAction::default()
+        };
+        let tables = BattleTables::default();
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut game = Game::default();
+        let mut answered = false;
+        let result = state.aim_action(&action, &mut answered, &mut game, &tables, draw);
+        assert_eq!(result, AimResult::LostTurn);
+        assert!(answered);
+        assert_eq!(state.fighters.fighter_wanted_moves[FIRST_ENEMY], MOVE_STANDS);
+    }
+
+    #[test]
+    fn party_gone_leaves_the_ready_action_and_shown_numbers() {
+        let mut state = BattleState::default();
+        state.script_enemy = 0;
+        state.who_takes_part[FIRST_ENEMY] = 7;
+        state.who_stands[FIRST_ENEMY] = 7;
+        state.fighters.fighters[FIRST_ENEMY].own_attack = 0;
+        state.enemy_turns[0].part_begun = 0;
+        state.enemy_turns[0].next_action = 0;
+        state.enemy_turns[0].ready = true;
+        state.shown_points[0][0].points = 42;
+        state.shown_points[0][0].kind = crate::battle::state::POINTS_HP_LOSS;
+        let actions = vec![ScriptAction {
+            kind: ACTION_ATTACK_TARGET,
+            number: 0,
+            ..ScriptAction::default()
+        }];
+        let tables = BattleTables {
+            script_actions: &actions,
+            ..BattleTables::default()
+        };
+        let mut host = Host;
+        let mut game = Game::default();
+        let numbers = vec![0u8; 256];
+        let draw = BattleDraw { setup: 0, numbers: &numbers };
+        let mut chain = FlowChain::new();
+        assert_eq!(
+            state.battle_script_run_action(&mut chain, &mut host, &mut game, &tables, draw),
+            Flow::Done
+        );
+        assert!(state.enemy_turns[0].ready);
+        assert_eq!(state.shown_points[0][0].points, 42);
     }
 }

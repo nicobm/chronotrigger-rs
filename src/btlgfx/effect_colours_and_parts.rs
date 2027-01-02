@@ -13,11 +13,11 @@ const LARGE_SET: usize = 7;
 const SMALL_SET: usize = 3;
 
 fn write_action_colours(set: &[u16], first: usize, shown_colours: &mut [u16; 256]) {
+    // The original wrote all the colours of the set from the chosen quarter
+    // on, without stopping at the end of the action's line: seven colours
+    // begun in the last quarter run on into the first line of the enemies.
     for (offset, &colour) in set.iter().enumerate() {
         let at = first + offset;
-        if at >= LINE_COLOURS {
-            break;
-        }
         if let Some(slot) = shown_colours.get_mut(
             SPRITE_COLOURS + usize::from(PALETTE_ACTION) * LINE_COLOURS + at,
         ) {
@@ -190,6 +190,25 @@ mod tests {
         assert_eq!(shown[SPRITE_COLOURS + 1], 100);
         assert_eq!(shown[SPRITE_COLOURS + 7], 106);
         assert_eq!(shown[SPRITE_COLOURS + 8], 0);
+        // Seven colours starting in the last quarter (first colour 13) spill
+        // into the first line of the enemies in the original.
+        let last_quarter = ActionColour {
+            set: 1,
+            quarter: 12,
+            large: true,
+            unused: 0,
+        };
+        let last_colours = [last_quarter];
+        let last_look = ActionLook {
+            colour_list: 0,
+            ..ActionLook::default()
+        };
+        let mut spilled = [0u16; 256];
+        battle_gfx_show_action_colour(&last_look, &last_colours, &large, &small, 0, &mut spilled);
+        assert_eq!(spilled[SPRITE_COLOURS + 13], 100);
+        assert_eq!(spilled[SPRITE_COLOURS + 15], 102);
+        assert_eq!(spilled[SPRITE_COLOURS + 16], 103);
+        assert_eq!(spilled[SPRITE_COLOURS + 19], 106);
         battle_gfx_show_action_colour(&look, &colours, &large, &small, 1, &mut shown);
         assert_eq!(shown[SPRITE_COLOURS + 5], 200);
         assert_eq!(shown[SPRITE_COLOURS + 7], 202);

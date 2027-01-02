@@ -252,22 +252,9 @@ pub fn battle_gfx_leave(
     screen_colours: &mut [u16; 256],
     shown_colours: &mut [u16; 256],
 ) {
-    // `BattleGfxTakeWeaponColours`: the weapon colours of the place come back.
-    for member in 0..MEMBERS {
-        let first = SPRITE_COLOURS + (usize::from(crate::btlgfx::art::PALETTE_MEMBERS) + member) * 16 + 13;
-        for n in 0..3 {
-            let source = gfx
-                .colours_before
-                .get(member)
-                .and_then(|line| line.get(n))
-                .copied();
-            if let (Some(slot), Some(source)) =
-                (screen_colours.get_mut(first + n), source)
-            {
-                *slot = source;
-            }
-        }
-    }
+    // The original had no take-back for the weapon colours: they had only
+    // been written into the shown palette, so the place's own palette was
+    // never changed.
     for member in 0..MEMBERS {
         let palette = usize::from(gfx.pictures[member].palette);
         let base = SPRITE_COLOURS + palette * 16 + 1;
@@ -280,22 +267,18 @@ pub fn battle_gfx_leave(
             }
         }
         gfx.figures.glows[member] = false;
-        if gfx.figures.present[member] {
-            let mut place = request.party[member];
-            hand_back(
-                &mut place,
-                member,
-                &gfx.figures,
-                &gfx.pictures,
-                &gfx.ways,
-            );
-            request.party[member] = place;
-        }
+        // The original handed a place back for every member, present or not.
+        let mut place = request.party[member];
+        hand_back(
+            &mut place,
+            member,
+            &gfx.figures,
+            &gfx.pictures,
+            &gfx.ways,
+        );
+        request.party[member] = place;
     }
     for (enemy, request_enemy) in request.enemies.iter_mut().enumerate().take(ENEMIES) {
-        if !request_enemy.there {
-            continue;
-        }
         let figure = FIRST_ENEMY + enemy;
         let mut place = request_enemy.place;
         hand_back(
@@ -306,8 +289,10 @@ pub fn battle_gfx_leave(
             &gfx.ways,
         );
         request_enemy.place = place;
-        request_enemy.seen = gfx.figures.hiding[figure] == FigureHiding::Seen
-            && !gfx.figures.is_out[figure];
+        if request_enemy.there {
+            request_enemy.seen = gfx.figures.hiding[figure] == FigureHiding::Seen
+                && !gfx.figures.is_out[figure];
+        }
     }
     keep_hands(game, gfx);
     gfx.menus.menu_sprite_count = 0;
@@ -594,7 +579,9 @@ mod tests {
         assert_eq!(context.game.kept_cursors.of_character[0][1], 2);
         assert_eq!(context.game.kept_cursors.of_character[0][2], 1);
         assert_eq!(context.game.kept_cursors.of_character[0][3], 5);
-        assert_eq!(screen_colours[SPRITE_COLOURS + 5 * 16 + 13], 7);
+        // The original never put weapon colours into the place's palette, so
+        // the place's own colour is still there at the end.
+        assert_eq!(screen_colours[SPRITE_COLOURS + 5 * 16 + 13], 0);
         battle_gfx_forget_cursors(context.game, &mut context.gfx.menus);
         assert_eq!(context.menus.battle_menu.technique_kept[0], 0);
         assert_eq!(NO_FIGHTER, FIGHTER_NONE);

@@ -179,13 +179,12 @@ fn step_pose(figure: &mut WhirledFigure, data: &WhirlFigureData<'_, '_>) {
     else {
         return;
     };
-    let current = if usize::from(figure.step) >= ANIMATION_STEPS {
-        None
-    } else {
-        data.figure_animation_poses
-            .get(offset + usize::from(figure.step))
-            .copied()
-    };
+    // The original has no count of four here: a motion that uses all four
+    // poses without an end marker runs on into the next motion's poses.
+    let current = data
+        .figure_animation_poses
+        .get(offset + usize::from(figure.step))
+        .copied();
     if current.is_none() || current == Some(ANIMATION_POSE_END) {
         figure.step = 0;
     }
@@ -491,6 +490,47 @@ mod tests {
         scene.whirl_figure_draw_all(&video, &mut resources, &data);
         assert_eq!(scene.whirl_figures.figures[0].pose, before);
     }
+
+    #[test]
+    fn four_pose_motion_without_end_marker_runs_into_next_motion() {
+        let looks = vec![
+            FigureLook {
+                animation: 0,
+                ..FigureLook::default()
+            };
+            7
+        ];
+        let animations = vec![FigureAnimations {
+            pose_first: 0,
+            steps: 20,
+            time_first: 0,
+        }];
+        let mut animation_poses = vec![0u8; 80];
+        animation_poses[..4].copy_from_slice(&[10, 11, 12, 13]);
+        animation_poses[4] = 20;
+        let animation_times = vec![1u8; 80];
+        let data = WhirlFigureData {
+            figure_tiles: &BlockSet::from_parts(Vec::new(), &[]),
+            figure_poses: &BlockSet::from_parts(Vec::new(), &[]),
+            figure_animations: &animations,
+            figure_animation_poses: &animation_poses,
+            figure_animation_times: &animation_times,
+            figure_colours: &[],
+            character_looks: &looks,
+            whirl_motions: &[0u8; 7],
+            whirl_looks: &[0u8; 4],
+        };
+        let mut figure = WhirledFigure {
+            there: true,
+            look: 0,
+            begins: true,
+            ..WhirledFigure::default()
+        };
+        for _ in 0..5 {
+            step_pose(&mut figure, &data);
+        }
+        assert_eq!(figure.pose, 20);
+}
 
     #[test]
     fn circle_draw_in_and_look_direction_step() {

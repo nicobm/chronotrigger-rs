@@ -159,11 +159,12 @@ pub fn battle_gfx_screen_circle_move(
     let down = i16::from(operand(operands, 2) as i8);
     let radius = operand(operands, 3);
     if let Some(circle) = context.circles.get_mut(index) {
-        circle.x = circle.x.wrapping_add(across);
-        circle.y = circle.y.wrapping_add(down);
-        if circle.y >= SHAPES_FOOT {
-            circle.y = SHAPES_FOOT - 1;
-        }
+        // The original added the places and the radius in bytes and kept the
+        // middle at or above line 211: a circle moved past the top edge came
+        // back at line 211.
+        circle.x = i16::from((circle.x as u8).wrapping_add(across as u8));
+        let moved_y = (circle.y as u8).wrapping_add(down as u8);
+        circle.y = i16::from(moved_y.min(0xD3));
         circle.radius = circle.radius.wrapping_add(radius);
     }
 }
@@ -475,6 +476,9 @@ mod tests {
             (105, 115, 22)
         );
         battle_gfx_screen_circle_move(&mut context, &[0, 0, 100, 1]);
+        assert_eq!(context.circles[0].y, 211);
+        context.circles[0].y = 0;
+        battle_gfx_screen_circle_move(&mut context, &[0, 0, 0xFF, 0]);
         assert_eq!(context.circles[0].y, 211);
         battle_gfx_screen_circle_on_target(&mut context, &[2]);
         assert_eq!((context.circles[0].x, context.circles[0].y), (70, 80));

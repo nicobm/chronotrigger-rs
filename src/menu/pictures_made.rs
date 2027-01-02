@@ -5,7 +5,7 @@
 use crate::data::tables::menus::LineRun;
 use crate::menu::{
     menu_at, menu_cell, menu_colours, menu_show, MenuPart, MenuState, FRONT_EXCHANGE,
-    LOOK_FIRST_PALETTE, MENU_ROW, PAGE_ROWS,
+    LOOK_FIRST_PALETTE, MENU_ROW,
 };
 use crate::video::lines::{
     LineSet, LINE_BLEND_LAYERS, LINE_FIXED, LINE_HALF, LINE_SCROLL_X, LINE_SCROLL_X_SUB,
@@ -19,7 +19,10 @@ use crate::video::view::View;
 const BANDS: usize = 6;
 const BAND_TILES: usize = 16;
 const TILE_DOTS: usize = 8;
-const PATTERN_LINES: usize = BANDS * TILE_DOTS;
+/// The original map is 32 rows high, while the six-band pattern repeats
+/// every six rows, so its vertical scroll wraps at the map's 256 lines.
+const MAP_ROWS: usize = 32;
+const MAP_LINES: usize = MAP_ROWS * TILE_DOTS;
 const PARTS: i32 = 256;
 const LINES_WHILE_GLIDING: usize = 2;
 const EDGE_LINES: usize = 20;
@@ -41,7 +44,7 @@ pub fn menu_exchange_background(
     const COLOURS: usize = 24;
     const COLOUR_COUNT: usize = 8;
     let palettes = [6u8, 7, 6, 6, 7, 6];
-    for row in 0..PAGE_ROWS {
+    for row in 0..MAP_ROWS {
         let band = row % BANDS;
         for column in 0..MENU_ROW {
             let tile = FRONT_EXCHANGE + (band * BAND_TILES + column % BAND_TILES) as u16;
@@ -109,8 +112,8 @@ fn show_pattern(state: &MenuState, picture: &mut Picture, view: View, waves: &[i
         .rem_euclid(ACROSS_DOTS * PARTS);
     let down = round_at(
         -PARTS - (state.pattern_frames as i32 * A_FRAME_DOTS)
-            .rem_euclid(PATTERN_LINES as i32 * PARTS),
-        PATTERN_LINES as i32 * PARTS,
+            .rem_euclid(MAP_LINES as i32 * PARTS),
+        MAP_LINES as i32 * PARTS,
     );
     let first = picture.first_line(&view);
     let last = picture.last_line(&view);
@@ -118,7 +121,7 @@ fn show_pattern(state: &MenuState, picture: &mut Picture, view: View, waves: &[i
         let x = round_at(across + wave_on(state, waves, line), ACROSS_DOTS * PARTS);
         let scroll_x = x / PARTS;
         let scroll_x_part = x % PARTS;
-        let scroll_y = round_at(line + down / PARTS, PATTERN_LINES as i32) - line;
+        let scroll_y = round_at(line + down / PARTS, MAP_LINES as i32) - line;
         let scroll_y_part = down % PARTS;
         picture
             .lines_tall(LINE_SCROLL_X + LAYER_3 as u32)
@@ -207,7 +210,7 @@ mod tests {
         menu_exchange_waves(&mut state);
         assert_eq!(state.pattern_frames, 1);
         let mut state_for_lines = state.clone();
-        state_for_lines.row_shown = [[ROW_STAYS; PAGE_ROWS]; 3];
+        state_for_lines.row_shown = [[ROW_STAYS; crate::menu::PAGE_ROWS]; 3];
         menu_party_lines(&mut state_for_lines, &mut picture, view, &waves, true);
         let first = picture.first_line(&view);
         let scroll_x = picture
@@ -215,6 +218,15 @@ mod tests {
             .get(first)
             .unwrap_or(0);
         assert_eq!(scroll_x, 3);
+        // The original wraps the six-row pattern at the 32-row map, not at
+        // the pattern's own six rows.
+        assert_eq!(
+            picture
+                .lines_tall(LINE_SCROLL_Y + LAYER_3 as u32)
+                .get(0)
+                .unwrap_or(0),
+            254
+        );
         assert_eq!(
             picture
                 .lines(LINE_BLEND_LAYERS)

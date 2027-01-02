@@ -29,6 +29,80 @@ fn waits_beside(
         && !object.command_under_way
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineRule {
+    All,
+    OnlyWrappedTop,
+    NoWrappedTop,
+    Picture,
+    NoLowHalf,
+    NoLowHalfIfAbove,
+    OnlyHighHalf,
+}
+
+fn line_shows(rule: LineRule, distance: u8, line: u8, wrapped: bool) -> bool {
+    let low_half = (0x80..0xE0).contains(&line);
+    match rule {
+        LineRule::OnlyWrappedTop => wrapped && line >= 0xE0,
+        LineRule::NoWrappedTop => !wrapped || line < 0xE0,
+        LineRule::Picture => line < 0xE0,
+        LineRule::NoLowHalf => !low_half,
+        LineRule::NoLowHalfIfAbove => distance < 0x80 || !low_half,
+        LineRule::OnlyHighHalf => !wrapped && line < 0x80,
+        LineRule::All => true,
+    }
+}
+
+fn choose_rule(
+    screen_line: u16,
+    above: LineRule,
+    low: LineRule,
+    high: LineRule,
+) -> LineRule {
+    if screen_line & 0x100 != 0 {
+        above
+    } else if screen_line & 0x80 != 0 {
+        low
+    } else {
+        high
+    }
+}
+
+fn line_rule_for(screen_line: u16, count: usize, fresh_pose: bool) -> LineRule {
+    match count {
+        4 => choose_rule(
+            screen_line,
+            LineRule::OnlyWrappedTop,
+            LineRule::NoWrappedTop,
+            LineRule::NoLowHalf,
+        ),
+        8 => {
+            if fresh_pose {
+                choose_rule(
+                    screen_line,
+                    LineRule::OnlyWrappedTop,
+                    LineRule::Picture,
+                    LineRule::NoLowHalf,
+                )
+            } else {
+                choose_rule(
+                    screen_line,
+                    LineRule::OnlyWrappedTop,
+                    LineRule::Picture,
+                    LineRule::NoLowHalfIfAbove,
+                )
+            }
+        }
+        12 | 24 => choose_rule(
+            screen_line,
+            LineRule::OnlyHighHalf,
+            LineRule::All,
+            LineRule::NoLowHalf,
+        ),
+        _ => LineRule::All,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn add_object(
     state: &mut FieldState,
@@ -42,6 +116,10 @@ fn add_object(
     let Some(object) = state.field_objects.get(number).cloned() else {
         return;
     };
+    let fresh_pose = object.pose_new;
+    if let Some(of) = state.field_objects.get_mut(number) {
+        of.pose_new = false;
+    }
     let count = look_sprites(object.look.size);
     if !object.has_sprites
         || waits_beside(&object, video, field_map, field_screen, tables)
@@ -55,6 +133,8 @@ fn add_object(
     {
         return;
     }
+    let screen_line = (object.screen_y as u16) & 0x01FF;
+    let rule = line_rule_for(screen_line, count, fresh_pose);
     for n in 0..count {
         if usize::from(video.sprite_count) >= SPRITES {
             break;
@@ -72,9 +152,15 @@ fn add_object(
         } else {
             object.lower_priority
         };
+        let distance = part.dy as u8;
+        let low = screen_line as u8;
+        let wrapped = u16::from(distance) + u16::from(low) > 0xFF;
+        let sum = low.wrapping_add(distance);
+        let visible = line_shows(rule, distance, sum, wrapped);
+        let line = if visible { sum } else { 0xE0 };
         let sprite = Sprite {
             x: object.screen_x.wrapping_add(i16::from(part.dx)),
-            y: object.screen_y.wrapping_add(i16::from(part.dy)),
+            y: i16::from(line),
             tile: object_tile(state, number, n),
             palette: FIELD_FIGURE_PALETTES.wrapping_add(number as u8),
             priority: if object.look.size == LOOK_HUGE {
@@ -83,7 +169,7 @@ fn add_object(
                 priority
             },
             large: true,
-            shown: true,
+            shown: visible && line < 0xE0,
             ..Sprite::default()
         };
         let index = usize::from(video.sprite_count);
@@ -261,5 +347,37 @@ mod tests {
         state.field_objects[0].depth_list = DEPTH_BEHIND;
         sprite_list_build(&mut state, &mut video, &map, &screen, &tables);
         assert_eq!(video.sprite_count, 4);
+
+        // Small figure in the upper half hides its low-half sprite line.
+        state.field_objects[0].out_of_play = false;
+        state.field_objects[0].depth_list = DEPTH_ORDINARY;
+        state.field_objects[0].has_sprites = true;
+        state.field_objects[0].screen_y = 80;
+        state.field_objects[0].look.size = LOOK_SMALL;
+        state.object_sprites[0][0].dy = 48;
+        sprite_list_build(&mut state, &mut video, &map, &screen, &tables);
+        assert!(!video.sprites[0].shown);
+        assert_eq!(video.sprites[0].y, 0xE0);
+
+        // Middle-sized ShowPose8 hides a low-half sprite while MoveSprites8
+        // shows one below the object.
+        state.field_objects[0].look.size = 1;
+        state.field_objects[0].pose_new = true;
+        sprite_list_build(&mut state, &mut video, &map, &screen, &tables);
+        assert!(!video.sprites[0].shown);
+        assert_eq!(video.sprites[0].y, 0xE0);
+        state.field_objects[0].pose_new = false;
+        sprite_list_build(&mut state, &mut video, &map, &screen, &tables);
+        assert!(video.sprites[0].shown);
+        assert_eq!(video.sprites[0].y, 128);
+
+        // An object at line 256 or more hides lines that would wrap to the
+        // top of the screen.
+        state.field_objects[0].look.size = LOOK_SMALL;
+        state.field_objects[0].screen_y = 0x1F8;
+        state.object_sprites[0][0].dy = 16;
+        sprite_list_build(&mut state, &mut video, &map, &screen, &tables);
+        assert!(!video.sprites[0].shown);
+        assert_eq!(video.sprites[0].y, 0xE0);
     }
 }

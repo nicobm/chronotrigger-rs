@@ -4,7 +4,9 @@
 use crate::data::tables::field::{
     FieldFiguresTables, FigureLook, ANIMATION_STEPS,
 };
-use crate::field::object_poses::{object_pose_make, object_pose_restore};
+use crate::field::object_poses::{
+    object_pose_make, object_pose_restore, object_pose_stuck_fixed_large,
+};
 use crate::field::{
     FieldState, ANIMATE_COUNTED, ANIMATE_LOOP, ANIMATION_POSE_END, ANIMATION_RESTARTS,
     FACINGS, FACE_RIGHT, FIELD_OBJECTS, NO_POSE, OBJECT_SECOND, OBJECT_THIRD,
@@ -164,6 +166,13 @@ pub fn object_poses_run(
             .get(number)
             .is_some_and(|object| object.pose_waits)
         {
+            if state
+                .field_objects
+                .get(number)
+                .is_some_and(object_pose_stuck_fixed_large)
+            {
+                return;
+            }
             object_pose_make(state, resources, field_sprite_tiles, tables, number);
         }
         if state
@@ -233,5 +242,44 @@ mod tests {
         let tiles = resources.add_tile_set(16, 1024);
         object_poses_run(&mut state, &mut resources, tiles, &tables);
         assert_eq!(state.object_looks[0], FigureLook::default());
+    }
+
+    #[test]
+    fn fixed_large_pose_blocks_the_pose_queue() {
+        let tables = tables(vec![1, 5, 5, 5], vec![0, 1, 2, 0xFF]);
+        let mut state = FieldState {
+            object_count: 2,
+            ..FieldState::default()
+        };
+        state.field_objects[0] = FieldObject {
+            animation_kind: crate::field::ANIMATE_STILL,
+            drawing_state: 1,
+            on_screen: true,
+            pose_waits: true,
+            pose: NO_POSE,
+            look: FigureLook {
+                size: 2,
+                ..FigureLook::default()
+            },
+            ..FieldObject::default()
+        };
+        state.field_objects[1] = FieldObject {
+            animation_kind: crate::field::ANIMATE_STILL,
+            drawing_state: 1,
+            on_screen: true,
+            pose_waits: true,
+            pose: 9,
+            look: FigureLook::default(),
+            ..FieldObject::default()
+        };
+        let mut resources = crate::video::picture::VideoResources::new();
+        let tiles = resources.add_tile_set(16, 1024);
+        object_poses_run(&mut state, &mut resources, tiles, &tables);
+        assert!(!state.field_objects[0].has_sprites);
+        assert_eq!(state.field_objects[0].pose, NO_POSE);
+        assert!(state.field_objects[0].pose_waits);
+        assert!(!state.field_objects[1].has_sprites);
+        assert_eq!(state.field_objects[1].pose, 9);
+        assert!(state.field_objects[1].pose_waits);
     }
 }

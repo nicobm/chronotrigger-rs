@@ -3,7 +3,7 @@
 use crate::btlgfx::battle_state::WHO_NONE;
 use crate::btlgfx::figures::{FIGHTER_NONE, MEMBERS};
 use crate::battle::rules_tables::BattleTables;
-use crate::battle::state::{BattleState, MARK_LEARNS_NOTHING, MOST_EXPERIENCE};
+use crate::battle::state::{BattleState, MARK_LEARNS_NOTHING};
 use crate::data::tables::items::{OWN_TECHNIQUES, TECHNIQUE_PAIRS};
 use crate::system::game::story_byte;
 use crate::data::tables::items::BattlePartyTables;
@@ -98,10 +98,18 @@ impl BattleState {
                 fighter.points_wanted = (cost - left) as u16;
             }
         }
-        let all = fighter
-            .technique_points
-            .saturating_add(self.spoils.technique_points);
-        fighter.technique_points = if all < MOST_EXPERIENCE { all } else { MOST_EXPERIENCE };
+        // Original bug: the 24-bit limit was held to byte by byte, adding only
+        // the low word of the battle's points and carrying into the third byte.
+        let low_sum = (fighter.technique_points & 0xFFFF) + (self.spoils.technique_points & 0xFFFF);
+        let mut low = low_sum & 0xFFFF;
+        let mut high = ((fighter.technique_points >> 16) & 0xFF)
+            .wrapping_add(u32::from(low_sum > 0xFFFF))
+            & 0xFF;
+        if low >= 0x967F && high >= 0x98 {
+            low = 0x967F;
+            high = 0x98;
+        }
+        fighter.technique_points = (high << 16) | low;
         self.fighters.fighters[index] = fighter;
     }
 
