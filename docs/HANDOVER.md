@@ -55,9 +55,12 @@ is committed.
   separate**: 289,189 bytes (10.22%). **Excluded touch overlay modules**:
   95,593 bytes (3.38%). Raw reference total rows 2,828,628 bytes;
   `port-ledger --check` reports all three categories. The ledger measures translated
-  source, not runtime/playability parity; the `ORIGINAL_BUGS.md` fix audit
-  against `src/ct` is still pending before claiming bit-exact original bugs
-  (`cargo run --bin verify-ledger -- --check`).
+  source, not runtime/playability parity. The `ORIGINAL_BUGS.md` audit against
+  `src/ct` is recorded in `docs/ORIGINAL_BUGS_AUDIT.md`: deterministic original
+  behaviour and bugs were restored, and the remaining memory/UB exceptions are
+  listed there; `cargo run --bin verify-ledger -- --check` stays green. The live
+  new-game test now also checks that the world intro renders a non-black
+  framebuffer after name entry and the fade-in.
 - Build command: `cargo build --release` (Wayland software framebuffer, touch
   support compiled in; `--original` disables touch at runtime). Default keyboard controls are
   arrows/WASD for movement, J/K/L/I and Z/X/C/V for the face buttons, Enter for

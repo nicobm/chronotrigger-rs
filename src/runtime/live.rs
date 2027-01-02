@@ -199,7 +199,9 @@ fn new_game_reaches_opening_field_from_live_game_dat() -> Result<(), String> {
     let mut input = Input::default();
     let mut cooldown = 0u32;
     let mut saw_world = false;
-    for _ in 0..4000 {
+    let mut world_started: Option<u32> = None;
+    let mut world_rendered = false;
+    for frame in 0..4000u32 {
         input.keys = [0; 8];
         input.keys_pressed = [0; 8];
         input.keys_released = [0; 8];
@@ -224,20 +226,44 @@ fn new_game_reaches_opening_field_from_live_game_dat() -> Result<(), String> {
         app.update_frame(&input);
         let runtime = &app.runtime;
         let state = &runtime.state;
-        let (frame_work, place, story_game) = (
+        let (frame_work, place, story_game, world_brightness) = (
             state.run.system.frame_work_now(),
             state.game.game.arrival.place,
             state.game.game.story[0x61],
+            state.game.picture.brightness,
         );
         if frame_work == Some(FrameWorkId::World) {
             saw_world = true;
+            if world_started.is_none() {
+                world_started = Some(frame);
+            }
         }
-        if saw_world
+        let reached_field = saw_world
             && state.game.game.begun
             && story_game == 1
             && frame_work == Some(FrameWorkId::Field)
-            && place < 496
+            && place < 496;
+        if let Some(start) = world_started
+            && !world_rendered
+            && frame >= start.saturating_add(120)
+            && world_brightness > 0
         {
+            let mut framebuffer =
+                Framebuffer::new(ORIGINAL_WINDOW.width, ORIGINAL_WINDOW.height);
+            app.draw_frame(&mut framebuffer);
+            if lit_pixels(&framebuffer) == 0 {
+                return Err(format!(
+                    "world intro framebuffer is blank at frame {frame} (brightness {world_brightness})"
+                ));
+            }
+            world_rendered = true;
+        }
+        if reached_field {
+            if !world_rendered {
+                return Err(String::from(
+                    "world intro was never rendered while fading in",
+                ));
+            }
             return Ok(());
         }
     }

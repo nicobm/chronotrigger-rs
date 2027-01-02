@@ -19,5 +19,5 @@
     { "label": "GitHub", "url": "https://github.com/nicobm/chronotrigger-rs" }
   ],
   "tags": ["rust", "chrono-trigger", "linux", "wayland", "source-port"],
-  "notes": "Phase 1 foundation: safe Rust 2024 crate, Wayland/wgpu/oxisound platform target, game.dat loader, typed sound tables, port ledger tooling. Users must supply their own game data; the repository includes no assets."
+  "notes": "Safe Rust 2024 crate, Wayland software-framebuffer platform, game.dat loader, typed tables, full SNES-original runtime and oxisound-pulse audio. Users must supply their own game data; the repository includes no assets."
 }
