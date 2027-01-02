@@ -1,6 +1,6 @@
 //! Pure safe Rust translation of the Chrono Trigger native decompilation
 //! (Super Famicom / Super NES, 1995), targeting 64-bit Linux with Wayland and
-//! Vulkan, using pure-Rust crates only.
+//! a software framebuffer, using pure-Rust crates only.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::panic)]

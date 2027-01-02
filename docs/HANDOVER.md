@@ -39,7 +39,7 @@ is committed.
 
 ## Current state (main branch)
 
-- **911 library tests** pass in the single Vulkan build (including 4
+- **911 library tests** pass in the single Wayland software build (including 4
   live-asset runtime tests that run when the player's own `game.dat` is
   present through `CT_ASSETS_DIR` and skip otherwise), plus 2 repo guard
   tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build
@@ -47,7 +47,7 @@ is committed.
 - **Scope separation**: gameplay target is SNES-original (`src/ct`/`asm/ct`);
   enhanced native extras are grouped in `src/enhanced.rs` and ledger status
   `enhanced`, kept but outside the SNES core. Touch support is compiled into
-  the single Vulkan binary: enhanced mode enables Wayland touch input
+  the single binary: enhanced mode enables Wayland touch input
   (`Input.touches`), while `--original` disables touch at runtime and stays
   keyboard/gamepad only.
 - Translation ledger: **SNES-original core 100.00% translated and verified**
@@ -58,8 +58,8 @@ is committed.
   source, not runtime/playability parity; the `ORIGINAL_BUGS.md` fix audit
   against `src/ct` is still pending before claiming bit-exact original bugs
   (`cargo run --bin verify-ledger -- --check`).
-- Build command: `cargo build --release` (Vulkan only, touch support compiled
-  in; `--original` disables touch at runtime). Default keyboard controls are
+- Build command: `cargo build --release` (Wayland software framebuffer, touch
+  support compiled in; `--original` disables touch at runtime). Default keyboard controls are
   arrows/WASD for movement, J/K/L/I and Z/X/C/V for the face buttons, Enter for
   Start, Shift for Select and Q/E for L/R; `--original` keeps 4:3 with black
   side bars in fullscreen widescreen windows, uses a 1024x768 4:3 windowed
@@ -141,7 +141,7 @@ is committed.
   - platform: pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit`
     on `wayland-backend`'s `rs` backend, `calloop` event loop), `wayland-keyboard`
     pure-Rust XKB keymap handling, `wl_shm` framebuffer presentation, headless
-    loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread; the Vulkan loader and ICD probe remains the startup check
+    loop, PPM framebuffer dump, saves folder, oxisound-pulse audio thread; startup video check reports the Wayland `wl_shm` software framebuffer
   - pause: complete pause screen under `src/pause/` — `mod.rs` state machine
     (open/close, repeat, quick-save/title/quit flows, key capture, sound hold),
     `art.rs` 256x224 screen/windows/letters/faces, `panel.rs` offers/layout/
@@ -316,7 +316,7 @@ cargo run --release --bin verify-ledger -- --check
 
 - Pure safe Rust 2024, no C/C++ code or C libraries in the repo, no C bridge,
   no `unsafe`, no `unwrap`/`panic!`/stubs in runtime code.
-- Linux only, Wayland only, Vulkan only (no OpenGL/EGL backend), one
+- Linux only, Wayland only, software framebuffer (no Vulkan/OpenGL/EGL backend), one
   `cargo build --release`, oxisound-pulse audio, Rust-only tools/tests/converter.
 - Behaviour exact against the pinned reference native C game, including
   fixed-point details and intentional sound/timing quirks.

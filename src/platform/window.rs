@@ -4,8 +4,7 @@
 //! `wayland-client`/`smithay-client-toolkit`; no `libwayland` C client is
 //! loaded or linked. The game renders into an RGBA [`Framebuffer`]; the
 //! window presents it through a shared-memory (`wl_shm`) buffer while
-//! preserving the chosen fullscreen state. The startup probe checks the
-//! system's Vulkan loader and ICD manifests. No X11, no SDL, no OpenGL, no C.
+//! preserving the chosen fullscreen state. No X11, no SDL, no Vulkan, no C.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -95,103 +94,20 @@ pub fn preserve_4_3() -> bool {
 }
 
 /// Human-readable graphics backend selected at compile time.
-pub const VIDEO_BACKEND_NAME: &str = "Vulkan";
+pub const VIDEO_BACKEND_NAME: &str = "Wayland wl_shm";
 
-fn vulkan_loader_present() -> bool {
-    let mut dirs: Vec<std::path::PathBuf> = vec![
-        "/usr/lib".into(),
-        "/usr/lib64".into(),
-        "/lib".into(),
-        "/lib64".into(),
-        "/usr/local/lib".into(),
-        "/usr/local/lib64".into(),
-    ];
-    if let Ok(arch) = std::env::var("CARGO_CFG_TARGET_ARCH") {
-        dirs.push(format!("/usr/lib/{arch}-linux-gnu").into());
-        dirs.push(format!("/usr/lib64/{arch}-linux-gnu").into());
-    }
-    if let Ok(ld_path) = std::env::var("LD_LIBRARY_PATH") {
-        dirs.extend(std::env::split_paths(&ld_path));
-    }
-    dirs.iter()
-        .any(|dir| dir.join("libvulkan.so.1").exists() || dir.join("libvulkan.so").exists())
-}
-
-fn vulkan_icd_files() -> Vec<std::path::PathBuf> {
-    let mut files = Vec::new();
-    for key in ["VK_ICD_FILENAMES", "VK_DRIVER_FILES"] {
-        if let Ok(value) = std::env::var(key) {
-            for entry in value.split(':').filter(|entry| !entry.is_empty()) {
-                let path = std::path::PathBuf::from(entry);
-                if path.is_file() {
-                    files.push(path);
-                }
-            }
-        }
-    }
-    if files.is_empty() {
-        let mut dirs: Vec<std::path::PathBuf> = vec![
-            "/usr/share/vulkan/icd.d".into(),
-            "/usr/local/share/vulkan/icd.d".into(),
-            "/etc/vulkan/icd.d".into(),
-        ];
-        if let Ok(xdg_data) = std::env::var("XDG_DATA_DIRS") {
-            dirs.extend(
-                xdg_data
-                    .split(':')
-                    .filter(|entry| !entry.is_empty())
-                    .map(|entry| std::path::Path::new(entry).join("vulkan/icd.d")),
-            );
-        }
-        for dir in dirs {
-            if let Ok(entries) = std::fs::read_dir(&dir) {
-                let mut found: Vec<_> = entries
-                    .flatten()
-                    .map(|entry| entry.path())
-                    .filter(|path| {
-                        path.extension().is_some_and(|extension| extension == "json")
-                    })
-                    .collect();
-                found.sort();
-                files.extend(found);
-            }
-        }
-    }
-    files
-}
-
-fn json_string_field(text: &str, key: &str) -> Option<String> {
-    let marker = format!("\"{key}\"");
-    let at = text.find(&marker)? + marker.len();
-    let rest = text.get(at..)?.trim_start().strip_prefix(':')?.trim_start();
-    let rest = rest.strip_prefix('"')?;
-    let end = rest.find('"')?;
-    Some(rest.get(..end)?.to_owned())
-}
-
-/// Probes for the Vulkan runtime without creating a window: checks the loader
-/// and reports the first ICD manifest's driver on success.
+/// Reports the software framebuffer presentation path without creating a
+/// window. The renderer is CPU RGBA and the Wayland backend copies it into a
+/// shared-memory buffer.
 pub fn probe_video() -> Result<String, String> {
     #[cfg(feature = "platform")]
     {
-        if !vulkan_loader_present() {
-            return Err(String::from(
-                "Vulkan loader (libvulkan.so.1) was not found",
-            ));
-        }
-        let Some(manifest) = vulkan_icd_files().into_iter().next() else {
-            return Err(String::from("no Vulkan ICD JSON manifest was found"));
-        };
-        let text = std::fs::read_to_string(&manifest)
-            .map_err(|error| format!("{}: {error}", manifest.display()))?;
-        let library = json_string_field(&text, "library_path")
-            .unwrap_or_else(|| String::from("unknown driver"));
-        Ok(format!("{library} ({})", manifest.display()))
+        Ok(String::from("CPU RGBA framebuffer via wl_shm"))
     }
     #[cfg(not(feature = "platform"))]
     {
         Err(String::from(
-            "built without the platform feature (use the default Vulkan build)",
+            "built without the platform feature (use the default Wayland build)",
         ))
     }
 }
@@ -1543,7 +1459,7 @@ pub fn run_with_config(app: impl App + 'static, config: WindowConfig) -> Result<
     {
         let _ = (app, config);
         Err(String::from(
-            "built without the platform feature (use the default Vulkan build)",
+            "built without the platform feature (use the default Wayland build)",
         ))
     }
 }

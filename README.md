@@ -3,15 +3,16 @@
 Pure safe Rust translation of the Chrono Trigger native decompilation,
 cross-checked against [jeff-strutb/chronotrigger](https://github.com/jeff-strutb/chronotrigger)
 (commit `367d40a22a172fa630348397a44741df9675ad70`). Linux only, Wayland only,
-Vulkan only, pure-Rust audio via `oxisound-pulse`, and no C/C++ game code or
-build dependencies. No game data is included: build `game.dat` from your own
-cartridge with the built-in converter: `chronotrigger-rs install <rom.sfc>`.
+software framebuffer presentation via `wl_shm`, pure-Rust audio via
+`oxisound-pulse`, and no C/C++ game code or build dependencies. No game data is
+included: build `game.dat` from your own cartridge with the built-in converter:
+`chronotrigger-rs install <rom.sfc>`.
 
 ## Build
 
-There is one supported build: **Vulkan on Wayland**, with touch support
-compiled in for enhanced mode. `--original` uses the same binary but disables
-touch input at runtime.
+There is one supported build: **Wayland with a software framebuffer**, with
+touch support compiled in for enhanced mode. `--original` uses the same binary
+but disables touch input at runtime.
 
 ```bash
 cargo build --release
@@ -96,9 +97,6 @@ through rules and btlgfx display composition, and presents through the Wayland
 through the battle-return flow. Enhanced pause/quick-save and movie overlays
 remain separate extras.
 
-`build.rs` checks for a Vulkan loader and ICD JSON on the host and warns when
-Vulkan is not detected on the build machine.
-
 ## Reference and scope
 
 The **default target is the original SNES game**: the certified behaviour
@@ -113,16 +111,15 @@ wide-window scenery, pause screen/quick save, PlayStation movies and neural
 movie enhancement, restored third language, touch metadata/controls, keyboard
 typing and mid-play language switching. Those live behind `src/enhanced.rs`
 and the `enhanced` ledger status; they are retained for later use but are not
-part of the SNES core target. Touch support is compiled into the single Vulkan
-build and driven by Wayland touch events in enhanced mode; `--original`
-disables touch input entirely so only keyboard/gamepad drive the original
-game.
+part of the SNES core target. Touch support is compiled into the single build
+and driven by Wayland touch events in enhanced mode; `--original` disables
+touch input entirely so only keyboard/gamepad drive the original game.
 
 - Rust 2024, `#![forbid(unsafe_code)]`, no `unwrap`/`panic` lint violations.
 - Pure-Rust Wayland client (`wayland-client` + `smithay-client-toolkit` on
   `wayland-backend`'s `rs` backend, `calloop` event loop, `wl_shm` framebuffer
   presentation) and pure-Rust XKB keymap handling (`wayland-keyboard`).
-- Vulkan loader and ICD probe, `oxisound` + `oxisound-pulse` audio over
+- CPU RGBA framebuffer, `oxisound` + `oxisound-pulse` audio over
   PulseAudio/PipeWire sockets.
 - Every repository tool is written in Rust.
 

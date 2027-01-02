@@ -65,9 +65,9 @@ active records.
 
 `src/platform` replaces nativeshvc:
 
-- `window.rs`: Wayland-only event loop and pure Vulkan loader/ICD probe
-  (the only graphics backend). The game renders into a `Framebuffer` (RGBA8);
-  the window presents it preserving the aspect ratio.
+- `window.rs`: Wayland-only event loop with software framebuffer presentation
+  through `wl_shm`. The game renders into a `Framebuffer` (RGBA8); the window
+  presents it preserving the aspect ratio.
 - `audio.rs`: pure-Rust `oxisound-pulse` output at 96,120 Hz (3 fine frames per
   native 32,040 Hz frame), mirroring `mix_fine` and the 190.5 Hz music tick.
 - `saves.rs`: `save/` beside the executable (or `CT_SAVE_DIR`), replacing

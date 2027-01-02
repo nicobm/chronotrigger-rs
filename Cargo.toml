@@ -34,17 +34,16 @@ name = "repo_guard"
 path = "tools/repo_guard.rs"
 
 [features]
-# Single supported build: Vulkan on Wayland, with touch support compiled in.
-# Enhanced mode enables touch input; `--original` disables touch at runtime.
-default = ["vulkan"]
-# Pure-Rust Wayland client (rs backend) + Vulkan wgpu video probe.
+# Single supported build: Wayland with a software framebuffer, touch support
+# compiled in. Enhanced mode enables touch input; `--original` disables touch
+# at runtime.
+default = ["platform"]
+# Pure-Rust Wayland client (rs backend) presenting the CPU framebuffer via wl_shm.
 platform = [
     "dep:smithay-client-toolkit",
     "dep:wayland-client",
     "dep:wayland-keyboard",
 ]
-# Pure Vulkan build (the only graphics backend).
-vulkan = ["platform"]
 
 [dependencies]
 wayland-client = { version = "0.31.15", default-features = false, optional = true }

@@ -7,7 +7,7 @@
   "project": "chronotrigger-rs",
   "status": "in_progress",
   "targets": ["Linux"],
-  "approach": "Faithful pure safe Rust translation of the native Chrono Trigger game written from the jeff-strutb/chronotrigger decompilation. Native 64-bit Linux, Wayland only, Vulkan only, pure-Rust oxisound-pulse audio, no SDL/X11/OpenGL/C.",
+  "approach": "Faithful pure safe Rust translation of the native Chrono Trigger game written from the jeff-strutb/chronotrigger decompilation. Native 64-bit Linux, Wayland only, software framebuffer, pure-Rust oxisound-pulse audio, no SDL/X11/Vulkan/OpenGL/C.",
   "original": {
     "region": "USA / Japan",
     "revision": "1995 Super Famicom / Super NES"
@@ -18,6 +18,6 @@
   "links": [
     { "label": "GitHub", "url": "https://github.com/nicobm/chronotrigger-rs" }
   ],
-  "tags": ["rust", "chrono-trigger", "linux", "wayland", "vulkan", "source-port"],
+  "tags": ["rust", "chrono-trigger", "linux", "wayland", "source-port"],
   "notes": "Phase 1 foundation: safe Rust 2024 crate, Wayland/wgpu/oxisound platform target, game.dat loader, typed sound tables, port ledger tooling. Users must supply their own game data; the repository includes no assets."
 }

@@ -505,7 +505,7 @@ pub fn run_startup(assets_dir: Option<&Path>) -> StartupReport {
 /// `chronotrigger-rs` command-line help.
 pub fn print_cli_help() {
     println!(
-        "{GAME_TITLE} — pure-Rust Linux/Wayland/Vulkan port\n\n\
+        "{GAME_TITLE} — pure-Rust Linux/Wayland port\n\n\
          Usage:\n  \
          chronotrigger-rs [--original] [--assets <DIR>]\n  \
          chronotrigger-rs install <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
@@ -919,9 +919,9 @@ mod tests {
                 String::from("[FAIL] Assets: game.dat — missing"),
             ],
             failures: vec![String::from("Assets"), String::from("Video")],
-            video_backend: "Vulkan",
+            video_backend: "Wayland wl_shm",
             video_adapter: None,
-            video_error: Some(String::from("adapter: no device")),
+            video_error: Some(String::from("platform backend not initialized")),
             audio_status: Err(String::from("oxisound-pulse: no server")),
             assets_path: None,
             data_ok: false,
@@ -943,7 +943,7 @@ mod tests {
         assert!(log.len() <= STARTUP_FAILURE_LOG_MAX_BYTES);
         assert!(log.contains("chronotrigger-rs startup failure diagnostics"));
         assert!(log.contains("failed_checks: Assets, Video"));
-        assert!(log.contains("init_error: adapter: no device"));
+        assert!(log.contains("init_error: platform backend not initialized"));
         assert!(log.contains("status: FAIL"));
         assert!(log.contains("config:"));
 
