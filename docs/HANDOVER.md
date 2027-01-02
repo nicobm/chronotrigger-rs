@@ -39,7 +39,7 @@ is committed.
 
 ## Current state (main branch)
 
-- **820 library tests** pass in the single Vulkan build (including 2
+- **830 library tests** pass in the single Vulkan build (including 2
   live-asset runtime tests that run when the player's own `game.dat` is
   present through `CT_ASSETS_DIR` and skip otherwise), plus 2 repo guard
   tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build

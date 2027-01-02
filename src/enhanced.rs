@@ -13,11 +13,13 @@
 
 pub use crate::btlgfx::battle_language;
 pub use crate::data::tables::touch_texts;
-pub use crate::field::{event_movies, map_rooms, map_sides};
+pub use crate::field::{event_movies, map_rooms, map_sides, touch as field_touch};
 pub use crate::input::typing;
+pub use crate::input::touch_asked;
 pub use crate::input::touch_game;
 pub use crate::movie;
 pub use crate::pause;
 pub use crate::scene::touch as scene_touch;
 pub use crate::system::quick_save;
+pub use crate::world::touch as world_touch;
 pub use crate::video::scenery;
