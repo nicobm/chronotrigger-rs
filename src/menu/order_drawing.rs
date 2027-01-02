@@ -1,6 +1,7 @@
 //! `order_drawing.c`: drawing the party's order: the windows and figures of
 //! the active members and of those who wait, and which of them can be moved.
 
+use crate::video::picture::VideoResources;
 use crate::data::tables::CHARACTERS;
 use crate::menu::bag_items::menu_copy_chosen_member;
 use crate::menu::order_moves::menu_order_settle;
@@ -184,6 +185,7 @@ pub fn menu_order_mark_fixed(
     state: &mut MenuState,
     text: &MenuTextState,
     game: &Game,
+    picture: &mut Picture,
     host: &mut dyn OrderHost,
 ) {
     const FIRST_ROW: usize = 2;
@@ -218,7 +220,7 @@ pub fn menu_order_mark_fixed(
                 .get(usize::from(of & !ORDER_FIXED))
                 .copied()
                 .unwrap_or(0);
-            host.menu_figure_light(state, text, game, character, true);
+            host.menu_figure_light(state, text, game, picture, character, true);
         }
         menu_text_rows_colour(
             state,
@@ -237,11 +239,12 @@ pub fn menu_order_mark_fixed(
     }
 }
 
-fn write_question(state: &mut MenuState, text: &MenuTextState, host: &mut dyn OrderHost) {
+fn write_question(state: &mut MenuState, text: &mut MenuTextState, game: &Game, resources: &mut VideoResources, host: &mut dyn OrderHost) {
     if text.jp {
         state.base = menu_at(0, 0, 0);
         host.menu_commands_run(
             state,
+            text,
             if text.things_taken_away {
                 crate::data::tables::enums::MenuList::OrderCannot as usize
             } else {
@@ -250,19 +253,22 @@ fn write_question(state: &mut MenuState, text: &MenuTextState, host: &mut dyn Or
         );
         return;
     }
-    host.menu_write_question(state, text);
+    host.menu_write_question(state, text, game, resources);
 }
 
 fn menu_order_draw_both(
     state: &mut MenuState,
-    text: &MenuTextState,
+    text: &mut MenuTextState,
+    game: &Game,
+    picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn OrderHost,
 ) {
     const ASKS: u8 = 0x48;
     const X: i16 = 0x20;
     const Y: i16 = 0xCA;
-    host.menu_commands_run(state, crate::data::tables::enums::MenuList::Order as usize);
-    write_question(state, text, host);
+    host.menu_commands_run(state, text, crate::data::tables::enums::MenuList::Order as usize);
+    write_question(state, text, game, resources, host);
     if let Some(asks) = state.figures.get_mut(FIGURE_SHOP) {
         *asks = MenuFigure {
             list: FIGURES_PERSONS,
@@ -272,7 +278,7 @@ fn menu_order_draw_both(
             ..MenuFigure::default()
         };
     }
-    host.menu_figure_load(state, FIGURE_SHOP as u8);
+    host.menu_figure_load(state, picture, game, FIGURE_SHOP as u8);
 }
 
 fn halve_colours(picture: &mut Picture) {
@@ -290,6 +296,7 @@ pub fn menu_order_draw(
     text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn OrderHost,
     choice_colours: &[u16],
     second_letter_colours: &[u16],
@@ -302,10 +309,11 @@ pub fn menu_order_draw(
     if text.active_members_only {
         host.menu_commands_run(
             state,
+            text,
             crate::data::tables::enums::MenuList::ActiveAlone as usize,
         );
     } else {
-        menu_order_draw_both(state, text, host);
+        menu_order_draw_both(state, text, game, picture, resources, host);
     }
     menu_colours(
         picture,
@@ -319,12 +327,12 @@ pub fn menu_order_draw(
             .get(..LETTER_COLOURS)
             .unwrap_or(&[]),
     );
-    host.menu_figure_colours(state, text, game);
+    host.menu_figure_colours(state, text, game, picture);
     halve_colours(picture);
     menu_order_list(state, text, game);
     menu_order_draw_panels(state, text, game, host);
     host.menu_figures_task_start(state);
-    menu_order_mark_fixed(state, text, game, host);
+    menu_order_mark_fixed(state, text, game, picture, host);
     menu_build_window_shading(state);
     state.lines_on = 1;
     menu_show(state, MenuPart::Layer1Text, text.jp);
@@ -370,14 +378,15 @@ pub fn menu_order_open(
     const TITLE_IN_SIGHT: i16 = 0x1F0;
     host.menu_commands_run(
         state,
+        text,
         crate::data::tables::enums::MenuList::OrderChoose as usize,
     );
     crate::menu::pad_cursor::menu_hide_sprites(picture);
     state.lines_on = 1;
     picture.layer[2].scroll_y = TITLE_IN_SIGHT;
-    host.menu_figure_colours(state, text, game);
+    host.menu_figure_colours(state, text, game, picture);
     halve_colours(picture);
-    menu_order_mark_fixed(state, text, game, host);
+    menu_order_mark_fixed(state, text, game, picture, host);
     if text.active_members_only {
         for place in 0..PARTY {
             if let Some(slot) = state.hand_places.get_mut(place) {
@@ -406,22 +415,22 @@ mod tests {
 
     struct Host;
     impl OrderHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_task_stop(&mut self, _slots: u16) {}
-        fn menu_start_order_hand(&mut self, _state: &mut MenuState) {}
+        fn menu_start_order_hand(&mut self, _state: &mut MenuState, _picture: &Picture) {}
         fn menu_list_members(&mut self, _game: &Game, _text: &mut MenuTextState) {}
         fn menu_draw_member_window(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
-        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _slot: u8, _dark: bool) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, _slot: u8) {}
+        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture, _slot: u8, _dark: bool) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture) {}
         fn menu_figures_clear(&mut self, _state: &mut MenuState) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_write_question(&mut self, _state: &mut MenuState, _text: &MenuTextState) {}
+        fn menu_write_question(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _resources: &mut VideoResources) {}
     }
 
     #[test]
@@ -441,7 +450,7 @@ mod tests {
         assert_eq!(state.order.movable_active, 0);
         assert_eq!(state.order.movable_reserve, 1);
         assert_eq!(state.order.order_places[0], ORDER_FIXED);
-        menu_order_mark_fixed(&mut state, &text, &game, &mut Host);
+        menu_order_mark_fixed(&mut state, &text, &game, &mut Picture::new(), &mut Host);
         menu_order_place_figures(&mut state, &text, &game);
         assert!(state.figures[1].there);
         let mut host = Host;
@@ -450,6 +459,7 @@ mod tests {
             &mut text,
             &game,
             &mut picture,
+            &mut resources,
             &mut host,
             &[1; 8],
             &[2; 4],

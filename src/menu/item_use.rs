@@ -1,6 +1,8 @@
 //! `item_use.c`: using an item in the menus: on whom, what it does, and what
 //! is left; and the facts of something to wear.
 
+use crate::video::picture::VideoResources;
+use crate::video::picture::Picture;
 use crate::data::format::BlockSet;
 use crate::data::tables::items::{
     FigureRaise, ItemFacts, ItemUse, FIRST_USED_ITEM, HEALS_ALL, HEALS_HP, HEALS_MP,
@@ -37,10 +39,10 @@ const TEXT_DEFENCE: u8 = 58;
 
 /// What using an item asks of the commands, help, figures and healing.
 pub trait ItemUseHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(&mut self, state: &mut MenuState, text: &mut MenuTextState, list: usize);
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
-    fn menu_help_show(&mut self, state: &mut MenuState, text: &mut MenuTextState, item: u8);
+    fn menu_help_show(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &Game, resources: &mut VideoResources, item: u8);
     fn menu_characters_hide(&mut self, state: &mut MenuState);
     fn menu_figures_task_start(&mut self, state: &mut MenuState);
     fn menu_start_all_hands(&mut self, state: &mut MenuState);
@@ -53,8 +55,9 @@ pub trait ItemUseHost {
         state: &mut MenuState,
         text: &mut MenuTextState,
         game: &mut Game,
+        picture: &mut Picture,
     ) -> Flow;
-    fn menu_show_rise(&mut self, chain: &mut FlowChain, state: &mut MenuState) -> Flow;
+    fn menu_show_rise(&mut self, chain: &mut FlowChain, state: &mut MenuState, picture: &mut Picture) -> Flow;
 }
 
 fn first_member_place(text: &MenuTextState) -> u8 {
@@ -190,7 +193,7 @@ pub fn menu_item_facts(
     menu_item_window_place(state, text);
     menu_item_wearers(text, game, item_facts);
     menu_item_strength(text, item_facts, menu_texts);
-    host.menu_commands_run(state, LIST_ITEM_FACTS);
+    host.menu_commands_run(state, text, LIST_ITEM_FACTS);
     state.lines_on |= LINE_WINDOW;
     menu_show(state, MenuPart::Layer1Lower, text.jp);
 }
@@ -235,7 +238,7 @@ pub fn menu_item_open_members(
     state.second_hand.second_hand_row = first;
     state.heal.target_first_row = first;
     state.second_hand.scroll_bar_off = true;
-    host.menu_commands_run(state, LIST_ITEM_MEMBERS);
+    host.menu_commands_run(state, text, LIST_ITEM_MEMBERS);
     host.menu_characters_hide(state);
     if let Some(figure) = state.figures.get_mut(FIGURE_ALONE) {
         figure.hidden = true;
@@ -471,6 +474,7 @@ fn item_used(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    resources: &mut VideoResources,
     item: u8,
     item_facts: &[ItemFacts],
     item_uses: &[ItemUse],
@@ -510,7 +514,7 @@ fn item_used(
         .get(usize::from(text.item_place))
         .copied()
         .unwrap_or(0);
-    host.menu_help_show(state, text, help_item);
+    host.menu_help_show(state, text, game, resources, help_item);
     menu_item_draw_members(state, text, game, host);
     left
 }
@@ -531,6 +535,8 @@ pub fn menu_item_use(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    picture: &mut Picture,
+    resources: &mut VideoResources,
     item_facts: &[ItemFacts],
     item_uses: &[ItemUse],
     item_names: &[[u8; NAME_ROW]],
@@ -590,11 +596,11 @@ pub fn menu_item_use(
         };
     }
     if at == HEALING {
-        if host.menu_heal_and_show(chain, state, text, game) == Flow::Waits {
+        if host.menu_heal_and_show(chain, state, text, game, picture) == Flow::Waits {
             return chain.leave(at, keep, flow_wait());
         }
     } else if at == RAISING {
-        if host.menu_show_rise(chain, state) == Flow::Waits {
+        if host.menu_show_rise(chain, state, picture) == Flow::Waits {
             return chain.leave(at, keep, flow_wait());
         }
         let item = keep.item;
@@ -614,6 +620,7 @@ pub fn menu_item_use(
         state,
         text,
         game,
+        resources,
         keep.item,
         item_facts,
         item_uses,
@@ -644,14 +651,14 @@ mod tests {
         buttons: u8,
     }
     impl ItemUseHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
         fn menu_read_buttons(&mut self, state: &mut MenuState) {
             state.cursor.menu_buttons = self.buttons;
         }
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _item: u8) {}
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, _item: u8) {}
         fn menu_characters_hide(&mut self, _state: &mut MenuState) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
         fn menu_start_all_hands(&mut self, _state: &mut MenuState) {}
@@ -664,10 +671,11 @@ mod tests {
             _state: &mut MenuState,
             _text: &mut MenuTextState,
             _game: &mut Game,
+            _picture: &mut Picture,
         ) -> Flow {
             flow_done()
         }
-        fn menu_show_rise(&mut self, _chain: &mut FlowChain, _state: &mut MenuState) -> Flow {
+        fn menu_show_rise(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _picture: &mut Picture) -> Flow {
             flow_done()
         }
     }
@@ -677,6 +685,7 @@ mod tests {
         let mut resources = VideoResources::new();
         let mut state = MenuState::new(&mut resources);
         let mut game = Game::default();
+        let mut picture = Picture::new();
         let mut text = MenuTextState {
             item_chosen: FIRST_USED_ITEM as u8,
             party_count: 1,
@@ -704,6 +713,8 @@ mod tests {
             &mut state,
             &mut text,
             &mut game,
+            &mut picture,
+            &mut resources,
             &item_facts,
             &item_uses,
             &names,
@@ -722,6 +733,8 @@ mod tests {
             &mut state,
             &mut text,
             &mut game,
+            &mut picture,
+            &mut resources,
             &item_facts,
             &item_uses,
             &names,

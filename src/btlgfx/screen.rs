@@ -335,6 +335,7 @@ pub struct BattleScreen {
     pub demo_ends: bool,
     pub effect_holds_figures: bool,
     pub effect_keeps_sprites: bool,
+    pub effect_no_line_wait: bool,
     pub holds_place_colours: bool,
     pub place_colours_held: bool,
 }

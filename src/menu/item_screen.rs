@@ -1,6 +1,7 @@
 //! `item_screen.c`: the item screen: opening it, its steps, and putting the
 //! bag in order.
 
+use crate::video::picture::VideoResources;
 use crate::data::format::BlockSet;
 use crate::data::tables::items::{
     ItemFacts, ItemUse, FIRST_ACCESSORY, FIRST_ARMOUR, FIRST_HELMET, FIRST_USED_ITEM,
@@ -40,19 +41,21 @@ const LIST_ITEM_SCREEN: usize = 29;
 
 /// What the item screen asks of the commands, buttons, tasks and item use.
 pub trait ItemScreenHost: ItemListHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(&mut self, state: &mut MenuState, text: &mut MenuTextState, list: usize);
     fn menu_read_buttons(&mut self, state: &mut MenuState);
-    fn menu_back_to_main(&mut self, state: &mut MenuState);
+    fn menu_back_to_main(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &mut Game, picture: &mut Picture);
     fn menu_start_bag_hand(&mut self, state: &mut MenuState);
     fn menu_task_stop(&mut self, slots: u16);
     fn menu_start_scroll_bar(&mut self, state: &mut MenuState);
-    fn menu_figure_colours(&mut self, state: &mut MenuState);
+    fn menu_figure_colours(&mut self, state: &mut MenuState, picture: &mut Picture, game: &Game);
     fn menu_item_use(
         &mut self,
         chain: &mut FlowChain,
         state: &mut MenuState,
         text: &mut MenuTextState,
         game: &mut Game,
+        picture: &mut Picture,
+        resources: &mut VideoResources,
     ) -> Flow;
     fn menu_item_facts(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &Game);
 }
@@ -90,7 +93,7 @@ pub fn menu_items_show_panel(
     const HELP_ROW: usize = 2;
     const HELP_ROWS: usize = 8;
     const FRONT_SCROLL: i16 = 1;
-    host.menu_commands_run(state, LIST_ITEM_PANEL);
+    host.menu_commands_run(state, text, LIST_ITEM_PANEL);
     text.letter_look = 0;
     text.help_text_anew = true;
     menu_colours(
@@ -153,7 +156,7 @@ pub fn menu_items_open(
     const BAR_COLUMN: u8 = 0xE8;
     const BAR_LINE: u8 = 0x50;
     menu_hide_bag(game, text);
-    host.menu_commands_run(state, LIST_ITEM_SCREEN);
+    host.menu_commands_run(state, text, LIST_ITEM_SCREEN);
     menu_shifts_off(state, SHIFTS_THIRD, false);
     menu_shifts_off(state, SHIFTS_THIRD, true);
     text.letter_look = 0;
@@ -172,7 +175,7 @@ pub fn menu_items_open(
     state.second_hand.scroll_bar_position = text.bag_scroll;
     host.menu_start_scroll_bar(state);
     state.cursor.menu_cursor = text.bag_cursor;
-    host.menu_figure_colours(state);
+    host.menu_figure_colours(state, picture, game);
     state.lines_on = LINES_OF_SCREEN;
     menu_show(state, MenuPart::Layer2, text.jp);
     menu_cursor_show(state, picture);
@@ -198,6 +201,8 @@ pub fn menu_items_begin(
 pub fn menu_items_choose_action(
     state: &mut MenuState,
     text: &mut MenuTextState,
+    game: &mut Game,
+    picture: &mut Picture,
     host: &mut dyn ItemScreenHost,
 ) -> Flow {
     host.menu_read_buttons(state);
@@ -212,7 +217,7 @@ pub fn menu_items_choose_action(
             state.menu_step = SORT;
         }
     } else if state.cursor.menu_buttons & MENU_CANCEL != 0 {
-        host.menu_back_to_main(state);
+        host.menu_back_to_main(state, text, game, picture);
     } else if state.cursor.menu_cursor != state.cursor.cursor_before {
         host.menu_cursor_sound(state);
     }
@@ -227,6 +232,7 @@ pub fn menu_items_choose_first(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     item_facts: &[ItemFacts],
     item_uses: &[ItemUse],
     item_names: &[[u8; NAME_ROW]],
@@ -253,7 +259,7 @@ pub fn menu_items_choose_first(
             state.second_hand.scroll_bar_off = true;
             state.cursor.menu_cursor = use_place(text);
             text.help_text_anew = true;
-            host.menu_help_show(state, text, 0);
+            host.menu_help_show(state, text, game, resources, 0);
             return chain.leave(at, keep, flow_done());
         }
         at = MOVING;
@@ -264,6 +270,7 @@ pub fn menu_items_choose_first(
             state,
             text,
             game,
+            resources,
             item_facts,
             item_uses,
             item_names,
@@ -303,6 +310,8 @@ pub fn menu_items_choose_second(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    picture: &mut Picture,
+    resources: &mut VideoResources,
     item_facts: &[ItemFacts],
     item_uses: &[ItemUse],
     item_names: &[[u8; NAME_ROW]],
@@ -359,6 +368,7 @@ pub fn menu_items_choose_second(
             state,
             text,
             game,
+            resources,
             item_facts,
             item_uses,
             item_names,
@@ -372,7 +382,7 @@ pub fn menu_items_choose_second(
         }
     }
     if active && at == USING {
-        if host.menu_item_use(chain, state, text, game) == Flow::Waits {
+        if host.menu_item_use(chain, state, text, game, picture, resources) == Flow::Waits {
             waits = true;
         } else {
             back_to_first(state, host);
@@ -523,7 +533,7 @@ mod tests {
     }
     impl ItemListHost for Host {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, item: u8) {
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, item: u8) {
             self.helps.push(item);
         }
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool {
@@ -531,23 +541,25 @@ mod tests {
         }
     }
     impl ItemScreenHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
         fn menu_read_buttons(&mut self, state: &mut MenuState) {
             state.cursor.menu_buttons = MENU_CONFIRM;
         }
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_start_bag_hand(&mut self, _state: &mut MenuState) {}
         fn menu_task_stop(&mut self, _slots: u16) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game) {}
         fn menu_item_use(
             &mut self,
             _chain: &mut FlowChain,
             _state: &mut MenuState,
             _text: &mut MenuTextState,
             _game: &mut Game,
+            _picture: &mut Picture,
+            _resources: &mut VideoResources,
         ) -> Flow {
             flow_done()
         }
@@ -602,6 +614,7 @@ mod tests {
             &mut state,
             &mut text,
             &game,
+            &mut resources,
             &item_facts,
             &item_uses,
             &item_names,

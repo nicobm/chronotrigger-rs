@@ -20,7 +20,7 @@ use crate::menu::{
 };
 use crate::system::flow::{flow_done, flow_wait, Flow, FlowChain};
 use crate::system::game::Game;
-use crate::video::picture::{Picture, SHOW_2};
+use crate::video::picture::{Picture, SHOW_2, VideoResources};
 
 pub const EQUIPMENT_PLACES: u8 = 4;
 pub const EQUIPMENT_ROWS: u8 = 8;
@@ -107,7 +107,7 @@ pub fn menu_equip_open_places(
     host: &mut dyn EquipHost,
 ) {
     const LINES_OPEN: u8 = 0x45;
-    host.menu_commands_run(state, crate::data::tables::enums::MenuList::EquipPlaces as usize);
+    host.menu_commands_run(state, text, crate::data::tables::enums::MenuList::EquipPlaces as usize);
     for n in 0..(PLACES + ROWS) {
         if let (Some(slot), Some(place)) = (
             state.equip_choice.places_kept.get_mut(n),
@@ -211,6 +211,7 @@ pub fn menu_equip_open_list(
     text: &mut MenuTextState,
     game: &Game,
     _picture: &mut Picture,
+    resources: &mut VideoResources,
     tables: &EquipTables<'_>,
     host: &mut dyn EquipHost,
 ) -> Flow {
@@ -223,7 +224,7 @@ pub fn menu_equip_open_list(
     let flow = loop {
         match at {
             WINDOW_COMES => {
-                if crate::menu::equip_opening::menu_equip_list_in(chain, state, host) == Flow::Waits {
+                if crate::menu::equip_opening::menu_equip_list_in(chain, state, text, host) == Flow::Waits {
                     return chain.leave(at, keep, flow_wait());
                 }
                 at = OPEN;
@@ -231,6 +232,7 @@ pub fn menu_equip_open_list(
             OPEN => {
                 host.menu_commands_run(
                     state,
+                    text,
                     crate::data::tables::enums::MenuList::EquipList as usize,
                 );
                 menu_show(state, MenuPart::Layer2Screen, text.jp);
@@ -241,7 +243,7 @@ pub fn menu_equip_open_list(
                     line.runs = state.slide_table;
                 }
                 let first = text.wearable_items.first().copied().unwrap_or(0);
-                host.menu_help_show(state, text, first);
+                host.menu_help_show(state, text, game, resources, first);
                 state.lines_on = LINES_OPEN;
                 menu_equip_hand_places(state, text, true);
                 state.cursor.menu_cursor = PLACES as u8;
@@ -358,6 +360,7 @@ pub fn menu_equip_try_item(
     text: &mut MenuTextState,
     game: &mut Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     tables: &EquipTables<'_>,
     host: &mut dyn EquipHost,
 ) {
@@ -371,7 +374,7 @@ pub fn menu_equip_try_item(
         *worn = item;
     }
     menu_equip_compare(state, text, game, picture, tables, host);
-    host.menu_help_show(state, text, item);
+    host.menu_help_show(state, text, game, resources, item);
 }
 
 fn look_of_change(now: u32, before: u32) -> u8 {
@@ -446,6 +449,7 @@ pub fn menu_equip_compare(
     );
     host.menu_commands_run(
         state,
+        text,
         crate::data::tables::enums::MenuList::EquipCompared as usize,
     );
     menu_show(state, MenuPart::Layer1Text, text.jp);
@@ -463,15 +467,15 @@ mod tests {
 
     struct Host;
     impl EquipHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
         fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_task_stop(&mut self, _slots: u16) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _item: u8) {}
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, _item: u8) {}
         fn menu_show_face(&mut self, _state: &mut MenuState, _picture: &mut Picture, _at: u16, _character: u8, _palette: u8) {}
     }
 

@@ -89,6 +89,7 @@ impl BattleState {
         host: &mut dyn BattleHost,
         tables: &BattleTables<'_>,
         draw: BattleDraw<'_>,
+        game: &crate::system::game::Game,
     ) -> Flow {
         const START: u16 = 0;
         const TARGETS: u16 = 1;
@@ -114,7 +115,7 @@ impl BattleState {
                     at = TARGETS;
                 }
                 TARGETS => {
-                    if self.battle_choose_action_targets(chain, host, tables, draw) == Flow::Waits {
+                    if self.battle_choose_action_targets(chain, host, game, tables, draw) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     if self.action_failed {
@@ -129,7 +130,7 @@ impl BattleState {
                 }
                 SPEAKS => {
                     if action.line != 0
-                        && host.battle_gfx_enemy_speech(self, action.line) == Flow::Waits
+                        && host.battle_gfx_enemy_speech(self, game, action.line) == Flow::Waits
                     {
                         break 'flow flow_wait();
                     }
@@ -162,10 +163,10 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             Flow::Done
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, state: &mut BattleState) {
@@ -224,7 +225,7 @@ mod tests {
         let mut host = Host;
         state.enemy_turns[0].target = 0;
         assert_eq!(
-            state.battle_script_technique(&technique, &mut chain, &mut host, &tables, draw),
+            state.battle_script_technique(&technique, &mut chain, &mut host, &tables, draw, &crate::system::game::Game::default()),
             Flow::Done
         );
         assert_eq!(state.turn_kind, ACTION_TECHNIQUE);

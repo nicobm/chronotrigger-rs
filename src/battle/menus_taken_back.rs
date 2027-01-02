@@ -70,10 +70,10 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             Flow::Done
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, _state: &mut BattleState) {}

@@ -10,9 +10,9 @@ use crate::btlgfx::battle_state::{
 use crate::btlgfx::effect_waits::{
     MenuStepHost, SoundHost, battle_gfx_play_sound, battle_gfx_wait_frames,
 };
-use crate::btlgfx::figures::SpecialEnemy;
-use crate::btlgfx::screen::{BattleScreen, EffectState, LivingScene};
-use crate::btlgfx::scripts::ScriptState;
+use crate::btlgfx::screen::BattleScreen;
+use crate::runtime::battle::BattleGfxState;
+use std::ops::{Deref, DerefMut};
 use crate::sound::{
     SOUND_FULL, SOUND_MIDDLE, SOUND_SONG, SOUND_SONG_VOLUME, SOUND_VOLUME,
 };
@@ -32,25 +32,41 @@ const AT_REST_BELOW: u8 = 2;
 
 /// What ending a battle asks of the rest of the display.
 pub trait BattleScreenEndHost: MenuStepHost {
-    fn restore_layers(&mut self, flow: &mut FlowChain) -> Flow;
-    fn load_screen_effect(&mut self, effect: u8, flow: &mut FlowChain) -> Flow;
-    fn start_effect_scripts(&mut self);
-    fn screen_work(&mut self, flow: &mut FlowChain) -> Flow;
+    fn restore_layers(&mut self, gfx: &mut BattleGfxState, flow: &mut FlowChain) -> Flow;
+    fn load_screen_effect(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        effect: u8,
+        flow: &mut FlowChain,
+    ) -> Flow;
+    fn start_effect_scripts(&mut self, gfx: &mut BattleGfxState);
+    fn screen_work(&mut self, gfx: &mut BattleGfxState, flow: &mut FlowChain) -> Flow;
     fn sound_fade_left(&mut self) -> bool;
-    fn field_music_back(&mut self);
+    fn field_music_back(&mut self, game: &crate::system::game::Game, request: &BattleRequest);
 }
 
 /// The state and tables that ending a battle needs.
 pub struct BattleScreenEndContext<'a> {
-    pub screen: &'a mut BattleScreen,
-    pub effect: &'a mut EffectState,
-    pub living_scene: &'a mut LivingScene,
+    pub gfx: &'a mut BattleGfxState,
+    pub game: &'a crate::system::game::Game,
     pub request: &'a mut BattleRequest,
-    pub script: &'a ScriptState,
-    pub special_enemy: &'a mut SpecialEnemy,
     pub won: bool,
     pub sound: &'a mut dyn SoundHost,
     pub host: &'a mut dyn BattleScreenEndHost,
+}
+
+impl Deref for BattleScreenEndContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for BattleScreenEndContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// `BattleGfxScreenLive`: the battle's whole work is done from the next
@@ -196,11 +212,11 @@ fn battle_gfx_start_ending(
                 at = LOADS;
             }
             LOADS => {
-                if context.host.load_screen_effect(effect, flow) == Flow::Waits {
+                if context.host.load_screen_effect(context.gfx, effect, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 context.effect.running = false;
-                context.host.start_effect_scripts();
+                context.host.start_effect_scripts(context.gfx);
                 context.effect.running = true;
                 break flow_done();
             }
@@ -224,8 +240,8 @@ fn battle_gfx_ending_without_enemy(
     let result = loop {
         match at {
             ENEMY_GOES => {
-                context.special_enemy.kind = 0;
-                context.special_enemy.ends = false;
+                context.gfx.figures.special_enemy.kind = 0;
+                context.gfx.figures.special_enemy.ends = false;
                 at = SILENCE;
             }
             SILENCE => {
@@ -273,7 +289,7 @@ fn battle_gfx_wait_for_scenery(
             flow_wait()
         }
         WORK => {
-            if context.host.screen_work(flow) == Flow::Waits {
+            if context.host.screen_work(context.gfx, flow) == Flow::Waits {
                 Flow::Waits
             } else if context.living_scene.step >= AT_REST_BELOW
                 || context.living_scene.moving
@@ -388,7 +404,7 @@ pub fn battle_gfx_end_battle(
                 };
             }
             LAYERS_BACK => {
-                if context.host.restore_layers(flow) == Flow::Waits {
+                if context.host.restore_layers(context.gfx, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 at = MUSIC;
@@ -408,12 +424,12 @@ pub fn battle_gfx_end_battle(
                 at = WINDOWS;
             }
             WINDOWS => {
-                battle_gfx_close_windows(context.screen);
+                battle_gfx_close_windows(&mut context.gfx.screen);
                 at = CLOSING;
                 break flow_wait();
             }
             CLOSING => {
-                if !battle_gfx_windows_stand_still(context.screen) {
+                if !battle_gfx_windows_stand_still(&context.gfx.screen) {
                     break flow_wait();
                 }
                 context.screen.layout = LAYOUT_NO_WINDOWS;
@@ -456,7 +472,7 @@ pub fn battle_gfx_end_battle(
                     break flow_wait();
                 }
                 context.request.scene_marks = 0;
-                context.host.field_music_back();
+                context.host.field_music_back(context.game, context.request);
                 at = OVER;
                 break flow_wait();
             }
@@ -473,11 +489,9 @@ pub const SOUND_WINDOW_ORDER: u8 = SOUND_WINDOWS;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::figures::SpecialEnemy;
-    use crate::btlgfx::screen::{BattleScreen, EffectState, LivingScene};
-    use crate::btlgfx::scripts::ScriptState;
+    use crate::btlgfx::screen::BattleScreen;
 
-    use crate::system::game::BattleRequest;
+    use crate::system::game::{BattleRequest, Game};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -500,24 +514,29 @@ mod tests {
     }
 
     impl BattleScreenEndHost for SharedHost {
-        fn restore_layers(&mut self, _flow: &mut FlowChain) -> Flow {
+        fn restore_layers(&mut self, _gfx: &mut BattleGfxState, _flow: &mut FlowChain) -> Flow {
             self.0.borrow_mut().restores += 1;
             Flow::Done
         }
-        fn load_screen_effect(&mut self, effect: u8, _flow: &mut FlowChain) -> Flow {
+        fn load_screen_effect(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            effect: u8,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().loads.push(effect);
             Flow::Done
         }
-        fn start_effect_scripts(&mut self) {
+        fn start_effect_scripts(&mut self, _gfx: &mut BattleGfxState) {
             self.0.borrow_mut().starts += 1;
         }
-        fn screen_work(&mut self, _flow: &mut FlowChain) -> Flow {
+        fn screen_work(&mut self, _gfx: &mut BattleGfxState, _flow: &mut FlowChain) -> Flow {
             Flow::Done
         }
         fn sound_fade_left(&mut self) -> bool {
             self.0.borrow().fade_left
         }
-        fn field_music_back(&mut self) {
+        fn field_music_back(&mut self, _game: &Game, _request: &BattleRequest) {
             self.0.borrow_mut().field_music += 1;
         }
     }
@@ -567,27 +586,24 @@ mod tests {
         battle_gfx_screen_live(&mut screen);
         assert_eq!(screen.stage, STAGE_WHOLE);
 
-        let mut effect = EffectState::default();
-        let mut living = LivingScene::default();
         let mut request = BattleRequest {
             scene_marks: SCENE_SONG_ENDS,
             options: BATTLE_MUSIC_PLAYS_ON,
             ..BattleRequest::default()
         };
-        let script = ScriptState::default();
-        let mut special = SpecialEnemy::default();
+        let game = Game::default();
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        gfx.screen = screen;
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
         let shared_sound = Rc::new(RefCell::new(Sound::default()));
         let mut sound = SharedSound(Rc::clone(&shared_sound));
         shared_sound.borrow_mut().requests.clear();
         let mut context = BattleScreenEndContext {
-            screen: &mut screen,
-            effect: &mut effect,
-            living_scene: &mut living,
+            gfx: &mut gfx,
+            game: &game,
             request: &mut request,
-            script: &script,
-            special_enemy: &mut special,
             won: true,
             sound: &mut sound,
             host: &mut host,
@@ -595,7 +611,7 @@ mod tests {
         let mut flow = FlowChain::new();
         let mut frames = 0;
         while battle_gfx_end_battle(&mut context, &mut flow) == Flow::Waits && frames < 500 {
-            battle_gfx_move_windows(context.screen);
+            battle_gfx_move_windows(&mut context.gfx.screen);
             frames += 1;
         }
         assert!(frames > 15);

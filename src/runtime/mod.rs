@@ -13,6 +13,7 @@ use crate::runtime::audio::RuntimeAudio;
 
 pub mod app;
 pub mod audio;
+pub mod battle;
 pub mod field_host;
 pub mod field_loop;
 pub mod field_run;
@@ -22,6 +23,7 @@ pub mod scene;
 use std::time::Instant;
 
 use crate::battle::state::BattleState;
+use crate::runtime::battle::BattleGfxState;
 use crate::data::tables::field::{
     FieldFiguresTables, FieldMovingTables, FieldPlacesTables, FieldScreenTables,
     FieldScriptsTables, FieldSidesTables,
@@ -180,6 +182,7 @@ pub struct GameRuntime {
     pub menu_tasks: MenuTasksState,
     pub menu_text: MenuTextState,
     pub battle: BattleState,
+    pub battle_gfx: BattleGfxState,
     pub pause: PauseState,
     pub movie_shown: MovieShown,
     pub movie_stream: MovieStream,
@@ -212,6 +215,7 @@ impl GameRuntime {
         let tunnel_picture = TunnelPicture::new(&mut resources);
         let scene_video = SceneVideo::new(&mut resources);
         let menu = MenuState::new(&mut resources);
+        let battle_gfx = BattleGfxState::new(&mut resources);
         state.game.resources = resources;
         Self {
             state,
@@ -234,6 +238,7 @@ impl GameRuntime {
             menu_tasks: MenuTasksState::default(),
             menu_text: MenuTextState::default(),
             battle: BattleState::default(),
+            battle_gfx,
             pause: PauseState::new(),
             movie_shown: MovieShown::default(),
             movie_stream: MovieStream::new(),

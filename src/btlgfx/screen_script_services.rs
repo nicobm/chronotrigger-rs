@@ -22,8 +22,9 @@ use crate::btlgfx::screen_line_waves::{
 use crate::btlgfx::scripts::ScriptState;
 use crate::btlgfx::ways::Point;
 use crate::btlgfx::window_effects::{
-    battle_gfx_fill_windows, battle_gfx_screen_cross_bar, battle_gfx_screen_keep_points,
-    battle_gfx_screen_middle_band, battle_gfx_screen_narrow_band,
+    battle_gfx_echo_window, battle_gfx_fill_windows, battle_gfx_screen_cross_bar,
+    battle_gfx_screen_keep_points, battle_gfx_screen_middle_band,
+    battle_gfx_screen_mirror_window, battle_gfx_screen_narrow_band,
     battle_gfx_screen_swing_beam,
 };
 use crate::btlgfx::window_table_copies::battle_gfx_repeat_window;
@@ -56,6 +57,78 @@ pub struct ServicesContext<'a> {
 
 fn operand(operands: &[u8], at: usize) -> u8 {
     operands.get(at).copied().unwrap_or(0)
+}
+
+/// `BattleGfxScreenColorStage`: chooses the stage of the background colours
+/// that change during a battle.
+pub fn battle_gfx_screen_color_stage(
+    context: &mut ServicesContext<'_>,
+    operands: &[u8],
+) {
+    context.living_scene.order = operand(operands, 0);
+}
+
+/// `BattleGfxScreenNoLineWait`: turns off the wait for raster line 64
+/// before the effect's work, or turns it on again.
+pub fn battle_gfx_screen_no_line_wait(
+    context: &mut ServicesContext<'_>,
+    operands: &[u8],
+) {
+    context.screen.effect_no_line_wait = operand(operands, 0) != 0;
+}
+
+/// `BattleGfxScreenSavePositions`: remembers where the two turning lines of
+/// the script stand, in one of four places.
+pub fn battle_gfx_screen_save_positions(
+    context: &mut ServicesContext<'_>,
+    operands: &[u8],
+) {
+    let slot = usize::from(operand(operands, 0)) % 4;
+    if let Some(own) = context.scripts.get_mut(context.own_index)
+        && let Some(saved) = own.kept_ends.get_mut(slot)
+    {
+        *saved = own.line_ends;
+    }
+}
+
+/// `BattleGfxScreenLoadPositions`: puts the two turning lines back where
+/// they were remembered.
+pub fn battle_gfx_screen_load_positions(
+    context: &mut ServicesContext<'_>,
+    operands: &[u8],
+) {
+    let slot = usize::from(operand(operands, 0)) % 4;
+    if let Some(own) = context.scripts.get_mut(context.own_index)
+        && let Some(saved) = own.kept_ends.get(slot).copied()
+    {
+        own.line_ends = saved;
+    }
+}
+
+/// `BattleGfxScreenEchoWindow`: gives the second window the shape the first
+/// one had a frame ago.
+pub fn battle_gfx_screen_echo_window(
+    context: &mut ServicesContext<'_>,
+    _operands: &[u8],
+) {
+    battle_gfx_echo_window(context.windows);
+}
+
+/// `BattleGfxScreenEchoWindowOpposite`: the same, turned left for right.
+pub fn battle_gfx_screen_echo_window_opposite(
+    context: &mut ServicesContext<'_>,
+    operands: &[u8],
+) {
+    battle_gfx_screen_mirror_window(context.windows, operands);
+}
+
+/// `BattleGfxScreenWaitLine`: waits until the picture is drawn down to a
+/// line. This port's frame-based renderer applies an effect script's changes
+/// to the frame as a whole; there is no mid-frame raster to wait for.
+pub fn battle_gfx_screen_wait_line(
+    _context: &mut ServicesContext<'_>,
+    _operands: &[u8],
+) {
 }
 
 /// `BattleGfxScreenLayout`: asks for another layout of the screen.

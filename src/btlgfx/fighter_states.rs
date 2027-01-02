@@ -5,13 +5,13 @@ use crate::btlgfx::battle_palettes::SPRITE_COLOURS;
 use crate::btlgfx::battle_state::{
     MARK_NEAR_DEATH, ROW_AILMENTS, ROW_FALLEN, STATE_ASLEEP, STATE_FALLEN, FightersState,
 };
-use crate::btlgfx::figures::{
-    FIGHTER_NONE, FIGHTERS, FIRST_ENEMY, FigureMotionState, FigurePicture, MEMBERS,
-};
+use crate::btlgfx::figures::{FIGHTER_NONE, FIGHTERS, FIRST_ENEMY, FigureMotionState, MEMBERS};
 use crate::btlgfx::numbers::{battle_gfx_angle_between, battle_gfx_facing_of};
-use crate::btlgfx::ways::{Point, WaysData, WaysState, mover_place};
+use crate::btlgfx::ways::{Point, WaysData, mover_place};
 use crate::data::tables::battle_gfx::{STATE_LOOK_ROWS, StateLook};
 use crate::data::tables::field::FIGURE_COLOURS;
+use crate::runtime::battle::BattleGfxState;
+use std::ops::{Deref, DerefMut};
 
 const STEP_ANEW: u8 = 0xFF;
 const STATE_LOOKS: usize = 15;
@@ -26,15 +26,18 @@ const FIRST_GEAR_ROW: usize = 8;
 
 /// What showing fighters' states asks of the rest of the battle.
 pub trait FighterStatesHost {
-    fn nearest_enemy(&mut self, member: usize) -> u8;
+    fn nearest_enemy(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        fighters: &FightersState,
+        member: usize,
+    ) -> u8;
 }
 
 /// The state and tables that showing fighter states needs.
 pub struct FighterStatesContext<'a> {
-    pub figures: &'a mut FigureMotionState,
-    pub pictures: &'a [FigurePicture; FIGHTERS],
+    pub gfx: &'a mut BattleGfxState,
     pub fighters: &'a FightersState,
-    pub ways: &'a mut WaysState,
     pub data: &'a WaysData<'a>,
     pub state_looks: &'a [StateLook],
     pub state_figure_colours: &'a [u16],
@@ -43,6 +46,20 @@ pub struct FighterStatesContext<'a> {
     pub shown_colours: &'a mut [u16],
     pub no_escape: bool,
     pub host: &'a mut dyn FighterStatesHost,
+}
+
+impl Deref for FighterStatesContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for FighterStatesContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 fn has_fallen(context: &FighterStatesContext<'_>, fighter: usize) -> bool {
@@ -76,7 +93,7 @@ pub fn battle_gfx_face_enemy(context: &mut FighterStatesContext<'_>, member: u8)
     {
         return false;
     }
-    let nearest = context.host.nearest_enemy(member_usize);
+    let nearest = context.host.nearest_enemy(context.gfx, context.fighters, member_usize);
     if nearest == FIGHTER_NONE {
         return false;
     }
@@ -166,7 +183,7 @@ fn shows_weakness(context: &FighterStatesContext<'_>, fighter: usize) -> bool {
 /// `BattleGfxFindPose`: finds the pose and the way of showing that a
 /// fighter's state asks for.
 pub fn battle_gfx_find_pose(context: &mut FighterStatesContext<'_>, fighter: usize) -> u8 {
-    let falls = falls_now(context.figures, fighter);
+    let falls = falls_now(&context.gfx.figures, fighter);
     if let Some(slot) = context.figures.look_wanted.get_mut(fighter) {
         *slot = STATE_LOOK_NONE;
     }
@@ -174,7 +191,7 @@ pub fn battle_gfx_find_pose(context: &mut FighterStatesContext<'_>, fighter: usi
         if let Some(slot) = context.figures.is_out.get_mut(fighter) {
             *slot = true;
         }
-        begin_pose_anew(context.figures, fighter);
+        begin_pose_anew(&mut context.gfx.figures, fighter);
     }
     for (n, way) in context.state_looks.iter().take(STATE_LOOK_ROWS).enumerate() {
         let row = usize::from(way.row);
@@ -197,7 +214,7 @@ pub fn battle_gfx_find_pose(context: &mut FighterStatesContext<'_>, fighter: usi
                 .copied()
                 .unwrap_or(STATE_LOOK_NONE);
             if way.look != shown {
-                begin_pose_anew(context.figures, fighter);
+                begin_pose_anew(&mut context.gfx.figures, fighter);
             }
         }
         return if way.pose == POSE_OWN {
@@ -210,7 +227,7 @@ pub fn battle_gfx_find_pose(context: &mut FighterStatesContext<'_>, fighter: usi
         if let Some(slot) = context.figures.look_wanted.get_mut(fighter) {
             *slot = STATE_LOOK_WEAK;
         }
-        begin_pose_anew(context.figures, fighter);
+        begin_pose_anew(&mut context.gfx.figures, fighter);
         return POSE_WEAK;
     }
     if fighter < MEMBERS
@@ -339,7 +356,7 @@ pub fn battle_gfx_show_state(context: &mut FighterStatesContext<'_>, fighter: us
         *slot = 0;
     }
     if !has_fallen(context, fighter)
-        && !falls_now(context.figures, fighter)
+        && !falls_now(&context.gfx.figures, fighter)
         && let Some(slot) = context.figures.is_out.get_mut(fighter)
     {
         *slot = false;
@@ -408,7 +425,7 @@ pub fn state_shows_not_figure(figures: &mut FigureMotionState, fighter: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::figures::{MemberFigure, FigureMotionState};
+    use crate::btlgfx::figures::MemberFigure;
     use crate::btlgfx::ways::Mover;
     use crate::data::tables::field::QUARTER_STEPS;
 
@@ -418,29 +435,28 @@ mod tests {
     }
 
     impl FighterStatesHost for Host {
-        fn nearest_enemy(&mut self, _member: usize) -> u8 {
+        fn nearest_enemy(&mut self, _gfx: &mut BattleGfxState, _fighters: &FightersState, _member: usize) -> u8 {
             self.nearest
         }
     }
 
     #[test]
     fn poses_marks_colours_and_facing_follow_state() {
-        let mut figures = FigureMotionState::default();
-        figures.present[0] = true;
-        figures.present[3] = true;
-        figures.member_figures[0] = MemberFigure::default();
-        let pictures = [FigurePicture::default(); FIGHTERS];
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        gfx.figures.present[0] = true;
+        gfx.figures.present[3] = true;
+        gfx.figures.member_figures[0] = MemberFigure::default();
         let mut fighters = FightersState::default();
         fighters.fighters[0].hp = 10;
         fighters.fighters[0].marks = MARK_NEAR_DEATH;
-        let mut ways = WaysState::default();
-        ways.movers[0] = Mover {
+        gfx.ways.movers[0] = Mover {
             x: 20,
             y: 20,
             facing: crate::btlgfx::ways::Facing::Down,
             ..Mover::default()
         };
-        ways.movers[3] = Mover {
+        gfx.ways.movers[3] = Mover {
             x: 80,
             y: 20,
             ..Mover::default()
@@ -460,10 +476,8 @@ mod tests {
         let mark_frames = vec![2u8; 7];
         let mut host = Host { nearest: 3 };
         let mut context = FighterStatesContext {
-            figures: &mut figures,
-            pictures: &pictures,
+            gfx: &mut gfx,
             fighters: &fighters,
-            ways: &mut ways,
             data: &data,
             state_looks: &looks,
             state_figure_colours: &state_colours,
@@ -487,6 +501,6 @@ mod tests {
         battle_gfx_check_states(&mut context);
         assert!(context.figures.states_round_done);
         assert_eq!(usize::from(context.figures.state_turn), FIRST_ENEMY);
-        state_shows_not_figure(context.figures, 0);
+        state_shows_not_figure(&mut context.gfx.figures, 0);
     }
 }

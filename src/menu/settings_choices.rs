@@ -1,6 +1,7 @@
 //! `settings_choices.c`: the settings themselves: what each line of the
 //! settings screen changes, and how the choices are shown.
 
+use crate::video::picture::VideoResources;
 use crate::data::tables::CHARACTERS;
 use crate::data::tables::menus::HandPlace;
 use crate::menu::button_setting::{
@@ -21,6 +22,7 @@ use crate::menu::{
 };
 use crate::system::game::{Game, Settings};
 use crate::video::lines::Cell;
+use crate::video::picture::Picture;
 
 const CHOICES: u8 = 8;
 const DULL_CHOICE: u8 = 3 * LOOK_FIRST_PALETTE;
@@ -160,6 +162,8 @@ fn menu_setting_window_colour(
     state: &mut MenuState,
     text: &MenuTextState,
     game: &mut Game,
+    picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn SettingsHost,
 ) {
     if state.settings.colour_chosen {
@@ -167,7 +171,7 @@ fn menu_setting_window_colour(
         if menu_setting_one_of_eight(state, host, &mut design) {
             game.settings.window_design = design;
             menu_settings_mark_numbers(state, game);
-            host.menu_settings_load_window(state, text, game);
+            host.menu_settings_load_window(state, text, game, resources, picture);
         }
     }
     if state.cursor.menu_buttons & (MENU_CONFIRM | MENU_CANCEL) != 0 {
@@ -185,6 +189,8 @@ pub fn menu_settings_line(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn SettingsHost,
     can_change: bool,
 ) {
@@ -230,7 +236,7 @@ pub fn menu_settings_line(
             }
         }
         PLACE_SPEEDS => menu_setting_speeds(state),
-        PLACE_WINDOW_COLOUR => menu_setting_window_colour(state, text, game, host),
+        PLACE_WINDOW_COLOUR => menu_setting_window_colour(state, text, game, picture, resources, host),
         PLACE_GAUGE => menu_setting_gauge(state, game),
         PLACE_OWN_BUTTONS => menu_setting_buttons(state, text, game, can_change),
         PLACE_HELP_WINDOW => {
@@ -438,14 +444,14 @@ mod tests {
         loads: usize,
     }
     impl SettingsHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_setting_text_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState) {
             self.texts += 1;
         }
-        fn menu_settings_load_window(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {
+        fn menu_settings_load_window(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _resources: &mut VideoResources, _picture: &mut Picture) {
             self.loads += 1;
         }
         fn menu_sound_mono(&mut self, _state: &mut MenuState, mono: bool) {
@@ -470,7 +476,7 @@ mod tests {
         state.settings.settings_line = PLACE_SOUND;
         state.cursor.menu_cursor = PLACE_SOUND;
         state.cursor.menu_buttons = MENU_CONFIRM;
-        menu_settings_line(&mut state, &mut text, &mut game, &mut host, true);
+        menu_settings_line(&mut state, &mut text, &mut game, &mut Picture::new(), &mut VideoResources::new(), &mut host, true);
         assert!(game.settings.mono);
         assert_eq!(host.sounds, vec![true]);
         assert_eq!(host.texts, 1);
@@ -480,7 +486,7 @@ mod tests {
         state.cursor.menu_buttons = 0;
         state.cursor.pressed_directions = PRESSED_RIGHT;
         let before = game.settings.window_design;
-        menu_settings_line(&mut state, &mut text, &mut game, &mut host, true);
+        menu_settings_line(&mut state, &mut text, &mut game, &mut Picture::new(), &mut VideoResources::new(), &mut host, true);
         assert_eq!(game.settings.window_design, (before + 1) % 8);
         assert_eq!(host.loads, 1);
     }

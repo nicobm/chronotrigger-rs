@@ -235,6 +235,24 @@ pub fn battle_gfx_screen_window_logic_sprites(
     join_windows(context, LAYER_SPRITES, 2, operand(operands, 0));
 }
 
+/// `BattleGfxScreenSubLayers`: sets the layers of the second screen, which
+/// are mixed in.
+pub fn battle_gfx_screen_sub_layers(
+    context: &mut LayerScriptContext<'_>,
+    operands: &[u8],
+) {
+    context.look.battle_look.sub = allowed(context.look, operand(operands, 0));
+}
+
+/// `BattleGfxScreenMainWindowLayers`: sets on which layers of the main
+/// screen windows act.
+pub fn battle_gfx_screen_main_window_layers(
+    context: &mut LayerScriptContext<'_>,
+    operands: &[u8],
+) {
+    context.look.battle_look.window_main = allowed(context.look, operand(operands, 0));
+}
+
 /// `BattleGfxScreenSubWindowLayers`: sets the layers of the sub screen that
 /// the windows cut.
 pub fn battle_gfx_screen_sub_window_layers(

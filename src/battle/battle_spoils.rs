@@ -1,5 +1,6 @@
 //! `battle_spoils.c`: what a battle brings: collected as the enemies fall, and told at the end.
 
+use crate::system::game::Game;
 use crate::btlgfx::battle_state::WHO_NONE;
 use crate::btlgfx::figures::{ENEMIES, FIGHTERS, FIRST_ENEMY, MEMBERS};
 use crate::battle::host::BattleHost;
@@ -170,7 +171,7 @@ impl BattleState {
     }
 
     /// `BattleTellSpoils`.
-    pub fn battle_tell_spoils(&mut self, chain: &mut FlowChain, host: &mut dyn BattleHost) -> Flow {
+    pub fn battle_tell_spoils(&mut self, chain: &mut FlowChain, host: &mut dyn BattleHost, game: &Game) -> Flow {
         const MESSAGES: [u8; 8] = [
             MESSAGE_EXPERIENCE,
             MESSAGE_POINTS,
@@ -194,7 +195,7 @@ impl BattleState {
                     at = SAYS;
                 }
                 let message = MESSAGES.get(usize::from(k.topic)).copied().unwrap_or(MESSAGE_EXPERIENCE);
-                if host.battle_gfx_message(self, message) == Flow::Waits {
+                if host.battle_gfx_message(self, game, message) == Flow::Waits {
                     break 'outer flow_wait();
                 }
                 at = FINDS;
@@ -226,15 +227,15 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             Flow::Done
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_may_not_choose(&mut self, _state: &mut BattleState, _member: u8) {}
-        fn battle_gfx_message(&mut self, _state: &mut BattleState, number: u8) -> Flow {
+        fn battle_gfx_message(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game, number: u8) -> Flow {
             self.shown.push(number);
             if self.waits_once {
                 self.waits_once = false;
@@ -281,8 +282,8 @@ mod tests {
         state.pair_news.techniques[0] = 4;
         let mut host = Host { shown: vec![], waits_once: true };
         let mut chain = FlowChain::new();
-        assert_eq!(state.battle_tell_spoils(&mut chain, &mut host), Flow::Waits);
-        assert_eq!(state.battle_tell_spoils(&mut chain, &mut host), Flow::Done);
+        assert_eq!(state.battle_tell_spoils(&mut chain, &mut host, &Game::default()), Flow::Waits);
+        assert_eq!(state.battle_tell_spoils(&mut chain, &mut host, &Game::default()), Flow::Done);
         assert!(host.shown.contains(&MESSAGE_EXPERIENCE));
         assert!(host.shown.contains(&MESSAGE_MONEY));
         assert!(host.shown.contains(&MESSAGE_ITEM));

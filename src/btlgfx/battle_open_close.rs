@@ -2,13 +2,13 @@
 //! display's state from nothing, and everybody's place back to the field.
 
 use crate::btlgfx::battle_palettes::{
-    MovingColours, MOVING_COLOURS, PLACE_COLOUR_RECORDS, SPRITE_COLOURS,
+    MovingColours, SPRITE_COLOURS,
 };
 use crate::btlgfx::battle_screen_start::{
     ScreenStartContext, ScreenStartHost, battle_gfx_start_screen,
 };
 use crate::btlgfx::battle_state::{
-    FightersState, SETUP_SPRITES_FRONT, SETUP_WINDOWS_LOW,
+    SETUP_SPRITES_FRONT, SETUP_WINDOWS_LOW,
 };
 use crate::btlgfx::figures::{
     ENEMIES, FIGHTERS, FIGHTER_NONE, FIRST_ENEMY, FigureHiding, FigureMotionState,
@@ -31,11 +31,14 @@ use crate::btlgfx::scroll_tables::FieldScroll;
 use crate::btlgfx::scripts::ScriptState;
 use crate::btlgfx::ways::{Point, WaysState};
 use crate::data::tables::field::FIGURE_COLOURS;
+use crate::battle::state::BattleState;
+use crate::runtime::battle::BattleGfxState;
 use crate::system::flow::{Flow, FlowChain, flow_done};
 use crate::system::game::{
     BattlePlace, BattleRequest, CHARACTERS, Game, KeptCursors, member_there, story_byte,
 };
 use crate::video::picture::Sprite;
+use std::ops::{Deref, DerefMut};
 
 const FIGHTERS_ARE_MARKED: u8 = 0x01;
 const ESCAPE_IS_ALLOWED: u8 = 0x02;
@@ -43,56 +46,56 @@ const SCENE_SET_COLOURS: usize = 14;
 
 /// What opening, running and closing a battle asks of the rest of the game.
 pub trait OpenCloseHost: ScreenStartHost {
-    fn battle_main(&mut self) -> Flow;
-    fn end_battle(&mut self) -> Flow;
-    fn clear_sprites(&mut self);
+    fn screen_colours_copy(&self) -> [u16; 256];
+    fn battle_main(
+        &mut self,
+        battle: &mut BattleState,
+        gfx: &mut BattleGfxState,
+        game: &mut Game,
+        request: &mut BattleRequest,
+    ) -> Flow;
+    fn end_battle(
+        &mut self,
+        battle: &mut BattleState,
+        gfx: &mut BattleGfxState,
+        game: &mut Game,
+        request: &mut BattleRequest,
+    ) -> Flow;
+    fn clear_sprites(&mut self, gfx: &mut BattleGfxState);
     fn install_battle_frame_work(&mut self);
     fn restore_field_frame_work(&mut self);
 }
 
 /// The state and tables that opening and closing a battle needs.
 pub struct OpenCloseContext<'a> {
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a mut BattleState,
     pub game: &'a mut Game,
     pub request: &'a mut BattleRequest,
-    pub fighters: &'a mut FightersState,
-    pub figures: &'a mut FigureMotionState,
-    pub pictures: &'a mut [FigurePicture; FIGHTERS],
-    pub ways: &'a mut WaysState,
-    pub boxes: &'a mut BoxesState,
-    pub menus: &'a mut MenusState,
-    pub script: &'a mut ScriptState,
-    pub look: &'a mut ScreenLookState,
-    pub screen: &'a mut BattleScreen,
-    pub windows: &'a mut BattleWindows,
-    pub effect: &'a mut EffectState,
-    pub living_scene: &'a mut LivingScene,
-    pub screen_shake: &'a mut ScreenShake,
-    pub waves: &'a mut ScreenWaveState,
-    pub line_waves: &'a mut LineWavesState,
-    pub moving_colours: &'a mut [MovingColours; MOVING_COLOURS],
-    pub ordered_flash: &'a mut [MovingColours; 2],
-    pub ordered_fade: &'a mut MovingColours,
-    pub flash_ordered: &'a mut bool,
-    pub fade_ordered: &'a mut bool,
-    pub kept_colour_kinds: &'a mut [u8; PLACE_COLOUR_RECORDS],
-    pub kept_effect_colours: &'a mut [u16; 8],
-    pub specials: &'a mut SpecialsState,
-    pub scripts: &'a mut [ScreenScript; 2],
-    pub circles: &'a mut [ScreenCircle; 2],
     pub field: &'a FieldScroll,
     pub scene_colour_sets: &'a [[u16; SCENE_SET_COLOURS]],
-    pub screen_colours: &'a mut [u16; 256],
-    pub shown_colours: &'a mut [u16; 256],
-    pub colours_before: &'a mut [[u16; FIGURE_COLOURS]; MEMBERS],
-    pub place_drift: &'a mut Point,
     pub host: &'a mut dyn OpenCloseHost,
 }
 
+impl Deref for OpenCloseContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for OpenCloseContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
+}
+
 fn clear_figures(context: &mut OpenCloseContext<'_>) {
-    *context.ways = WaysState::default();
-    *context.boxes = BoxesState::default();
-    *context.figures = FigureMotionState::default();
-    *context.pictures = [FigurePicture::default(); FIGHTERS];
+    context.ways = WaysState::default();
+    context.boxes = BoxesState::default();
+    context.figures = FigureMotionState::default();
+    context.pictures = [FigurePicture::default(); FIGHTERS];
 }
 
 fn clear_menus(context: &mut OpenCloseContext<'_>) {
@@ -123,30 +126,30 @@ fn clear_menus(context: &mut OpenCloseContext<'_>) {
 }
 
 fn clear_scripts(context: &mut OpenCloseContext<'_>) {
-    *context.script = ScriptState::default();
+    context.script = ScriptState::default();
 }
 
 fn clear_screen(context: &mut OpenCloseContext<'_>) {
-    *context.look = ScreenLookState::default();
-    *context.screen = BattleScreen::default();
-    *context.windows = BattleWindows::default();
-    *context.effect = EffectState::default();
-    *context.living_scene = LivingScene::default();
-    *context.screen_shake = ScreenShake::default();
-    *context.waves = ScreenWaveState::default();
+    context.look = ScreenLookState::default();
+    context.screen = BattleScreen::default();
+    context.windows = BattleWindows::default();
+    context.effect = EffectState::default();
+    context.living_scene = LivingScene::default();
+    context.screen_shake = ScreenShake::default();
+    context.waves = ScreenWaveState::default();
     context.waves.scroll_way = SCROLL_PLACE;
-    *context.line_waves = LineWavesState::default();
-    *context.place_drift = Point::default();
+    context.line_waves = LineWavesState::default();
+    context.place_drift = Point::default();
     context.moving_colours.fill(MovingColours::default());
-    *context.ordered_flash = [MovingColours::default(); 2];
-    *context.ordered_fade = MovingColours::default();
-    *context.flash_ordered = false;
-    *context.fade_ordered = false;
+    context.ordered_flash = [MovingColours::default(); 2];
+    context.ordered_fade = MovingColours::default();
+    context.flash_ordered = false;
+    context.fade_ordered = false;
     context.kept_colour_kinds.fill(0);
     context.kept_effect_colours.fill(0);
-    *context.specials = SpecialsState::default();
-    *context.scripts = [ScreenScript::default(); 2];
-    *context.circles = [ScreenCircle::default(); 2];
+    context.specials = SpecialsState::default();
+    context.scripts = [ScreenScript::default(); 2];
+    context.circles = [ScreenCircle::default(); 2];
 }
 
 /// What the field can say of single characters: some of them take no part,
@@ -159,7 +162,7 @@ fn ask_field_who_fights(context: &mut OpenCloseContext<'_>) {
         .copied()
         .unwrap_or(0);
     for member in 0..MEMBERS {
-        context.fighters.member_sits_out[member] = flags & FIGHTERS_ARE_MARKED != 0
+        context.battle.fighters.member_sits_out[member] = flags & FIGHTERS_ARE_MARKED != 0
             && member_there(context.game, member)
             && context
                 .game
@@ -209,95 +212,111 @@ fn hand_back(
 }
 
 /// What the hands of the menus stood on, for each character.
-fn keep_hands(context: &mut OpenCloseContext<'_>) {
+fn keep_hands(game: &mut Game, gfx: &mut BattleGfxState) {
     for member in 0..MEMBERS {
-        if !context.figures.present[member] {
+        if !gfx.figures.present[member] {
             continue;
         }
-        let character = usize::from(context.figures.member_figures[member].character);
-        let Some(kept) = context.game.kept_cursors.of_character.get_mut(character) else {
+        let character = usize::from(gfx.figures.member_figures[member].character);
+        let keeps_command = gfx.menus.battle_menu.keeps_command;
+        let command_kept = gfx.menus.battle_menu.command_kept[member];
+        let keeps_lists = gfx.menus.battle_menu.keeps_lists;
+        let place = gfx.menus.battle_menu.technique_place_kept[member];
+        let technique_kept = gfx.menus.battle_menu.technique_kept[member];
+        let Some(kept) = game.kept_cursors.of_character.get_mut(character) else {
             continue;
         };
-        if context.menus.battle_menu.keeps_command {
-            kept[0] = context.menus.battle_menu.command_kept[member];
+        if keeps_command {
+            kept[0] = command_kept;
         }
-        if context.menus.battle_menu.keeps_lists {
-            let place = context.menus.battle_menu.technique_place_kept[member];
+        if keeps_lists {
             kept[1] = place.top;
             kept[2] = place.row;
-            kept[3] = context.menus.battle_menu.technique_kept[member];
+            kept[3] = technique_kept;
         }
     }
-    if context.menus.battle_menu.keeps_lists {
-        context.game.kept_cursors.item_top = context.menus.battle_menu.item_hand.top;
-        context.game.kept_cursors.item_row = context.menus.battle_menu.item_hand.row;
+    let keeps_lists = gfx.menus.battle_menu.keeps_lists;
+    let item_top = gfx.menus.battle_menu.item_hand.top;
+    let item_row = gfx.menus.battle_menu.item_hand.row;
+    if keeps_lists {
+        game.kept_cursors.item_top = item_top;
+        game.kept_cursors.item_row = item_row;
     }
 }
 
 /// `BattleGfxLeave`: the end of a battle.
-pub fn battle_gfx_leave(context: &mut OpenCloseContext<'_>) {
+pub fn battle_gfx_leave(
+    gfx: &mut BattleGfxState,
+    game: &mut Game,
+    request: &mut BattleRequest,
+    screen_colours: &mut [u16; 256],
+    shown_colours: &mut [u16; 256],
+) {
     // `BattleGfxTakeWeaponColours`: the weapon colours of the place come back.
     for member in 0..MEMBERS {
         let first = SPRITE_COLOURS + (usize::from(crate::btlgfx::art::PALETTE_MEMBERS) + member) * 16 + 13;
         for n in 0..3 {
-            if let Some(slot) = context.screen_colours.get_mut(first + n)
-                && let Some(source) = context.colours_before.get(member).and_then(|line| line.get(n))
+            let source = gfx
+                .colours_before
+                .get(member)
+                .and_then(|line| line.get(n))
+                .copied();
+            if let (Some(slot), Some(source)) =
+                (screen_colours.get_mut(first + n), source)
             {
-                *slot = *source;
+                *slot = source;
             }
         }
     }
     for member in 0..MEMBERS {
-        let palette = usize::from(context.pictures[member].palette);
+        let palette = usize::from(gfx.pictures[member].palette);
         let base = SPRITE_COLOURS + palette * 16 + 1;
         for n in 0..FIGURE_COLOURS {
             if let (Some(&source), Some(slot)) = (
-                context.screen_colours.get(base + n),
-                context.shown_colours.get_mut(base + n),
+                screen_colours.get(base + n),
+                shown_colours.get_mut(base + n),
             ) {
                 *slot = source;
             }
         }
-        context.figures.glows[member] = false;
-        if context.figures.present[member] {
-            let mut place = context.request.party[member];
+        gfx.figures.glows[member] = false;
+        if gfx.figures.present[member] {
+            let mut place = request.party[member];
             hand_back(
                 &mut place,
                 member,
-                context.figures,
-                context.pictures,
-                context.ways,
+                &gfx.figures,
+                &gfx.pictures,
+                &gfx.ways,
             );
-            context.request.party[member] = place;
+            request.party[member] = place;
         }
     }
-    for enemy in 0..ENEMIES {
-        if !context.request.enemies[enemy].there {
+    for (enemy, request_enemy) in request.enemies.iter_mut().enumerate().take(ENEMIES) {
+        if !request_enemy.there {
             continue;
         }
         let figure = FIRST_ENEMY + enemy;
-        let mut place = context.request.enemies[enemy].place;
+        let mut place = request_enemy.place;
         hand_back(
             &mut place,
             figure,
-            context.figures,
-            context.pictures,
-            context.ways,
+            &gfx.figures,
+            &gfx.pictures,
+            &gfx.ways,
         );
-        context.request.enemies[enemy].place = place;
-        context.request.enemies[enemy].seen =
-            context.figures.hiding[figure] == FigureHiding::Seen
-                && !context.figures.is_out[figure];
+        request_enemy.place = place;
+        request_enemy.seen = gfx.figures.hiding[figure] == FigureHiding::Seen
+            && !gfx.figures.is_out[figure];
     }
-    keep_hands(context);
-    context.menus.menu_sprite_count = 0;
+    keep_hands(game, gfx);
+    gfx.menus.menu_sprite_count = 0;
     for character in 0..CHARACTERS {
-        if context
-            .game
+        if game
             .characters
             .get(character)
             .is_some_and(|character| character.hp == 0)
-            && let Some(character) = context.game.characters.get_mut(character)
+            && let Some(character) = game.characters.get_mut(character)
         {
             character.hp = 1;
         }
@@ -317,36 +336,41 @@ pub fn battle_gfx_forget_cursors(game: &mut Game, menus: &mut MenusState) {
 /// `open_battle`: all that the display begins with; the field's picture
 /// goes on under it.
 fn open_battle(context: &mut OpenCloseContext<'_>) {
+    context.gfx.flows.reset_battle();
     clear_figures(context);
     clear_menus(context);
     clear_scripts(context);
     clear_screen(context);
     context.screen.windows_low_wanted = context.request.setup & SETUP_WINDOWS_LOW != 0;
-    let mut start = ScreenStartContext {
-        look: &mut *context.look,
-        field: context.field,
-        screen: &mut *context.screen,
-        living_scene: &mut *context.living_scene,
-        windows: &mut *context.windows,
-        effect: &mut *context.effect,
-        moving_colours: &mut *context.moving_colours,
-        kept_colour_kinds: &mut *context.kept_colour_kinds,
-        kept_effect_colours: &mut *context.kept_effect_colours,
-        screen_colours: context.screen_colours,
-        message_band: &mut context.menus.message_band,
-        scene_colour_sets: context.scene_colour_sets,
-        request: context.request,
-        host: context.host,
-    };
-    battle_gfx_start_screen(&mut start);
-    context.look.battle_look.brightness = 15;
-    context.figures.sprite_priority = if context.request.setup & SETUP_SPRITES_FRONT != 0 {
+    let screen_colours = context.host.screen_colours_copy();
+    {
+        let gfx = &mut *context.gfx;
+        let mut start = ScreenStartContext {
+            look: &mut gfx.look,
+            field: context.field,
+            screen: &mut gfx.screen,
+            living_scene: &mut gfx.living_scene,
+            windows: &mut gfx.windows,
+            effect: &mut gfx.effect,
+            moving_colours: &mut gfx.moving_colours,
+            kept_colour_kinds: &mut gfx.kept_colour_kinds,
+            kept_effect_colours: &mut gfx.kept_effect_colours,
+            screen_colours: &screen_colours,
+            message_band: &mut gfx.menus.message_band,
+            scene_colour_sets: context.scene_colour_sets,
+            request: context.request,
+            host: &mut *context.host,
+        };
+        battle_gfx_start_screen(&mut start);
+    }
+    context.gfx.look.battle_look.brightness = 15;
+    context.gfx.figures.sprite_priority = if context.request.setup & SETUP_SPRITES_FRONT != 0 {
         3
     } else {
         2
     };
     ask_field_who_fights(context);
-    context.host.clear_sprites();
+    context.host.clear_sprites(context.gfx);
     context.host.install_battle_frame_work();
 }
 
@@ -363,13 +387,18 @@ pub fn battle_run(context: &mut OpenCloseContext<'_>, flow: &mut FlowChain) -> F
                 at = FOUGHT;
             }
             FOUGHT => {
-                if context.host.battle_main() == Flow::Waits {
+                if context.host.battle_main(context.battle, context.gfx, context.game, context.request) == Flow::Waits {
                     break Flow::Waits;
                 }
                 at = PICTURE_LEAVES;
             }
             PICTURE_LEAVES => {
-                if context.host.end_battle() == Flow::Waits {
+                if context.host.end_battle(
+                    context.battle,
+                    context.gfx,
+                    context.game,
+                    context.request,
+                ) == Flow::Waits {
                     break Flow::Waits;
                 }
                 context.host.restore_field_frame_work();
@@ -388,7 +417,6 @@ pub const NO_WINDOW: u8 = WINDOW_NONE;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::scripts::{ScriptState};
     use crate::btlgfx::ways::Mover;
     use crate::system::game::{BattleEnemyPlace, BattlePlace};
     use std::cell::RefCell;
@@ -411,21 +439,36 @@ mod tests {
         fn clear_message(&mut self) {
             self.0.borrow_mut().cleared += 1;
         }
-        fn field_battle_music(&mut self) {
+        fn field_battle_music(&mut self, _request: &BattleRequest) {
             self.0.borrow_mut().music += 1;
         }
     }
 
     impl OpenCloseHost for SharedHost {
-        fn battle_main(&mut self) -> Flow {
+        fn screen_colours_copy(&self) -> [u16; 256] {
+            [0; 256]
+        }
+        fn battle_main(
+            &mut self,
+            _battle: &mut BattleState,
+            _gfx: &mut BattleGfxState,
+            _game: &mut Game,
+            _request: &mut BattleRequest,
+        ) -> Flow {
             self.0.borrow_mut().mains += 1;
             Flow::Done
         }
-        fn end_battle(&mut self) -> Flow {
+        fn end_battle(
+            &mut self,
+            _battle: &mut BattleState,
+            _gfx: &mut BattleGfxState,
+            _game: &mut Game,
+            _request: &mut BattleRequest,
+        ) -> Flow {
             self.0.borrow_mut().ends += 1;
             Flow::Done
         }
-        fn clear_sprites(&mut self) {
+        fn clear_sprites(&mut self, _gfx: &mut BattleGfxState) {
             self.0.borrow_mut().cleared_sprites += 1;
         }
         fn install_battle_frame_work(&mut self) {
@@ -456,103 +499,53 @@ mod tests {
             there: true,
             ..BattleEnemyPlace::default()
         };
-        let mut fighters = FightersState::default();
-        let mut figures = FigureMotionState::default();
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        let figures = &mut gfx.figures;
         figures.present[0] = true;
         figures.member_figures[0].character = 0;
         figures.present[FIRST_ENEMY] = true;
         figures.enemy_motion[0].kind = 1;
         figures.glows[0] = true;
-        let mut pictures = [FigurePicture::default(); FIGHTERS];
+        let pictures = &mut gfx.pictures;
         pictures[0].palette = crate::btlgfx::art::PALETTE_MEMBERS;
         pictures[0].picture = 9;
         pictures[0].room = 1;
-        let mut ways = WaysState::default();
-        ways.movers[0] = Mover {
+        let ways = &mut gfx.ways;
+        ways.movers[0] = crate::btlgfx::ways::Mover {
             x: 300,
             y: -10,
-            ..Mover::default()
+            ..crate::btlgfx::ways::Mover::default()
         };
-        ways.movers[FIRST_ENEMY] = Mover {
+        ways.movers[FIRST_ENEMY] = crate::btlgfx::ways::Mover {
             x: 50,
             y: 60,
-            ..Mover::default()
+            ..crate::btlgfx::ways::Mover::default()
         };
-        let mut boxes = BoxesState {
-            ground_free: true,
-            ..BoxesState::default()
-        };
-        let mut menus = MenusState::default();
-        menus.battle_menu.active = 2;
-        menus.menu_sprite_count = 4;
-        menus.message_band.subject = 3;
-        menus.battle_menu.keeps_command = true;
-        menus.battle_menu.keeps_lists = true;
-        menus.battle_menu.command_kept[0] = 2;
-        menus.battle_menu.technique_kept[0] = 5;
-        let mut script = ScriptState::default();
-        script.action_show.frames = 4;
-        let mut look = ScreenLookState::default();
-        let mut screen = BattleScreen::default();
-        let mut windows = BattleWindows::default();
-        let mut effect = EffectState::default();
-        let mut living = LivingScene::default();
-        let mut shake = ScreenShake::default();
-        let mut waves = ScreenWaveState::default();
-        let mut line_waves = LineWavesState::default();
-        let mut moving = [MovingColours::default(); MOVING_COLOURS];
-        let mut flash = [MovingColours::default(); 2];
-        let mut fade = MovingColours::default();
-        let mut flash_ordered = false;
-        let mut fade_ordered = false;
-        let mut kept_kinds = [0u8; PLACE_COLOUR_RECORDS];
-        let mut kept_effect = [0u16; 8];
-        let mut specials = SpecialsState::default();
-        let mut scripts = [ScreenScript::default(); 2];
-        let mut circles = [ScreenCircle::default(); 2];
+        gfx.boxes.ground_free = true;
+        gfx.menus.battle_menu.active = 2;
+        gfx.menus.menu_sprite_count = 4;
+        gfx.menus.message_band.subject = 3;
+        gfx.menus.battle_menu.keeps_command = true;
+        gfx.menus.battle_menu.keeps_lists = true;
+        gfx.menus.battle_menu.command_kept[0] = 2;
+        gfx.menus.battle_menu.technique_kept[0] = 5;
+        gfx.script.action_show.frames = 4;
+        gfx.colours_before[0] = [7u16; 3];
         let field = FieldScroll::default();
         let sets = vec![[0u16; SCENE_SET_COLOURS]];
         let mut screen_colours = [0u16; 256];
         let mut shown_colours = [0u16; 256];
-        let mut before = [[0u16; FIGURE_COLOURS]; MEMBERS];
-        before[0] = [7u16; FIGURE_COLOURS];
-        let mut drift = Point::default();
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
+        let mut battle = BattleState::default();
         let mut context = OpenCloseContext {
+            gfx: &mut gfx,
+            battle: &mut battle,
             game: &mut game,
             request: &mut request,
-            fighters: &mut fighters,
-            figures: &mut figures,
-            pictures: &mut pictures,
-            ways: &mut ways,
-            boxes: &mut boxes,
-            menus: &mut menus,
-            script: &mut script,
-            look: &mut look,
-            screen: &mut screen,
-            windows: &mut windows,
-            effect: &mut effect,
-            living_scene: &mut living,
-            screen_shake: &mut shake,
-            waves: &mut waves,
-            line_waves: &mut line_waves,
-            moving_colours: &mut moving,
-            ordered_flash: &mut flash,
-            ordered_fade: &mut fade,
-            flash_ordered: &mut flash_ordered,
-            fade_ordered: &mut fade_ordered,
-            kept_colour_kinds: &mut kept_kinds,
-            kept_effect_colours: &mut kept_effect,
-            specials: &mut specials,
-            scripts: &mut scripts,
-            circles: &mut circles,
             field: &field,
             scene_colour_sets: &sets,
-            screen_colours: &mut screen_colours,
-            shown_colours: &mut shown_colours,
-            colours_before: &mut before,
-            place_drift: &mut drift,
             host: &mut host,
         };
         let mut chain = FlowChain::new();
@@ -584,7 +577,13 @@ mod tests {
         context.menus.battle_menu.command_kept[0] = 2;
         context.menus.battle_menu.technique_place_kept[0] = crate::btlgfx::menus::ListPlace { row: 1, top: 2 };
         context.menus.battle_menu.technique_kept[0] = 5;
-        battle_gfx_leave(&mut context);
+        battle_gfx_leave(
+            context.gfx,
+            context.game,
+            context.request,
+            &mut screen_colours,
+            &mut shown_colours,
+        );
         assert_eq!(context.request.party[0].column, 15);
         assert_eq!(context.request.party[0].row, 0);
         assert_eq!(context.request.party[0].dot_x, 15);
@@ -595,8 +594,8 @@ mod tests {
         assert_eq!(context.game.kept_cursors.of_character[0][1], 2);
         assert_eq!(context.game.kept_cursors.of_character[0][2], 1);
         assert_eq!(context.game.kept_cursors.of_character[0][3], 5);
-        assert_eq!(context.screen_colours[SPRITE_COLOURS + 5 * 16 + 13], 7);
-        battle_gfx_forget_cursors(context.game, context.menus);
+        assert_eq!(screen_colours[SPRITE_COLOURS + 5 * 16 + 13], 7);
+        battle_gfx_forget_cursors(context.game, &mut context.gfx.menus);
         assert_eq!(context.menus.battle_menu.technique_kept[0], 0);
         assert_eq!(NO_FIGHTER, FIGHTER_NONE);
         assert_eq!(NO_WINDOW, WINDOW_NONE);

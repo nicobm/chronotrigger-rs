@@ -1,6 +1,7 @@
 //! `tech_target.c`: using a technique or an item that heals: choosing whom it
 //! is for, and the figures that show it.
 
+use crate::video::picture::Picture;
 use crate::data::tables::items::TechniqueRecord;
 use crate::data::tables::CHARACTERS;
 use crate::menu::bag_items::{menu_copy_chosen_member, menu_copy_member};
@@ -120,6 +121,7 @@ pub fn menu_tech_show_user(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    picture: &mut Picture,
     host: &mut dyn TechHost,
 ) {
     text.member_row = state.tech.tech_member_row();
@@ -141,7 +143,7 @@ pub fn menu_tech_show_user(
             ..MenuFigure::default()
         };
     }
-    host.menu_figure_load(state, FIGURE_ALONE as u8);
+    host.menu_figure_load(state, picture, game, FIGURE_ALONE as u8);
 }
 
 fn menu_tech_draw_targets(
@@ -162,7 +164,7 @@ fn menu_tech_draw_targets(
             host.menu_name_and_colour(text);
             text.letter_look = 0;
             state.base = menu_at(0, COLUMN, FIRST_ROW + row * ROWS_APART);
-            host.menu_commands_run(state, LIST_TECH_TARGET);
+            host.menu_commands_run(state, text, LIST_TECH_TARGET);
             menu_target_figure(
                 state,
                 text,
@@ -224,13 +226,15 @@ mod tests {
         loaded: Vec<u8>,
     }
     impl TechHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
         fn menu_help_start(
             &mut self,
             _state: &mut MenuState,
-            _text: u8,
+            _text_state: &mut MenuTextState,
+            _resources: &mut VideoResources,
+            _number: u8,
             _column: u8,
             _row: u8,
             _rows: u8,
@@ -242,12 +246,12 @@ mod tests {
         }
         fn menu_name_and_colour(&mut self, _text: &mut MenuTextState) {}
         fn menu_characters_hide(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, slot: u8) {
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, slot: u8) {
             self.loaded.push(slot);
         }
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState) {}
-        fn menu_mark_worn_accessories(&mut self, _game: &mut Game) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game) {}
+        fn menu_mark_worn_accessories(&mut self, _state: &MenuState, _game: &mut Game) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool {
             false
@@ -259,6 +263,7 @@ mod tests {
         let mut resources = VideoResources::new();
         let mut state = MenuState::new(&mut resources);
         let mut game = Game::default();
+        let mut picture = Picture::new();
         let mut text = MenuTextState {
             party_count: 2,
             member_list: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -291,7 +296,7 @@ mod tests {
         assert_eq!(state.figures[2].x, 10);
         state.tech.tech_member_cursor = 0;
         state.tech.tech_user_row = 0;
-        menu_tech_show_user(&mut state, &mut text, &game, &mut host);
+        menu_tech_show_user(&mut state, &mut text, &game, &mut picture, &mut host);
         assert!(state.figures[FIGURE_ALONE].there);
         assert_eq!(host.loaded, vec![8]);
         menu_tech_open_targets(

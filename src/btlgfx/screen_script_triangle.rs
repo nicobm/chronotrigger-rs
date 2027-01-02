@@ -8,6 +8,7 @@ use crate::btlgfx::effect_arithmetic::{
 use crate::btlgfx::screen::{
     BattleBounds, BattleWindows, EffectState, FinePoint, ScreenTriangle,
 };
+use crate::btlgfx::figures::FIRST_ENEMY;
 use crate::btlgfx::scripts::ScriptState;
 use crate::btlgfx::ways::{QUARTER_TURN, WaysState};
 use crate::btlgfx::window_effects::battle_gfx_screen_keep_points;
@@ -189,6 +190,24 @@ pub fn battle_gfx_screen_triangle_on_targets(
     let number = triangle_index(operands);
     let action_points = context.script.action_show.points;
     battle_gfx_screen_keep_points(context.effect, number, &action_points);
+}
+
+/// `BattleGfxScreenTriangleToEnemyHeight`: moves a triangle's middle up or
+/// down to the height of the first enemy.
+pub fn battle_gfx_screen_triangle_to_enemy_height(
+    context: &mut TriangleScriptContext<'_>,
+    operands: &[u8],
+) {
+    const USUAL_HEIGHT: i32 = 0x6F;
+    let number = triangle_index(operands);
+    let enemy_y = context
+        .ways
+        .figure_mover(FIRST_ENEMY)
+        .map_or(0, |mover| i32::from(mover.y) & 0xFF);
+    let difference = ((USUAL_HEIGHT - enemy_y) & 0xFF) as u8;
+    if let Some(triangle) = context.effect.screen_triangles.get_mut(number) {
+        triangle.y = i16::from((triangle.y as u8).wrapping_sub(difference));
+    }
 }
 
 /// `BattleGfxScreenTriangleOnParty`: puts a triangle's corners on the three

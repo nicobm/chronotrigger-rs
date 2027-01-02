@@ -74,7 +74,7 @@ pub trait ChooseFileHost: SaveSlotsHost + FieldJobsHost {
         chain: &mut FlowChain,
         state: &mut MenuState,
         text: &mut MenuTextState,
-        game: &Game,
+        game: &mut Game,
         picture: &mut Picture,
     ) -> Flow;
 }
@@ -846,7 +846,7 @@ mod tests {
             _chain: &mut FlowChain,
             _state: &mut MenuState,
             _text: &mut MenuTextState,
-            _game: &Game,
+            _game: &mut Game,
             _picture: &mut Picture,
         ) -> Flow {
             self.leave_to_game += 1;

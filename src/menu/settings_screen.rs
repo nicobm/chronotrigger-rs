@@ -1,6 +1,7 @@
 //! `settings_screen.c`: the settings screen: drawing and leaving it, and what
 //! the pad does on it from step to step.
 
+use crate::video::picture::VideoResources;
 use crate::data::tables::menus::HandPlace;
 use crate::menu::button_setting::{menu_buttons_show, menu_buttons_step, menu_buttons_write};
 use crate::menu::pad_cursor::{menu_cursor_show, menu_hide_sprites};
@@ -79,12 +80,12 @@ pub struct SettingsColours<'a> {
 
 /// What the settings screen asks of the menu commands, text and sound.
 pub trait SettingsHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(&mut self, state: &mut MenuState, text: &mut MenuTextState, list: usize);
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
-    fn menu_back_to_main(&mut self, state: &mut MenuState);
+    fn menu_back_to_main(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &mut Game, picture: &mut Picture);
     fn menu_setting_text_show(&mut self, state: &mut MenuState, text: &mut MenuTextState);
-    fn menu_settings_load_window(&mut self, state: &mut MenuState, text: &MenuTextState, game: &Game);
+    fn menu_settings_load_window(&mut self, state: &mut MenuState, text: &MenuTextState, game: &Game, resources: &mut VideoResources, picture: &mut Picture);
     fn menu_sound_mono(&mut self, state: &mut MenuState, mono: bool);
 }
 
@@ -137,7 +138,7 @@ fn leave_buttons_out(state: &mut MenuState) {
 #[allow(clippy::too_many_arguments)]
 pub fn menu_settings_draw(
     state: &mut MenuState,
-    text: &MenuTextState,
+    text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
     host: &mut dyn SettingsHost,
@@ -158,7 +159,7 @@ pub fn menu_settings_draw(
     state.settings.gauge_chosen = false;
     state.settings.speed_chosen = false;
     state.settings.colour_chosen = false;
-    host.menu_commands_run(state, LIST_SETTINGS_TEXTS);
+    host.menu_commands_run(state, text, LIST_SETTINGS_TEXTS);
     menu_shift_columns(
         state,
         SHIFTS_SETTINGS,
@@ -178,7 +179,7 @@ pub fn menu_settings_draw(
         LAST_SCROLL,
     );
     menu_show(state, MenuPart::Layer3Settings, text.jp);
-    host.menu_commands_run(state, LIST_SETTINGS_WINDOWS);
+    host.menu_commands_run(state, text, LIST_SETTINGS_WINDOWS);
     if !state.settings.buttons_drawn {
         leave_buttons_out(state);
     }
@@ -237,7 +238,7 @@ fn menu_settings_open(
     }
     state.cursor.menu_cursor = state.settings.settings_line;
     state.cursor.cursor_before = state.settings.settings_line;
-    host.menu_commands_run(state, LIST_SETTINGS_CHOOSE);
+    host.menu_commands_run(state, text, LIST_SETTINGS_CHOOSE);
     for n in 0..SETTINGS_PLACES {
         if let Some(place) = state.hand_places.get(n).copied() {
             state.settings.all_places[n] = place;
@@ -257,7 +258,7 @@ fn menu_settings_open(
 #[allow(clippy::too_many_arguments)]
 fn drawn_anew(
     state: &mut MenuState,
-    text: &MenuTextState,
+    text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
     host: &mut dyn SettingsHost,
@@ -300,6 +301,7 @@ pub fn menu_settings_step(
     text: &mut MenuTextState,
     game: &mut Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn SettingsHost,
     can_change: bool,
     colours: &SettingsColours<'_>,
@@ -312,10 +314,10 @@ pub fn menu_settings_step(
         && !state.settings.speed_chosen
         && !state.settings.colour_chosen
     {
-        host.menu_back_to_main(state);
+        host.menu_back_to_main(state, text, game, picture);
         return flow_done();
     }
-    menu_settings_line(state, text, game, host, can_change);
+    menu_settings_line(state, text, game, picture, resources, host, can_change);
     if state.cursor.cursor_before != state.cursor.menu_cursor {
         host.menu_cursor_sound(state);
     }
@@ -411,20 +413,20 @@ mod tests {
         backs: usize,
     }
     impl SettingsHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
         fn menu_read_buttons(&mut self, state: &mut MenuState) {
             state.cursor.menu_buttons = MENU_CANCEL;
         }
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {
             self.backs += 1;
         }
         fn menu_setting_text_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState) {
             self.texts += 1;
         }
-        fn menu_settings_load_window(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_settings_load_window(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _resources: &mut VideoResources, _picture: &mut Picture) {}
         fn menu_sound_mono(&mut self, _state: &mut MenuState, _mono: bool) {}
     }
 
@@ -445,7 +447,7 @@ mod tests {
             texts: 0,
             backs: 0,
         };
-        menu_settings_draw(&mut state, &text, &game, &mut picture, &mut host, true, &colours);
+        menu_settings_draw(&mut state, &mut text, &game, &mut picture, &mut host, true, &colours);
         assert_eq!(state.lines_on, 0x1C);
         assert!(host.commands.contains(&LIST_SETTINGS_TEXTS));
         assert_eq!(picture.colours[48], 1);
@@ -459,7 +461,7 @@ mod tests {
         assert_eq!(flow, Flow::Done);
         assert_eq!(state.menu_step, SETTINGS_STEP_LINES);
         menu_settings_close(&mut state, &text);
-        let flow = menu_settings_step(&mut state, &mut text, &mut game, &mut picture, &mut host, true, &colours);
+        let flow = menu_settings_step(&mut state, &mut text, &mut game, &mut picture, &mut VideoResources::new(), &mut host, true, &colours);
         assert_eq!(flow, Flow::Done);
         assert_eq!(host.backs, 1);
         let _ = Host { commands: Vec::new(), texts: 0, backs: 0 };

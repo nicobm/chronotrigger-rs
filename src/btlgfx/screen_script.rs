@@ -6,6 +6,9 @@ use crate::btlgfx::screen::{EffectState, ScreenScript};
 use crate::btlgfx::screen_script_scroll::{SCROLL_EFFECT, SCROLL_PLACE};
 use crate::btlgfx::screen_effect_start::battle_gfx_effect_uses_layers;
 use crate::btlgfx::scripts::{SCRIPT_VARIABLES, ScriptState};
+use crate::runtime::battle::BattleGfxState;
+use crate::video::picture::Picture;
+use std::ops::{Deref, DerefMut};
 use crate::data::tables::battle_gfx::EffectRecord;
 
 const STEP_ENDS: u8 = 0x7F;
@@ -15,18 +18,40 @@ const PACE_MASK: u8 = 0x0F;
 
 /// What a screen-script opcode asks of the opcode modules.
 pub trait ScreenScriptHost {
-    fn opcode(&mut self, opcode: usize, own_index: usize, operands: &[u8]);
+    fn opcode(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        picture: &mut Picture,
+        operands_place: u32,
+        opcode: usize,
+        own_index: usize,
+        operands: &[u8],
+    );
 }
 
 /// The state and tables that running screen scripts needs.
 pub struct ScreenScriptContext<'a> {
-    pub effect: &'a mut EffectState,
-    pub scripts: &'a mut [ScreenScript; 2],
+    pub gfx: &'a mut BattleGfxState,
     pub effect_records: &'a [EffectRecord],
     pub screen_script_code: &'a [u8],
     pub screen_script_starts: &'a [u16],
     pub screen_opcode_operands: &'a [u8],
+    pub picture: &'a mut Picture,
     pub host: &'a mut dyn ScreenScriptHost,
+}
+
+impl Deref for ScreenScriptContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for ScreenScriptContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// `BattleGfxScreenScriptOpcode`: does the opcode behind the script's place
@@ -53,7 +78,22 @@ fn battle_gfx_screen_script_opcode(
     if let Some(slot) = context.scripts.get_mut(own_index) {
         slot.place = slot.place.wrapping_add(length as u32);
     }
-    context.host.opcode(opcode, own_index, &operands[..length.min(operands.len())]);
+    {
+        let ScreenScriptContext {
+            gfx,
+            picture,
+            host,
+            ..
+        } = context;
+        host.opcode(
+            gfx,
+            picture,
+            operands_place as u32,
+            opcode,
+            own_index,
+            &operands[..length.min(operands.len())],
+        );
+    }
 }
 
 /// `BattleGfxScreenScriptStep`: runs a script up to the end of its step.
@@ -125,8 +165,9 @@ pub fn battle_gfx_show_effect_map(context: &mut ScreenScriptContext<'_>) {
         .map_or(0, |record| record.maps);
     let there = u16::from(context.effect.map) < maps;
     let quarter = usize::from(context.effect.map_quarter) % 4;
+    let map = if there { context.effect.map } else { 0xFF };
     if let Some(slot) = context.effect.shown_map.get_mut(quarter) {
-        *slot = if there { context.effect.map } else { 0xFF };
+        *slot = map;
     }
     context.effect.map_quarter = 0;
     context.effect.map_waits = false;
@@ -220,6 +261,23 @@ pub fn battle_gfx_screen_add_to_variable(
     }
 }
 
+/// `BattleGfxScreenSetByte`: puts a byte in the battle graphics work
+/// bytes. The original can write any work-RAM byte; the fields the battle
+/// display keeps typed are updated here by their reference addresses.
+pub fn battle_gfx_screen_set_byte(gfx: &mut BattleGfxState, operands: &[u8]) {
+    let value = operands.first().copied().unwrap_or(0);
+    let place = u16::from(operands.get(1).copied().unwrap_or(0))
+        | (u16::from(operands.get(2).copied().unwrap_or(0)) << 8);
+    match place {
+        0xCA25 => gfx.screen.layout = value,
+        0xCD29 => gfx.screen.effect_holds_figures = value != 0,
+        0xCD2D => gfx.screen.effect_keeps_sprites = value != 0,
+        0xCD2E => gfx.screen.effect_no_line_wait = value != 0,
+        0xCE0E => gfx.living_scene.order = value,
+        _ => {}
+    }
+}
+
 /// `BattleGfxScreenCountLast`: adds 1 to variable 15.
 pub fn battle_gfx_screen_count_last(
     script: &mut ScriptState,
@@ -245,7 +303,15 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl ScreenScriptHost for SharedHost {
-        fn opcode(&mut self, opcode: usize, own_index: usize, operands: &[u8]) {
+        fn opcode(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _picture: &mut Picture,
+            _operands_place: u32,
+            opcode: usize,
+            own_index: usize,
+            operands: &[u8],
+        ) {
             self.0
                 .borrow_mut()
                 .opcodes
@@ -255,33 +321,33 @@ mod tests {
 
     #[test]
     fn scripts_start_step_show_pictures_and_dispatch_opcodes() {
-        let mut effect = EffectState {
-            running: true,
-            number: 0,
-            ..EffectState::default()
-        };
-        let mut scripts = [ScreenScript::default(); 2];
-        let code = vec![2, 0x01, 0x7F, 0xFF, 3, 0x80, 0x12, 0x7F, 0xFF];
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        let mut picture = crate::video::picture::Picture::new();
+        gfx.effect.running = true;
+        gfx.effect.number = 0;
+        let mut code = vec![2, 0x01, 0x7F, 0xFF, 3, 0x80, 0x12, 0x7F, 0xFF];
+        let code = std::mem::take(&mut code);
         let starts = vec![0u16, 4];
         let operands = vec![1u8; 0x80];
         let records = vec![EffectRecord {
             maps: 2,
             ..EffectRecord::default()
         }];
-        battle_gfx_start_screen_script(&code, &starts, 0, &mut scripts[0]);
-        battle_gfx_start_screen_script(&code, &starts, 1, &mut scripts[1]);
-        assert_eq!(scripts[0].step_frames, 2);
-        assert_eq!(scripts[0].place, 1);
-        assert_eq!(scripts[1].step_frames, 3);
+        battle_gfx_start_screen_script(&code, &starts, 0, &mut gfx.scripts[0]);
+        battle_gfx_start_screen_script(&code, &starts, 1, &mut gfx.scripts[1]);
+        assert_eq!(gfx.scripts[0].step_frames, 2);
+        assert_eq!(gfx.scripts[0].place, 1);
+        assert_eq!(gfx.scripts[1].step_frames, 3);
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
         let mut context = ScreenScriptContext {
-            effect: &mut effect,
-            scripts: &mut scripts,
+            gfx: &mut gfx,
             effect_records: &records,
             screen_script_code: &code,
             screen_script_starts: &starts,
             screen_opcode_operands: &operands,
+            picture: &mut picture,
             host: &mut host,
         };
         let mut way = 99u8;
@@ -306,8 +372,8 @@ mod tests {
         let mut own = ScreenScript::default();
         battle_gfx_screen_set_speed(&mut own, &[4]);
         assert_eq!((own.step_frames, own.countdown), (4, 4));
-        battle_gfx_screen_map_place(&mut effect, &mut own, &[3]);
-        assert_eq!(effect.map_quarter, 3);
+        battle_gfx_screen_map_place(&mut context.gfx.effect, &mut own, &[3]);
+        assert_eq!(context.gfx.effect.map_quarter, 3);
         let mut script = ScriptState::default();
         battle_gfx_screen_count_up(&mut script, &mut own, &[2]);
         assert_eq!(script.script.variables[2], 1);

@@ -2,6 +2,7 @@
 //! outside the menu: its steps, the song it plays, and the moving pattern
 //! behind it.
 
+use crate::video::picture::VideoResources;
 use crate::menu::order_drawing::menu_order_draw;
 use crate::menu::order_moves::menu_order_move_hand;
 use crate::menu::order_screen::{
@@ -169,6 +170,7 @@ pub fn menu_exchange_open(
     text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     choice_colours: &[u16],
     second_letter_colours: &[u16],
     exchange_colours: &[u16],
@@ -182,6 +184,7 @@ pub fn menu_exchange_open(
         text,
         game,
         picture,
+        resources,
         host,
         choice_colours,
         second_letter_colours,
@@ -225,7 +228,7 @@ pub fn menu_exchange_step(
         host.menu_read_buttons(state);
         if state.cursor.menu_buttons & crate::menu::MENU_CONFIRM != 0 {
             if state.order.order_place & ORDER_FIXED == 0 {
-                menu_order_take(state, text, host);
+                menu_order_take(state, text, picture, host);
             }
             return chain.leave(at, keep, flow_done());
         }
@@ -267,22 +270,22 @@ mod tests {
         fade_left: u8,
     }
     impl OrderHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_task_stop(&mut self, _slots: u16) {}
-        fn menu_start_order_hand(&mut self, _state: &mut MenuState) {}
+        fn menu_start_order_hand(&mut self, _state: &mut MenuState, _picture: &Picture) {}
         fn menu_list_members(&mut self, _game: &Game, _text: &mut MenuTextState) {}
         fn menu_draw_member_window(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
-        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _slot: u8, _dark: bool) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, _slot: u8) {}
+        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture, _slot: u8, _dark: bool) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture) {}
         fn menu_figures_clear(&mut self, _state: &mut MenuState) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_write_question(&mut self, _state: &mut MenuState, _text: &MenuTextState) {}
+        fn menu_write_question(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _resources: &mut VideoResources) {}
     }
     impl ExchangeHost for Host {
         fn menu_song_volume(&mut self, _state: &mut MenuState, steps: u8, volume: u8) {

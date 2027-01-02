@@ -320,6 +320,7 @@ impl BattleState {
         &mut self,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &crate::system::game::Game,
         tables: &BattleTables<'_>,
         draw: BattleDraw<'_>,
     ) -> Flow {
@@ -336,7 +337,7 @@ impl BattleState {
                 self.order_miss(tables);
                 at = MISSES;
             }
-            if self.battle_show_action_and_settle(chain, host) == Flow::Waits {
+            if self.battle_show_action_and_settle(chain, host, game) == Flow::Waits {
                 break 'flow flow_wait();
             }
             flow_done()
@@ -363,10 +364,10 @@ mod tests {
             state.fighters.area_found[0] = FIRST_ENEMY as u8;
             state.fighters.area_found[1] = FIGHTER_NONE;
         }
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             Flow::Done
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, state: &mut BattleState) {
@@ -401,7 +402,7 @@ mod tests {
         let mut host = Host;
         let mut chain = FlowChain::new();
         assert_eq!(
-            state.battle_choose_action_targets(&mut chain, &mut host, &tables, draw),
+            state.battle_choose_action_targets(&mut chain, &mut host, &crate::system::game::Game::default(), &tables, draw),
             Flow::Done
         );
         assert!(!state.action_failed);
@@ -423,7 +424,7 @@ mod tests {
         };
         let mut chain = FlowChain::new();
         assert_eq!(
-            state.battle_choose_action_targets(&mut chain, &mut host, &tables, draw),
+            state.battle_choose_action_targets(&mut chain, &mut host, &crate::system::game::Game::default(), &tables, draw),
             Flow::Done
         );
         assert_eq!(state.turn_targets.count, 1);

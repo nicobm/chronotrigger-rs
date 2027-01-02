@@ -2,6 +2,7 @@
 //! with the party; and the two lists, of what is for sale and of what in the
 //! bag can be sold.
 
+use crate::video::picture::VideoResources;
 use crate::data::format::BlockSet;
 use crate::data::tables::items::{FigureRaise, ItemFacts, ITEM_NOT_FOR_SALE, ITEMS};
 use crate::data::tables::menus::{HandPlace, MenuList, SHOPS};
@@ -90,10 +91,11 @@ pub trait ShopHost: ShopCountHost {
         state: &mut MenuState,
         text: &MenuTextState,
         game: &Game,
+        picture: &mut Picture,
         slot: u8,
         dark: bool,
     );
-    fn menu_figure_colours(&mut self, state: &mut MenuState, text: &MenuTextState, game: &Game);
+    fn menu_figure_colours(&mut self, state: &mut MenuState, text: &MenuTextState, game: &Game, picture: &mut Picture);
     fn menu_draw_worn(&mut self, state: &mut MenuState, text: &mut MenuTextState, at: u16);
     fn menu_mark_place(&mut self, state: &mut MenuState, text: &mut MenuTextState, at: u16);
     fn menu_equip_make_list(
@@ -108,14 +110,19 @@ pub trait ShopHost: ShopCountHost {
     fn menu_task_stop(&mut self, slots: u16);
     fn menu_start_shop_hand(&mut self, state: &mut MenuState);
     fn menu_start_fade_in(&mut self, state: &mut MenuState);
-    fn menu_leave(&mut self, chain: &mut FlowChain, state: &mut MenuState) -> Flow;
+    fn menu_leave(&mut self, chain: &mut FlowChain, state: &mut MenuState, text: &mut MenuTextState, game: &mut Game, picture: &mut Picture) -> Flow;
     fn menu_sound_one(&mut self, state: &mut MenuState);
     fn menu_sound_play(&mut self, state: &mut MenuState, effect: u8);
+    #[allow(clippy::too_many_arguments)]
     fn menu_equip_scroll_items(
         &mut self,
         chain: &mut FlowChain,
         state: &mut MenuState,
         text: &mut MenuTextState,
+        game: &Game,
+        item_facts: &[ItemFacts],
+        figure_raises: &[FigureRaise],
+        bare_hand_attack: &[u16],
         item_names: &[[u8; NAME_ROW]],
     ) -> Flow;
     fn menu_page_list(&mut self, state: &mut MenuState) -> bool;
@@ -236,6 +243,7 @@ pub fn shop_open(
     text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     menu_shop_wares: &BlockSet<'_>,
     item_facts: &[ItemFacts],
     figure_raises: &[FigureRaise],
@@ -258,12 +266,12 @@ pub fn shop_open(
     text.shop_ware_owned = 0;
     text.shop_row_shown = NO_ROW;
     menu_hide_sprites(picture);
-    host.menu_commands_run(state, LIST_SHOP);
+    host.menu_commands_run(state, text, LIST_SHOP);
     shop_make_members(state, text);
     shop_count_wares(state, shop, menu_shop_wares);
     shop_make_prices(state, game, item_facts);
     text.help_text_anew = true;
-    shop_no_explanation(state, text, host);
+    shop_no_explanation(state, text, game, resources, host);
     load_colours(picture, letter_colours, low_colours);
     menu_shift_columns(
         state,
@@ -368,7 +376,7 @@ pub fn shop_buy_open(
     host: &mut dyn ShopHost,
 ) {
     text.help_text_anew = true;
-    host.menu_commands_run(state, LIST_SHOP_BUY);
+    host.menu_commands_run(state, text, LIST_SHOP_BUY);
     if !game.settings.menu_cursor_kept {
         state.shop.buy_cursor = 0;
         state.shop.buy_scroll = 0;
@@ -430,7 +438,7 @@ pub fn shop_sell_open(
     host: &mut dyn ShopHost,
 ) {
     text.help_text_anew = true;
-    host.menu_commands_run(state, LIST_SHOP_SELL);
+    host.menu_commands_run(state, text, LIST_SHOP_SELL);
     if !game.settings.menu_cursor_kept {
         state.shop.sell_cursor = 0;
         state.shop.sell_scroll = 0;
@@ -518,15 +526,15 @@ mod tests {
     struct Host;
     impl ShopCountHost for Host {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _item: u8) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, _item: u8) {}
     }
     impl ShopHost for Host {
         fn menu_figures_clear(&mut self, _state: &mut MenuState) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _slot: u8, _dark: bool) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture, _slot: u8, _dark: bool) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture) {}
         fn menu_draw_worn(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
         fn menu_mark_place(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
         fn menu_equip_make_list(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _item_facts: &[ItemFacts]) {}
@@ -535,10 +543,10 @@ mod tests {
         fn menu_task_stop(&mut self, _slots: u16) {}
         fn menu_start_shop_hand(&mut self, _state: &mut MenuState) {}
         fn menu_start_fade_in(&mut self, _state: &mut MenuState) {}
-        fn menu_leave(&mut self, _chain: &mut FlowChain, _state: &mut MenuState) -> Flow { Flow::Done }
+        fn menu_leave(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) -> Flow { Flow::Done }
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
         fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {}
-        fn menu_equip_scroll_items(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _item_names: &[[u8; NAME_ROW]]) -> Flow { Flow::Done }
+        fn menu_equip_scroll_items(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _item_facts: &[ItemFacts], _figure_raises: &[FigureRaise], _bare_hand_attack: &[u16], _item_names: &[[u8; NAME_ROW]]) -> Flow { Flow::Done }
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool { false }
     }
 
@@ -564,6 +572,7 @@ mod tests {
             &mut text,
             &game,
             &mut picture,
+            &mut resources,
             &wares,
             &facts,
             &[],

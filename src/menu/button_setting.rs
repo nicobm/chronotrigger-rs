@@ -282,6 +282,7 @@ pub fn menu_buttons_step(
 
 #[cfg(test)]
 mod tests {
+    use crate::video::picture::Picture;
     use super::*;
     use crate::menu::text_codes::MenuTextState;
     use crate::menu::{MenuState, PRESSED_DOWN};
@@ -289,12 +290,12 @@ mod tests {
 
     struct Host;
     impl SettingsHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_setting_text_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState) {}
-        fn menu_settings_load_window(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_settings_load_window(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _resources: &mut VideoResources, _picture: &mut Picture) {}
         fn menu_sound_mono(&mut self, _state: &mut MenuState, _mono: bool) {}
     }
 

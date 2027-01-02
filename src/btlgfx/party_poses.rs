@@ -1,17 +1,15 @@
 //! `party_poses.c`: the party's short poses at the start and at the end of a
 //! battle, and everybody's first picture.
 
-use crate::btlgfx::battle_state::{
-    FightersState, ROW_FALLEN, SETUP_NO_VICTORY_POSE, STATE_FALLEN,
-};
-use crate::btlgfx::figures::{
-    ENEMIES, FIGHTERS, FIGHTER_NONE, FigureMotionState, FigurePicture, MEMBERS,
-};
-use crate::btlgfx::menus::MenusState;
+use crate::btlgfx::battle_state::{ROW_FALLEN, SETUP_NO_VICTORY_POSE, STATE_FALLEN};
+use crate::btlgfx::figures::{ENEMIES, FIGHTERS, FIGHTER_NONE, MEMBERS};
 use crate::btlgfx::numbers::{battle_gfx_angle_between, battle_gfx_facing_of};
-use crate::btlgfx::ways::{Point, WaysData, WaysState};
+use crate::btlgfx::ways::{Point, WaysData};
 use crate::data::tables::field::{ANIMATION_STEPS, FigureAnimations};
+use crate::runtime::battle::BattleGfxState;
+use crate::system::game::Game;
 use crate::system::flow::{Flow, FlowChain, flow_done, flow_wait};
+use std::ops::{Deref, DerefMut};
 use crate::system::game::BattleRequest;
 
 const POSE_STEPS: usize = 2 * ANIMATION_STEPS;
@@ -24,27 +22,70 @@ const BEFORE_THE_FIRST: u8 = 0xFF;
 
 /// What the party's poses ask of the rest of the battle.
 pub trait PartyPosesHost {
-    fn nearest_enemy(&mut self, member: usize) -> u8;
-    fn build_picture(&mut self, figure: usize, picture: u8);
-    fn screen_work(&mut self) -> Flow;
-    fn state_shows_not(&mut self, member: usize);
-    fn may_not_choose(&mut self, member: u8);
-    fn draw_menu(&mut self);
+    fn nearest_enemy(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        member: usize,
+    ) -> u8;
+    fn build_picture(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        figure: usize,
+        picture: u8,
+    );
+    fn screen_work(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        flow: &mut FlowChain,
+    ) -> Flow;
+    fn state_shows_not(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        member: usize,
+    );
+    fn may_not_choose(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        member: u8,
+    );
+    fn draw_menu(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        game: &Game,
+    );
 }
 
 /// The state and tables that the party's poses read and change.
 pub struct PartyPosesContext<'a> {
-    pub figures: &'a mut FigureMotionState,
-    pub pictures: &'a [FigurePicture; FIGHTERS],
-    pub ways: &'a mut WaysState,
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a mut crate::battle::state::BattleState,
+    pub game: &'a Game,
     pub data: &'a WaysData<'a>,
-    pub fighters: &'a mut FightersState,
-    pub menus: &'a mut MenusState,
     pub request: &'a BattleRequest,
     pub figure_animations: &'a [FigureAnimations],
     pub figure_animation_poses: &'a [u8],
     pub figure_animation_times: &'a [u8],
     pub host: &'a mut dyn PartyPosesHost,
+}
+
+impl Deref for PartyPosesContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for PartyPosesContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// `BattleGfxDrawAllFighters`: makes the picture of everybody on the field
@@ -54,7 +95,7 @@ pub fn battle_gfx_draw_all_fighters(context: &mut PartyPosesContext<'_>) {
     for n in 0..FIGHTERS {
         if context.figures.present[n] {
             let picture = context.pictures[n].first_picture;
-            context.host.build_picture(n, picture);
+            context.host.build_picture(context.gfx, context.battle, n, picture);
         }
     }
     for (member, own) in context
@@ -134,6 +175,7 @@ fn battle_gfx_party_pose_step(
 ) {
     for member in 0..MEMBERS {
         let fallen = context
+            .battle
             .fighters
             .fighters
             .get(member)
@@ -154,7 +196,7 @@ fn battle_gfx_party_pose_step(
         all.waits[member] = all.times[member][usize::from(now)];
         if all.waits[member] != 0 {
             let picture = all.pictures[member][usize::from(now)];
-            context.host.build_picture(member, picture);
+            context.host.build_picture(context.gfx, context.battle, member, picture);
         }
     }
 }
@@ -174,7 +216,7 @@ fn battle_gfx_play_party_pose(
         match at {
             BEGINS => {
                 for member in 0..MEMBERS {
-                    let chosen = if context.fighters.member_sits_out[member] && !all_make_it {
+                    let chosen = if context.battle.fighters.member_sits_out[member] && !all_make_it {
                         POSE_IDLE
                     } else {
                         pose
@@ -193,7 +235,7 @@ fn battle_gfx_play_party_pose(
                 break flow_wait();
             }
             WORK => {
-                if context.host.screen_work() == Flow::Waits {
+                if context.host.screen_work(context.gfx, context.battle, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 if keep.frames % 2 == 0 {
@@ -218,7 +260,7 @@ fn battle_gfx_party_face_enemies(context: &mut PartyPosesContext<'_>) {
             x: mover.x,
             y: mover.y,
         };
-        let enemy = context.host.nearest_enemy(member);
+        let enemy = context.host.nearest_enemy(context.gfx, context.battle, member);
         if !context.figures.present[member] || enemy == FIGHTER_NONE {
             continue;
         }
@@ -272,7 +314,7 @@ pub fn battle_gfx_lost(context: &mut PartyPosesContext<'_>, flow: &mut FlowChain
     let (mut at, keep) = flow.enter::<()>();
     let result = match at {
         WORK => {
-            if context.host.screen_work() == Flow::Waits {
+            if context.host.screen_work(context.gfx, context.battle, flow) == Flow::Waits {
                 Flow::Waits
             } else {
                 context.figures.battle_over = true;
@@ -299,7 +341,7 @@ fn end_fight(context: &mut PartyPosesContext<'_>) {
         enemy.walks = false;
     }
     for member in 0..MEMBERS {
-        context.host.state_shows_not(member);
+        context.host.state_shows_not(context.gfx, context.battle, member);
     }
 }
 
@@ -317,7 +359,7 @@ pub fn battle_gfx_won(context: &mut PartyPosesContext<'_>, flow: &mut FlowChain)
     let result = loop {
         match at {
             WORK => {
-                if context.host.screen_work() == Flow::Waits {
+                if context.host.screen_work(context.gfx, context.battle, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 end_fight(context);
@@ -325,12 +367,12 @@ pub fn battle_gfx_won(context: &mut PartyPosesContext<'_>, flow: &mut FlowChain)
             }
             WINDOWS_CLOSE => {
                 if keep.closed < MEMBERS as u8 {
-                    context.host.may_not_choose(keep.closed);
+                    context.host.may_not_choose(context.gfx, context.battle, keep.closed);
                     keep.closed += 1;
                     break flow_wait();
                 }
                 context.menus.battle_menu.active = FIGHTER_NONE;
-                context.host.draw_menu();
+                context.host.draw_menu(context.gfx, context.battle, context.game);
                 if context.request.setup & SETUP_NO_VICTORY_POSE != 0 {
                     break flow_done();
                 }
@@ -358,8 +400,7 @@ pub const NO_FIGHTER: u8 = FIGHTER_NONE;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::figures::{FigureMotionState, FigurePicture};
-    use crate::btlgfx::ways::{Mover, WaysData, WaysState};
+    use crate::btlgfx::ways::{Mover, WaysData};
     use crate::data::tables::field::QUARTER_STEPS;
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -376,46 +417,78 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl PartyPosesHost for SharedHost {
-        fn nearest_enemy(&mut self, _member: usize) -> u8 {
+        fn nearest_enemy(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _member: usize,
+        ) -> u8 {
             self.0.borrow().nearest
         }
-        fn build_picture(&mut self, figure: usize, picture: u8) {
+        fn build_picture(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            figure: usize,
+            picture: u8,
+        ) {
             self.0.borrow_mut().built.push((figure, picture));
         }
-        fn screen_work(&mut self) -> Flow {
+        fn screen_work(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             Flow::Done
         }
-        fn state_shows_not(&mut self, member: usize) {
+        fn state_shows_not(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            member: usize,
+        ) {
             self.0.borrow_mut().shown_not.push(member);
         }
-        fn may_not_choose(&mut self, member: u8) {
+        fn may_not_choose(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            member: u8,
+        ) {
             self.0.borrow_mut().closed.push(member);
         }
-        fn draw_menu(&mut self) {
+        fn draw_menu(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _game: &Game,
+        ) {
             self.0.borrow_mut().menus += 1;
         }
     }
 
     #[test]
     fn ready_and_won_poses_animate_and_close_windows() {
-        let mut figures = FigureMotionState::default();
-        for present in figures.present.iter_mut().take(MEMBERS) {
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        for present in gfx.figures.present.iter_mut().take(MEMBERS) {
             *present = true;
         }
-        figures.enemy_motion[0].walks = true;
-        let mut pictures = [FigurePicture::default(); FIGHTERS];
-        pictures[0].first_picture = 1;
-        let mut ways = WaysState::default();
-        ways.movers[0] = Mover {
+        gfx.figures.enemy_motion[0].walks = true;
+        gfx.pictures[0].first_picture = 1;
+        gfx.ways.movers[0] = Mover {
             x: 10,
             y: 10,
             ..Mover::default()
         };
-        ways.movers[3] = Mover {
+        gfx.ways.movers[3] = Mover {
             x: 60,
             y: 10,
             ..Mover::default()
         };
+        let mut battle = crate::battle::state::BattleState::default();
+        let game = Game::default();
         let fine = vec![0u8; 1024];
         let quarter = vec![[0u8; QUARTER_STEPS]; QUARTER_STEPS];
         let facing = vec![0u8; 256];
@@ -424,8 +497,6 @@ mod tests {
             quarter_directions: &quarter,
             facing_of_angle: &facing,
         };
-        let mut fighters = FightersState::default();
-        let mut menus = MenusState::default();
         let request = BattleRequest::default();
         let animations = vec![FigureAnimations {
             pose_first: 0,
@@ -440,12 +511,10 @@ mod tests {
         }));
         let mut host = SharedHost(Rc::clone(&shared));
         let mut context = PartyPosesContext {
-            figures: &mut figures,
-            pictures: &pictures,
-            ways: &mut ways,
+            gfx: &mut gfx,
+            battle: &mut battle,
+            game: &game,
             data: &data,
-            fighters: &mut fighters,
-            menus: &mut menus,
             request: &request,
             figure_animations: &animations,
             figure_animation_poses: &poses,

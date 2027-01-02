@@ -1,49 +1,91 @@
 //! `action_show.c`: an action as it is seen, from beginning to end: the loop
 //! that runs its animation, and the pictures of the fighters in it.
 
-use crate::btlgfx::battle_state::FightersState;
 use crate::btlgfx::figures::{
-    EFFECT_SPRITES, FIGHTERS, FIRST_ENEMY, FigureMotionState, FigurePicture, MEMBERS,
-    Playing,
+    EFFECT_SPRITES, FIGHTERS, FIRST_ENEMY, MEMBERS, Playing,
 };
 use crate::btlgfx::fighter_pictures::forget_picture;
 use crate::btlgfx::script_numbers::{
-    POINTS_HP_LOSS, SHOWN_PAGES, ShownPoints,
+    POINTS_HP_LOSS, SHOWN_PAGES,
 };
-use crate::btlgfx::scripts::{
-    ACTION_POINTS, PART_ACTOR, SCRIPT_PARTS, ScriptState,
-};
-use crate::btlgfx::ways::{Point, WaysState, mover_place};
+use crate::btlgfx::scripts::{ACTION_POINTS, PART_ACTOR, SCRIPT_PARTS};
+use crate::btlgfx::ways::{Point, mover_place};
 use crate::data::tables::field::{ANIMATION_STEPS, FigureAnimations};
+use crate::runtime::battle::BattleGfxState;
+use crate::system::game::Game;
 use crate::system::flow::{Flow, FlowChain, flow_done, flow_wait};
+use std::ops::{Deref, DerefMut};
 
 /// What playing an action asks of the other display modules.
 pub trait ActionShowHost {
-    fn script_point(&mut self, number: usize, mover: usize) -> Point;
-    fn build_picture(&mut self, figure: usize, picture: u8);
-    fn clear_action(&mut self);
-    fn set_actors(&mut self);
-    fn start_action(&mut self, flow: &mut FlowChain) -> Flow;
-    fn menu_and_effect_step(&mut self, flow: &mut FlowChain) -> Flow;
-    fn step_action_parts(&mut self);
-    fn check_states(&mut self, figures: &mut FigureMotionState);
+    fn script_point(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        number: usize,
+        mover: usize,
+    ) -> Point;
+    fn build_picture(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        figure: usize,
+        picture: u8,
+    );
+    fn clear_action(&mut self, gfx: &mut BattleGfxState, battle: &mut crate::battle::state::BattleState);
+    fn set_actors(&mut self, gfx: &mut BattleGfxState, battle: &mut crate::battle::state::BattleState);
+    fn start_action(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        game: &Game,
+        flow: &mut FlowChain,
+    ) -> Flow;
+    fn menu_and_effect_step(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        game: &Game,
+        flow: &mut FlowChain,
+    ) -> Flow;
+    fn step_action_steps(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+    );
+    fn step_action_parts(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+    );
+    fn check_states(&mut self, gfx: &mut BattleGfxState, battle: &mut crate::battle::state::BattleState);
     fn play_sound_end(&mut self);
 }
 
 /// The state and tables that showing an action needs.
 pub struct ActionShowContext<'a> {
-    pub script: &'a mut ScriptState,
-    pub figures: &'a mut FigureMotionState,
-    pub pictures: &'a mut [FigurePicture; FIGHTERS],
-    pub ways: &'a WaysState,
-    pub fighters: &'a FightersState,
-    pub effect: &'a mut crate::btlgfx::screen::EffectState,
-    pub shown_points: &'a [[ShownPoints; FIGHTERS]],
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a mut crate::battle::state::BattleState,
+    pub game: &'a Game,
     pub figure_animations: &'a [FigureAnimations],
     pub figure_animation_poses: &'a [u8],
     pub figure_animation_times: &'a [u8],
     pub fallen_pictures: &'a [[u8; 4]],
     pub host: &'a mut dyn ActionShowHost,
+}
+
+impl Deref for ActionShowContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for ActionShowContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// `BattleGfxFollowPlaces`: keeps the points that the screen's effects go by
@@ -52,9 +94,12 @@ fn battle_gfx_follow_places(context: &mut ActionShowContext<'_>) {
     for n in 0..ACTION_POINTS {
         let tie = context.script.action_show.point_ties[n];
         if tie != 0 {
-            let point = context
-                .host
-                .script_point(usize::from(tie - 1), usize::from(context.script.action_show.actor));
+            let point = context.host.script_point(
+                context.gfx,
+                context.battle,
+                usize::from(tie - 1),
+                usize::from(context.script.action_show.actor),
+            );
             context.script.action_show.points[n] = point;
         }
     }
@@ -117,7 +162,7 @@ fn play_next_step(context: &mut ActionShowContext<'_>, number: usize) {
         .get(index)
         .copied()
         .unwrap_or(0);
-    context.host.build_picture(number, picture);
+    context.host.build_picture(context.gfx, context.battle, number, picture);
 }
 
 /// `BattleGfxPlayFighters`: moves on the animations that an action's script
@@ -139,8 +184,9 @@ fn battle_gfx_play_fighters(context: &mut ActionShowContext<'_>) {
 /// All that an action's animation does in a frame, behind the menus' and
 /// the screen's step.
 fn step_action(context: &mut ActionShowContext<'_>) {
+    context.host.step_action_steps(context.gfx, context.battle);
     battle_gfx_follow_places(context);
-    context.host.step_action_parts();
+    context.host.step_action_parts(context.gfx, context.battle);
 }
 
 /// The effect sprites are gone, and the enemies that the action has moved
@@ -182,7 +228,7 @@ fn show_all_states(context: &mut ActionShowContext<'_>) {
     context.figures.states_round_done = false;
     let mut guard = 0;
     while !context.figures.states_round_done && guard < FIGHTERS + 2 {
-        context.host.check_states(context.figures);
+        context.host.check_states(context.gfx, context.battle);
         guard += 1;
     }
     context.figures.state_turn = turn;
@@ -202,12 +248,13 @@ fn member_is_hit(context: &ActionShowContext<'_>) -> bool {
 
 /// `BattleGfxFindFallen`: finds which members this action brings down.
 fn battle_gfx_find_fallen(context: &mut ActionShowContext<'_>) {
-    let Some(page) = context.shown_points.first() else {
+    let Some(&page) = context.battle.shown_points.first() else {
         return;
     };
     for member in 0..MEMBERS {
         let shown = page.get(member).copied().unwrap_or_default();
         let hp = context
+            .battle
             .fighters
             .fighters
             .get(member)
@@ -233,7 +280,7 @@ fn show_fallen(context: &mut ActionShowContext<'_>) {
                 .and_then(|pictures| pictures.get(facing))
                 .copied()
                 .unwrap_or(0);
-            context.host.build_picture(member, picture);
+            context.host.build_picture(context.gfx, context.battle, member, picture);
         }
     }
 }
@@ -262,7 +309,7 @@ pub fn battle_gfx_act(context: &mut ActionShowContext<'_>, flow: &mut FlowChain)
         match at {
             CLEAR => {
                 context.figures.walks_held = true;
-                context.host.clear_action();
+                context.host.clear_action(context.gfx, context.battle);
                 at = FORGET;
                 break flow_wait();
             }
@@ -274,15 +321,15 @@ pub fn battle_gfx_act(context: &mut ActionShowContext<'_>, flow: &mut FlowChain)
                 break flow_wait();
             }
             MENUS_FIRST => {
-                if context.host.menu_and_effect_step(flow) == Flow::Waits {
+                if context.host.menu_and_effect_step(context.gfx, context.battle, context.game, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 context.script.action_show.playing = true;
-                context.host.set_actors();
+                context.host.set_actors(context.gfx, context.battle);
                 at = START;
             }
             START => {
-                if context.host.start_action(flow) == Flow::Waits {
+                if context.host.start_action(context.gfx, context.battle, context.game, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 at = FRAME;
@@ -293,7 +340,7 @@ pub fn battle_gfx_act(context: &mut ActionShowContext<'_>, flow: &mut FlowChain)
                 at = MENUS;
             }
             MENUS => {
-                if context.host.menu_and_effect_step(flow) == Flow::Waits {
+                if context.host.menu_and_effect_step(context.gfx, context.battle, context.game, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 step_action(context);
@@ -306,7 +353,7 @@ pub fn battle_gfx_act(context: &mut ActionShowContext<'_>, flow: &mut FlowChain)
                 break flow_wait();
             }
             EFFECT => {
-                if context.host.menu_and_effect_step(flow) == Flow::Waits {
+                if context.host.menu_and_effect_step(context.gfx, context.battle, context.game, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 if context.effect.running {
@@ -318,7 +365,7 @@ pub fn battle_gfx_act(context: &mut ActionShowContext<'_>, flow: &mut FlowChain)
                 break flow_wait();
             }
             CLEAN_UP => {
-                context.host.clear_action();
+                context.host.clear_action(context.gfx, context.battle);
                 show_all_states(context);
                 if !keep.member_hit {
                     break flow_done();
@@ -354,9 +401,7 @@ pub const POINT_COUNT: usize = ACTION_POINTS;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::figures::{FigureMotionState, FigurePicture};
-    use crate::btlgfx::screen::EffectState;
-    use crate::btlgfx::ways::{Facing, Mover, WaysState};
+    use crate::btlgfx::script_numbers::ShownPoints;
     use crate::data::tables::field::FigureAnimations;
     use crate::system::flow::{Flow, FlowChain};
     use std::cell::RefCell;
@@ -377,32 +422,79 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl ActionShowHost for SharedHost {
-        fn script_point(&mut self, _number: usize, _mover: usize) -> Point {
+        fn script_point(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _number: usize,
+            _mover: usize,
+        ) -> Point {
             Point { x: 7, y: 8 }
         }
-        fn build_picture(&mut self, figure: usize, picture: u8) {
+        fn build_picture(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            figure: usize,
+            picture: u8,
+        ) {
             self.0.borrow_mut().built.push((figure, picture));
         }
-        fn clear_action(&mut self) {
+        fn clear_action(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+        ) {
             self.0.borrow_mut().clear += 1;
         }
-        fn set_actors(&mut self) {
+        fn set_actors(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+        ) {
             self.0.borrow_mut().actors += 1;
         }
-        fn start_action(&mut self, _flow: &mut FlowChain) -> Flow {
+        fn start_action(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _game: &Game,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().starts += 1;
             Flow::Done
         }
-        fn menu_and_effect_step(&mut self, _flow: &mut FlowChain) -> Flow {
+        fn menu_and_effect_step(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _game: &Game,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().menus += 1;
             Flow::Done
         }
-        fn step_action_parts(&mut self) {
+        fn step_action_steps(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+        ) {
+        }
+        fn step_action_parts(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+        ) {
             self.0.borrow_mut().parts += 1;
         }
-        fn check_states(&mut self, figures: &mut FigureMotionState) {
+        fn check_states(
+            &mut self,
+            gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+        ) {
             let mut host = self.0.borrow_mut();
             host.checks += 1;
+            let figures = &mut gfx.figures;
             figures.state_turn = figures.state_turn.wrapping_add(1);
             if usize::from(figures.state_turn) == FIGHTERS {
                 figures.states_round_done = true;
@@ -416,32 +508,30 @@ mod tests {
 
     #[test]
     fn act_flow_runs_script_frames_shows_fallen_and_cleans_up() {
-        let mut script = ScriptState::default();
-        script.action_show.ended = true;
-        script.action_show.actor = 0;
-        script.action_show.targets[0] = 0;
-        script.action_show.targets[1] = crate::btlgfx::figures::FIGHTER_NONE;
-        script.action_show.point_ties[0] = 1;
-        let mut figures = FigureMotionState::default();
-        figures.present[0] = true;
-        figures.member_figures[0].character = 0;
-        figures.state_turn = 0;
-        let mut pictures = [FigurePicture::default(); FIGHTERS];
-        pictures[0].look.animation = 0;
-        pictures[0].play.playing = Playing::On;
-        pictures[0].play.pose = 0;
-        pictures[0].play.step = 0;
-        pictures[0].play.frames = 0;
-        let mut ways = WaysState::default();
-        ways.movers[0] = Mover {
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        let mut battle = crate::battle::state::BattleState::default();
+        let game = Game::default();
+        gfx.script.action_show.ended = true;
+        gfx.script.action_show.actor = 0;
+        gfx.script.action_show.targets[0] = 0;
+        gfx.script.action_show.targets[1] = crate::btlgfx::figures::FIGHTER_NONE;
+        gfx.script.action_show.point_ties[0] = 1;
+        gfx.figures.present[0] = true;
+        gfx.figures.member_figures[0].character = 0;
+        gfx.figures.state_turn = 0;
+        gfx.pictures[0].look.animation = 0;
+        gfx.pictures[0].play.playing = Playing::On;
+        gfx.pictures[0].play.pose = 0;
+        gfx.pictures[0].play.step = 0;
+        gfx.pictures[0].play.frames = 0;
+        gfx.ways.movers[0] = crate::btlgfx::ways::Mover {
             x: 10,
             y: 20,
-            facing: Facing::Down,
-            ..Mover::default()
+            facing: crate::btlgfx::ways::Facing::Down,
+            ..crate::btlgfx::ways::Mover::default()
         };
-        let mut fighters = FightersState::default();
-        fighters.fighters[0].hp = 5;
-        let mut effect = EffectState::default();
+        battle.fighters.fighters[0].hp = 5;
         let mut page = [ShownPoints::default(); FIGHTERS];
         page[0] = ShownPoints {
             points: 10,
@@ -449,6 +539,7 @@ mod tests {
         };
         let mut pages = [[ShownPoints::default(); FIGHTERS]; SHOWN_PAGES];
         pages[0] = page;
+        battle.shown_points = pages;
         let animations = vec![FigureAnimations {
             pose_first: 0,
             steps: 1,
@@ -460,13 +551,9 @@ mod tests {
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
         let mut context = ActionShowContext {
-            script: &mut script,
-            figures: &mut figures,
-            pictures: &mut pictures,
-            ways: &ways,
-            fighters: &fighters,
-            effect: &mut effect,
-            shown_points: &pages,
+            gfx: &mut gfx,
+            battle: &mut battle,
+            game: &game,
             figure_animations: &animations,
             figure_animation_poses: &poses,
             figure_animation_times: &times,

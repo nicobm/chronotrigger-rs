@@ -2,6 +2,8 @@
 //! known, writing their names, what they cost, and the lines at the foot of
 //! the screen that explain them.
 
+use crate::video::picture::VideoResources;
+use crate::video::picture::Picture;
 use crate::data::tables::items::{
     TechniqueGroup, TechniqueRecord, ACCESSORY_HALF_COST, ACCESSORY_QUARTER_COST,
     TECHNIQUES,
@@ -27,12 +29,14 @@ const BLANKS_ROW: usize = 11;
 
 /// What the technique screen asks of the help and window-command modules.
 pub trait TechHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(&mut self, state: &mut MenuState, text: &mut MenuTextState, list: usize);
     #[allow(clippy::too_many_arguments)]
     fn menu_help_start(
         &mut self,
         state: &mut MenuState,
-        text: u8,
+        text: &mut MenuTextState,
+        resources: &mut VideoResources,
+        number: u8,
         column: u8,
         row: u8,
         rows: u8,
@@ -41,10 +45,10 @@ pub trait TechHost {
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
     fn menu_name_and_colour(&mut self, text: &mut MenuTextState);
     fn menu_characters_hide(&mut self, state: &mut MenuState);
-    fn menu_figure_load(&mut self, state: &mut MenuState, slot: u8);
+    fn menu_figure_load(&mut self, state: &mut MenuState, picture: &mut Picture, game: &Game, slot: u8);
     fn menu_figures_task_start(&mut self, state: &mut MenuState);
-    fn menu_figure_colours(&mut self, state: &mut MenuState);
-    fn menu_mark_worn_accessories(&mut self, game: &mut Game);
+    fn menu_figure_colours(&mut self, state: &mut MenuState, picture: &mut Picture, game: &Game);
+    fn menu_mark_worn_accessories(&mut self, state: &MenuState, game: &mut Game);
     fn menu_start_scroll_bar(&mut self, state: &mut MenuState);
     fn menu_page_list(&mut self, state: &mut MenuState) -> bool;
 }
@@ -288,6 +292,7 @@ pub fn menu_tech_write_row(
 /// under the hand is the next that will be learnt.
 pub fn menu_tech_show_mark(
     state: &mut MenuState,
+    text: &mut MenuTextState,
     tech: &MenuTechState,
     host: &mut dyn TechHost,
 ) {
@@ -298,7 +303,7 @@ pub fn menu_tech_show_mark(
             .copied()
             .unwrap_or(false)
     {
-        host.menu_commands_run(state, LIST_TECH_MARKED);
+        host.menu_commands_run(state, text, LIST_TECH_MARKED);
     }
 }
 
@@ -307,6 +312,7 @@ pub fn menu_tech_show_mark(
 fn menu_tech_start_text(
     state: &mut MenuState,
     text: &mut MenuTextState,
+    resources: &mut VideoResources,
     host: &mut dyn TechHost,
     number: u8,
     column: u8,
@@ -321,6 +327,8 @@ fn menu_tech_start_text(
     text.help_speed = speed;
     host.menu_help_start(
         state,
+        text,
+        resources,
         number,
         column,
         HELP_ROW as u8,
@@ -405,6 +413,7 @@ pub fn menu_tech_explain(
     text: &mut MenuTextState,
     tech: &MenuTechState,
     technique_names: &[[u8; NAME_ROW]],
+    resources: &mut VideoResources,
     host: &mut dyn TechHost,
 ) {
     const COLUMN: u8 = 2;
@@ -412,6 +421,7 @@ pub fn menu_tech_explain(
     if menu_tech_start_text(
         state,
         text,
+        resources,
         host,
         tech.tech_chosen,
         COLUMN,
@@ -429,13 +439,14 @@ pub fn menu_tech_name_kind(
     state: &mut MenuState,
     text: &mut MenuTextState,
     tech: &MenuTechState,
+    resources: &mut VideoResources,
     host: &mut dyn TechHost,
 ) {
     const SPEED: u8 = 10;
     state.lines_on = TECH_LINES_SCREEN;
     let number = HELP_TECHNIQUE_KINDS + tech.tech_kind;
     let column = if text.jp { 10 } else { 11 };
-    let _ = menu_tech_start_text(state, text, host, number, column, SPEED);
+    let _ = menu_tech_start_text(state, text, resources, host, number, column, SPEED);
 }
 
 const _: () = {
@@ -460,27 +471,29 @@ mod tests {
         help: Vec<(u8, u8, u8, u8, u8)>,
     }
     impl TechHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.command_lists.push(list);
         }
         fn menu_help_start(
             &mut self,
             _state: &mut MenuState,
-            text: u8,
+            _text: &mut MenuTextState,
+            _resources: &mut VideoResources,
+            number: u8,
             column: u8,
             row: u8,
             rows: u8,
             speed: u8,
         ) {
-            self.help.push((text, column, row, rows, speed));
+            self.help.push((number, column, row, rows, speed));
         }
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_name_and_colour(&mut self, _text: &mut MenuTextState) {}
         fn menu_characters_hide(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, _slot: u8) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState) {}
-        fn menu_mark_worn_accessories(&mut self, _game: &mut Game) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game) {}
+        fn menu_mark_worn_accessories(&mut self, _state: &MenuState, _game: &mut Game) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool { false }
     }
@@ -525,13 +538,13 @@ mod tests {
             command_lists: Vec::new(),
             help: Vec::new(),
         };
-        menu_tech_show_mark(&mut state, &tech, &mut host);
+        menu_tech_show_mark(&mut state, &mut text, &tech, &mut host);
         assert_eq!(host.command_lists, vec![LIST_TECH_MARKED]);
-        menu_tech_name_kind(&mut state, &mut text, &tech, &mut host);
+        menu_tech_name_kind(&mut state, &mut text, &tech, &mut resources, &mut host);
         assert_eq!(state.lines_on, TECH_LINES_SCREEN);
         assert_eq!(host.help.len(), 1);
         text.help_text_anew = true;
-        menu_tech_explain(&mut state, &mut text, &tech, &technique_names, &mut host);
+        menu_tech_explain(&mut state, &mut text, &tech, &technique_names, &mut resources, &mut host);
         assert!(!host.help.is_empty());
     }
 }

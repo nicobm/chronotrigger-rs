@@ -1,6 +1,8 @@
 //! `screen_frame.c`: a frame of a battle's screen: what is moved on, and how
 //! all of it lies over the field's picture.
 
+use std::ops::{Deref, DerefMut};
+
 use crate::btlgfx::art::{BattleArt, EFFECT_WINDOW_ROWS};
 use crate::btlgfx::battle_palettes::{
     MovingColours, BATTLE_MOVES, MOVING_COLOURS, SPRITE_COLOURS,
@@ -10,19 +12,15 @@ use crate::btlgfx::battle_state::{
     LAYOUT_BAND, LAYOUT_CLOSING, LAYOUT_LEAVING, LAYOUT_NO_WINDOWS, LAYOUT_OPENING,
     STAGE_LEAVING, STAGE_SETTING_UP, STAGE_WHOLE, WINDOWS_STAND,
 };
-use crate::btlgfx::figures::{FigureMotionState, SpecialEnemy};
+use crate::btlgfx::figures::SpecialEnemy;
 use crate::btlgfx::menus::{
     BattleButtons, FIELD_BATTLE_ROWS, MAP_ROW_FRAME, MAP_ROW_MESSAGE,
     MAP_ROW_MESSAGE_FRAME, MAP_ROW_TEXT,
 };
 use crate::btlgfx::screen::{
     battle_window_places, edge_nothing, BattleBounds,
-    BattleScreen, BattleWindows, EffectState, LivingScene, ScreenLookState,
+    BattleScreen, LivingScene,
 };
-use crate::btlgfx::screen_line_waves::LineWavesState;
-use crate::btlgfx::screen_script_scroll::ScreenWaveState;
-use crate::btlgfx::screen_specials::SpecialsState;
-use crate::btlgfx::scripts::ScriptState;
 use crate::input::pads::PadButtons;
 use crate::input::{BUTTON_A, BUTTON_Y};
 use crate::video::lines::{
@@ -36,6 +34,7 @@ use crate::video::picture::{
     SCREEN_LINES, SCREEN_WIDTH, SHOW_1,
 };
 use crate::btlgfx::scroll_tables::FieldScroll;
+use crate::runtime::battle::BattleGfxState;
 
 const FIRST_PAUSE: u8 = 15;
 const NEXT_PAUSE: u8 = 1;
@@ -78,44 +77,65 @@ const WINDOW_FIELDS: [u32; 26] = [
 /// What laying out a battle screen and moving its frame asks of other
 /// modules.
 pub trait ScreenFrameHost {
-    fn field_battle_picture(&mut self);
-    fn field_battle_lines(&mut self);
-    fn field_cut_show(&mut self);
-    fn build_scroll_tables(&mut self);
-    fn shake_screen(&mut self);
-    fn hold_palette_animations(&mut self);
-    fn field_move_colours(&mut self);
-    fn frame_sprites(&mut self);
-    fn window_rows_note(&mut self);
-    fn run_screen_scripts(&mut self);
-    fn scene_waves(&mut self);
-    fn run_scene_colours(&mut self);
+    fn field_battle_picture(&mut self, picture: &mut Picture);
+    fn field_battle_lines(&mut self, picture: &mut Picture);
+    fn field_cut_show(&mut self, picture: &mut Picture);
+    fn build_scroll_tables(&mut self, gfx: &mut BattleGfxState, field: &FieldScroll);
+    fn shake_screen(&mut self, gfx: &mut BattleGfxState, field: &FieldScroll);
+    fn hold_palette_animations(&mut self, gfx: &mut BattleGfxState);
+    fn field_move_colours(&mut self, gfx: &mut BattleGfxState);
+    fn frame_sprites(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        request: &crate::system::game::BattleRequest,
+        picture: &mut Picture,
+        buttons: &PadButtons,
+    );
+    fn window_rows_note(&mut self, gfx: &mut BattleGfxState, bounds: BattleBounds);
+    fn run_screen_scripts(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        field: &FieldScroll,
+        picture: &mut Picture,
+    );
+    fn scene_waves(&mut self, gfx: &mut BattleGfxState);
+    fn run_scene_colours(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        fighters: &crate::btlgfx::battle_state::FightersState,
+    );
     fn touch_step(&mut self);
 }
 
 /// The state and tables that laying out a battle frame needs.
 pub struct ScreenFrameContext<'a> {
+    pub gfx: &'a mut BattleGfxState,
     pub picture: &'a mut Picture,
     pub art: BattleArt,
     pub field_over_tiles: crate::video::picture::TileSetId,
     pub field_layer3_map: crate::video::picture::TileMapId,
-    pub look: &'a ScreenLookState,
-    pub screen: &'a mut BattleScreen,
-    pub windows: &'a BattleWindows,
-    pub living_scene: &'a mut LivingScene,
-    pub effect: &'a EffectState,
-    pub specials: &'a mut SpecialsState,
-    pub waves: &'a ScreenWaveState,
-    pub line_waves: &'a mut LineWavesState,
-    pub figures: &'a mut FigureMotionState,
-    pub script: &'a ScriptState,
-    pub battle_buttons: &'a mut BattleButtons,
     pub buttons: &'a PadButtons,
-    pub special_enemy: &'a SpecialEnemy,
-    pub moving_colours: &'a mut [MovingColours; MOVING_COLOURS],
     pub field: &'a FieldScroll,
     pub bounds: BattleBounds,
+    pub battle: &'a mut crate::battle::state::BattleState,
+    pub request: &'a crate::system::game::BattleRequest,
     pub host: &'a mut dyn ScreenFrameHost,
+}
+
+impl Deref for ScreenFrameContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for ScreenFrameContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// `BattleGfxRepeatButtons`: makes held buttons repeat, and collects the
@@ -211,10 +231,14 @@ pub fn battle_gfx_limit_colour_changes(
 }
 
 fn move_colours(context: &mut ScreenFrameContext<'_>) {
-    battle_gfx_limit_colour_changes(context.special_enemy, context.moving_colours);
-    context.host.hold_palette_animations();
-    context.host.field_move_colours();
-    battle_gfx_step_scene_count(context.living_scene, context.moving_colours);
+    battle_gfx_limit_colour_changes(
+        &context.gfx.figures.special_enemy,
+        &mut context.gfx.moving_colours,
+    );
+    let ScreenFrameContext { gfx, host, .. } = context;
+    host.hold_palette_animations(gfx);
+    host.field_move_colours(gfx);
+    battle_gfx_step_scene_count(&mut gfx.living_scene, &gfx.moving_colours);
 }
 
 /// The fixed colour's three parts alike.
@@ -226,8 +250,15 @@ pub fn screen_frame_white(level: u8) -> u16 {
 
 /// What the battle has made of the place, the same on all lines.
 fn show_look(context: &mut ScreenFrameContext<'_>) {
-    let look = context.look.battle_look;
-    let picture = &mut *context.picture;
+    let ScreenFrameContext {
+        gfx,
+        picture,
+        art,
+        field_over_tiles,
+        field_layer3_map,
+        ..
+    } = context;
+    let look = gfx.look.battle_look;
     picture.brightness = look.brightness;
     picture.off = look.brightness == 0;
     picture.main = look.main;
@@ -254,12 +285,12 @@ fn show_look(context: &mut ScreenFrameContext<'_>) {
             0
         };
     }
-    if context.effect.layers_taken {
-        picture.layer[2].tiles = Some(context.art.effect_layer_tiles);
-        picture.layer[2].map = Some(context.art.effect_layer_map);
+    if gfx.effect.layers_taken {
+        picture.layer[2].tiles = Some(art.effect_layer_tiles);
+        picture.layer[2].map = Some(art.effect_layer_map);
     } else {
-        picture.layer[2].tiles = Some(context.field_over_tiles);
-        picture.layer[2].map = Some(context.field_layer3_map);
+        picture.layer[2].tiles = Some(*field_over_tiles);
+        picture.layer[2].map = Some(*field_layer3_map);
     }
 }
 
@@ -506,7 +537,7 @@ fn show_windows(context: &mut ScreenFrameContext<'_>) {
     let band_frame_row = (MAP_ROW_MESSAGE_FRAME - FIELD_BATTLE_ROWS) as i32 * 8;
     let band_text_row = (MAP_ROW_MESSAGE - FIELD_BATTLE_ROWS) as i32 * 8 + 6;
     let places = battle_window_places(
-        context.screen,
+        &context.screen,
         context.bounds,
         context.field.cut_top,
         context.field.cut_foot,
@@ -561,18 +592,19 @@ fn show_windows(context: &mut ScreenFrameContext<'_>) {
 /// `BattleGfxShowScreen`: shows the frame: the place as the field has it,
 /// what the battle and its effects change, and the battle's windows.
 pub fn battle_gfx_show_screen(context: &mut ScreenFrameContext<'_>) {
-    context.host.field_battle_picture();
+    context.host.field_battle_picture(context.picture);
     if context.screen.stage != STAGE_WHOLE {
-        context.host.field_battle_lines();
+        context.host.field_battle_lines(context.picture);
     }
     show_look(context);
     if context.screen.stage == STAGE_WHOLE {
-        context.host.build_scroll_tables();
-        if context.screen.layout == LAYOUT_BAND {
+        let ScreenFrameContext { gfx, field, host, .. } = context;
+        host.build_scroll_tables(gfx, field);
+        if gfx.screen.layout == LAYOUT_BAND {
             show_colour_band(context);
         }
         for window in 0..2 {
-            if layout_has_shapes(context.screen) {
+            if layout_has_shapes(&context.screen) {
                 show_shape(context, window);
             } else {
                 show_rest(context, window);
@@ -580,25 +612,50 @@ pub fn battle_gfx_show_screen(context: &mut ScreenFrameContext<'_>) {
         }
         show_windows(context);
     }
-    context.host.field_cut_show();
+    context.host.field_cut_show(context.picture);
 }
 
 /// `BattleGfxScreenFrame`: a battle's work in each frame.
 fn battle_gfx_screen_frame(context: &mut ScreenFrameContext<'_>) {
-    battle_gfx_move_windows(context.screen);
-    battle_gfx_move_windows(context.screen);
-    context.host.shake_screen();
-    battle_gfx_choose_layout(context.screen, context.battle_buttons);
-    if context.living_scene.darkened {
-        context.host.scene_waves();
-        if context.screen.frames & context.living_scene.pace == 0 {
-            context.host.run_scene_colours();
+    battle_gfx_move_windows(&mut context.screen);
+    battle_gfx_move_windows(&mut context.screen);
+    let ScreenFrameContext { gfx, field, host, .. } = context;
+    host.shake_screen(gfx, field);
+    battle_gfx_choose_layout(&mut gfx.screen, &gfx.menus.battle_buttons);
+    if gfx.living_scene.darkened {
+        host.scene_waves(gfx);
+        if gfx.screen.frames & gfx.living_scene.pace == 0 {
+            let ScreenFrameContext {
+                gfx,
+                battle,
+                host,
+                ..
+            } = context;
+            host.run_scene_colours(gfx, &battle.fighters);
         }
     }
-    context.host.frame_sprites();
-    context.host.window_rows_note();
-    context.host.run_screen_scripts();
-    context.figures.sprites_held = context.screen.effect_holds_figures;
+    let ScreenFrameContext {
+        gfx,
+        picture,
+        buttons,
+        host,
+        bounds,
+        battle,
+        request,
+        ..
+    } = context;
+    host.frame_sprites(gfx, battle, request, picture, buttons);
+    host.window_rows_note(gfx, *bounds);
+    let ScreenFrameContext {
+        gfx,
+        battle,
+        field,
+        picture,
+        host,
+        ..
+    } = context;
+    host.run_screen_scripts(gfx, battle, field, picture);
+    gfx.figures.sprites_held = gfx.screen.effect_holds_figures;
     move_colours(context);
 }
 
@@ -608,11 +665,15 @@ pub fn battle_gfx_frame_by_kind(context: &mut ScreenFrameContext<'_>) {
     match context.screen.stage {
         STAGE_SETTING_UP => move_colours(context),
         STAGE_WHOLE => {
-            battle_gfx_repeat_buttons(context.buttons, context.battle_buttons);
-            context.host.touch_step();
+            let ScreenFrameContext { gfx, buttons, host, .. } = context;
+            battle_gfx_repeat_buttons(buttons, &mut gfx.menus.battle_buttons);
+            host.touch_step();
             battle_gfx_screen_frame(context);
         }
-        STAGE_LEAVING => context.host.field_move_colours(),
+        STAGE_LEAVING => {
+            let ScreenFrameContext { gfx, host, .. } = context;
+            host.field_move_colours(gfx);
+        }
         _ => {}
     }
 }
@@ -627,10 +688,12 @@ mod tests {
     use crate::btlgfx::battle_state::{LAYOUT_PLAIN, STAGE_WHOLE};
     use crate::btlgfx::figures::{FigureMotionState, FigurePicture};
     use crate::btlgfx::menus::BattleButtons;
-    use crate::btlgfx::screen::{BattleLook, BattleWindows, ScreenLookState};
-    use crate::btlgfx::screen_script_scroll::ScreenWaveState;
+    use crate::btlgfx::screen::{
+        BattleLook, EffectState, ScreenLookState,
+    };
+    use crate::btlgfx::screen_specials::SpecialsState;
     use crate::btlgfx::scripts::ScriptState;
-    use crate::data::tables::battle_gfx::DissolveFade;
+            use crate::data::tables::battle_gfx::DissolveFade;
     use crate::system::game::BattleRequest;
     use crate::video::picture::{Layer, Picture, PictureCut, VideoResources, SHOW_3};
     use std::cell::RefCell;
@@ -644,40 +707,57 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl ScreenFrameHost for SharedHost {
-        fn field_battle_picture(&mut self) {
+        fn field_battle_picture(&mut self, _picture: &mut Picture) {
             self.0.borrow_mut().calls.push("picture");
         }
-        fn field_battle_lines(&mut self) {
+        fn field_battle_lines(&mut self, _picture: &mut Picture) {
             self.0.borrow_mut().calls.push("lines");
         }
-        fn field_cut_show(&mut self) {
+        fn field_cut_show(&mut self, _picture: &mut Picture) {
             self.0.borrow_mut().calls.push("cut");
         }
-        fn build_scroll_tables(&mut self) {
+        fn build_scroll_tables(&mut self, _gfx: &mut BattleGfxState, _field: &FieldScroll) {
             self.0.borrow_mut().calls.push("scroll");
         }
-        fn shake_screen(&mut self) {
+        fn shake_screen(&mut self, _gfx: &mut BattleGfxState, _field: &FieldScroll) {
             self.0.borrow_mut().calls.push("shake");
         }
-        fn hold_palette_animations(&mut self) {
+        fn hold_palette_animations(&mut self, _gfx: &mut BattleGfxState) {
             self.0.borrow_mut().calls.push("hold");
         }
-        fn field_move_colours(&mut self) {
+        fn field_move_colours(&mut self, _gfx: &mut BattleGfxState) {
             self.0.borrow_mut().calls.push("move");
         }
-        fn frame_sprites(&mut self) {
+        fn frame_sprites(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _request: &crate::system::game::BattleRequest,
+            _picture: &mut Picture,
+            _buttons: &PadButtons,
+        ) {
             self.0.borrow_mut().calls.push("sprites");
         }
-        fn window_rows_note(&mut self) {
+        fn window_rows_note(&mut self, _gfx: &mut BattleGfxState, _bounds: BattleBounds) {
             self.0.borrow_mut().calls.push("note");
         }
-        fn run_screen_scripts(&mut self) {
+        fn run_screen_scripts(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _field: &FieldScroll,
+            _picture: &mut Picture,
+        ) {
             self.0.borrow_mut().calls.push("scripts");
         }
-        fn scene_waves(&mut self) {
+        fn scene_waves(&mut self, _gfx: &mut BattleGfxState) {
             self.0.borrow_mut().calls.push("waves");
         }
-        fn run_scene_colours(&mut self) {
+        fn run_scene_colours(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _fighters: &crate::btlgfx::battle_state::FightersState,
+        ) {
             self.0.borrow_mut().calls.push("colours");
         }
         fn touch_step(&mut self) {
@@ -735,7 +815,8 @@ mod tests {
         let field_over = resources.add_tile_set(4, 512);
         let field_map = resources.add_tile_map(128, 192);
         let mut picture = Picture::new();
-        let look = ScreenLookState {
+        let mut gfx = BattleGfxState::new(&mut resources);
+        gfx.look = ScreenLookState {
             battle_look: BattleLook {
                 main: 0x13,
                 sub: 2,
@@ -755,20 +836,19 @@ mod tests {
             },
             ..ScreenLookState::default()
         };
-        let windows = BattleWindows::default();
-        let effect = EffectState::default();
-        let mut specials = SpecialsState {
+        gfx.screen = screen;
+        gfx.effect = EffectState::default();
+        gfx.specials = SpecialsState {
             colour_band_layers: SHOW_3,
             ..SpecialsState::default()
         };
-        specials.colour_band[0].parts = 1;
-        specials.colour_band[0].strength = 5;
-        let waves = ScreenWaveState::default();
-        let mut line_waves = LineWavesState::default();
-        let mut figures = FigureMotionState::default();
-        let script = ScriptState::default();
-        let mut battle_buttons = BattleButtons::default();
-        let mut more = [MovingColours::default(); MOVING_COLOURS];
+        gfx.specials.colour_band[0].parts = 1;
+        gfx.specials.colour_band[0].strength = 5;
+        gfx.figures = FigureMotionState::default();
+        gfx.script = ScriptState::default();
+        gfx.menus.battle_buttons = BattleButtons::default();
+        gfx.moving_colours = [MovingColours::default(); MOVING_COLOURS];
+        gfx.figures.special_enemy = special;
         let field = FieldScroll::default();
         let bounds = BattleBounds {
             first_line: 0,
@@ -778,27 +858,19 @@ mod tests {
         };
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
+        let mut battle = crate::battle::state::BattleState::default();
+        let request = crate::system::game::BattleRequest::default();
         let mut context = ScreenFrameContext {
+            gfx: &mut gfx,
             picture: &mut picture,
             art,
             field_over_tiles: field_over,
             field_layer3_map: field_map,
-            look: &look,
-            screen: &mut screen,
-            windows: &windows,
-            living_scene: &mut living,
-            effect: &effect,
-            specials: &mut specials,
-            waves: &waves,
-            line_waves: &mut line_waves,
-            figures: &mut figures,
-            script: &script,
-            battle_buttons: &mut battle_buttons,
             buttons: &pads,
-            special_enemy: &special,
-            moving_colours: &mut more,
             field: &field,
             bounds,
+            battle: &mut battle,
+            request: &request,
             host: &mut host,
         };
         context.screen.stage = STAGE_WHOLE;

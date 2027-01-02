@@ -35,6 +35,9 @@ use crate::menu::MenuState;
 use crate::runtime::menu::MenuCallbacks;
 use crate::runtime::scene::{run_scene_borrow, SceneBorrow};
 use crate::runtime::RuntimeTables;
+use crate::runtime::battle::{BattleGfxState, BattleRuntimeHost};
+use crate::battle::state::BattleState;
+use crate::btlgfx::battle_open_close::{OpenCloseContext, battle_run as battle_open_close_run};
 use crate::scene::video::SceneVideo;
 use crate::scene::SceneState;
 use crate::state::SceneResult;
@@ -200,6 +203,7 @@ pub struct FieldLoopHost<'a> {
     pub play_time_stopped: &'a mut bool,
     pub language: &'a mut LanguageState,
     pub pads: &'a PadsState,
+    pub controls: &'a crate::input::Controls,
     pub typing: &'a mut TypingState,
     pub menu_pad: &'a mut MenuPadState,
     pub system: &'a mut SystemState,
@@ -208,6 +212,8 @@ pub struct FieldLoopHost<'a> {
     pub time: PlayTime,
     pub world: &'a mut WorldState,
     pub world_text: &'a mut TextState,
+    pub battle: &'a mut BattleState,
+    pub battle_gfx: &'a mut BattleGfxState,
 }
 
 impl FieldLoopHost<'_> {
@@ -403,21 +409,25 @@ impl FieldLoopHost<'_> {
             screen_colours,
             language,
             pads,
+            controls,
             typing,
             menu_pad,
             system,
             view,
+            song_volume,
             ..
         } = self;
         let mut callbacks = MenuCallbacks {
             tables,
             first_names,
             pads,
+            controls,
             menu_pad,
             system,
             tasks: menu_tasks,
             screen_colours,
             view: **view,
+            song_volume,
             callers_work: None,
         };
         callbacks.open(
@@ -987,18 +997,77 @@ impl FieldRequestsHost for FieldLoopHost<'_> {
         )
     }
 
-    fn battle_run(&mut self) -> Flow {
-        // The battle display/rules host composition is the remaining runtime
-        // wiring step. Stop the field flow instead of silently skipping a
-        // scripted battle, so no progress is lost or fabricated.
-        static REPORTED: std::sync::atomic::AtomicBool =
-            std::sync::atomic::AtomicBool::new(false);
-        if !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            eprintln!(
-                "chronotrigger-rs: battle runtime host is not wired yet; the battle is halted"
-            );
-        }
-        Flow::Waits
+    fn battle_run(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        battle_request: &mut BattleRequest,
+        field_map: &mut FieldMap,
+    ) -> Flow {
+        let FieldLoopHost {
+            tables,
+            field_place,
+            field_place_index,
+            field_video,
+            tile_animation,
+            picture,
+            resources,
+            screen_colours,
+            shown_colours,
+            play_time_stopped,
+            language,
+            pads,
+            system,
+            view,
+            random,
+            battle,
+            battle_gfx,
+            ..
+        } = self;
+        let field = crate::runtime::battle::field_scroll_of(
+            field_map,
+            &state.field_screen,
+            field_video,
+        );
+        let scene_colour_sets = &tables.game_tables.scene_colour_sets;
+        let art = battle_gfx.art;
+        let buttons = pads.buttons;
+        let mut flow = std::mem::take(&mut battle_gfx.flows.open_close);
+        let result = {
+            let mut host = BattleRuntimeHost {
+                tables,
+                art,
+                picture,
+                resources,
+                screen_colours,
+                shown_colours,
+                field_state: state,
+                field_map,
+                field_video,
+                field_place: **field_place,
+                field_place_index: **field_place_index,
+                view,
+                play_time_stopped,
+                buttons,
+                system,
+                language,
+                random,
+                tile_animation,
+                menu_steps: 0,
+            };
+            let mut context = OpenCloseContext {
+                gfx: battle_gfx,
+                battle,
+                game,
+                request: battle_request,
+                field: &field,
+                scene_colour_sets,
+                host: &mut host,
+            };
+            battle_open_close_run(&mut context, &mut flow)
+        };
+        battle_gfx.flows.open_close = flow;
+        result
     }
 
     fn field_return_from_battle(
@@ -1009,15 +1078,18 @@ impl FieldRequestsHost for FieldLoopHost<'_> {
         field_map: &mut FieldMap,
     ) -> Flow {
         let buttons = self.pads.buttons;
-        battle_return::field_return_from_battle(
-            &mut FlowChain::new(),
+        let mut flow = std::mem::take(&mut self.battle_gfx.flows.field_return);
+        let result = battle_return::field_return_from_battle(
+            &mut flow,
             state,
             game,
             battle_request,
             field_map,
             &buttons,
             self,
-        )
+        );
+        self.battle_gfx.flows.field_return = flow;
+        result
     }
 }
 
@@ -1632,12 +1704,14 @@ impl FieldMainLoopHost for FieldLoopHost<'_> {
             view,
             language,
             pads,
+            controls,
             typing,
             menu,
             menu_tasks,
             menu_text,
             menu_pad,
             screen_colours,
+            song_volume,
             ..
         } = self;
         let world_tables = WorldTables::from_game(&tables.game_tables);
@@ -1665,8 +1739,10 @@ impl FieldMainLoopHost for FieldLoopHost<'_> {
             menu_pad,
             screen_colours,
             pads,
+            controls,
             typing,
             language,
+            song_volume,
         };
         world_run(chain, &mut ctx, &mut host)
     }
@@ -1880,8 +1956,10 @@ struct WorldMenuHost<'a> {
     menu_pad: &'a mut MenuPadState,
     screen_colours: &'a mut [u16; 256],
     pads: &'a PadsState,
+    controls: &'a crate::input::Controls,
     typing: &'a mut TypingState,
     language: &'a mut LanguageState,
+    song_volume: &'a mut u8,
 }
 
 impl WorldRunHost for WorldMenuHost<'_> {
@@ -1901,18 +1979,22 @@ impl WorldRunHost for WorldMenuHost<'_> {
             menu_pad,
             screen_colours,
             pads,
+            controls,
             typing,
             language,
+            song_volume,
         } = self;
         let mut callbacks = MenuCallbacks {
             tables,
             first_names,
             pads,
+            controls,
             menu_pad,
             system: ctx.system,
             tasks: menu_tasks,
             screen_colours,
             view: *ctx.view,
+            song_volume,
             callers_work: None,
         };
         let flow = callbacks.open(

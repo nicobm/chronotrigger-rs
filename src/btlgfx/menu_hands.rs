@@ -4,42 +4,65 @@
 //! The hand in the list of the items and its arrows are letters of that
 //! window.
 
-use crate::btlgfx::battle_state::FightersState;
 use crate::btlgfx::command_window::is_member;
-use crate::btlgfx::figures::{
-    FIGHTERS, FIGHTER_NONE, FIRST_ENEMY, FigureMotionState, FigurePicture,
-};
+use crate::btlgfx::figures::{FIGHTERS, FIGHTER_NONE, FIRST_ENEMY};
 use crate::btlgfx::menu_draw::technique_at_hand;
 use crate::btlgfx::menus::{
     HAND_COLUMN, HELP_NONE, ITEMS_APART, LAST_ITEM_TOP, LETTER_ARROW, LETTER_BLANK,
     LEVEL_COMMANDS, LEVEL_ITEMS, LEVEL_TECHNIQUES, MENU_SPRITES, PAGE_ITEMS,
     PAGE_TECHNIQUES, TEXT_WHITE, WINDOW_NONE, MenusState,
 };
-use crate::btlgfx::screen::BattleScreen;
 use crate::btlgfx::tech_list::battle_gfx_clear_tech_hand;
 use crate::btlgfx::ways::{Point, WaysState, mover_place};
 use crate::btlgfx::art::PALETTE_HANDS;
+use crate::btlgfx::screen::BattleScreen;
 use crate::data::tables::items::FIRST_PAIR_TECHNIQUE;
+use crate::runtime::battle::BattleGfxState;
+use crate::system::game::Game;
 use crate::video::picture::Sprite;
+use std::ops::{Deref, DerefMut};
 
 /// The messages that the menu can ask the band to show.
 pub trait MenuHandsHost {
-    fn help_message_with_life(&mut self, subject: u8);
-    fn help_message_without_life(&mut self, subject: u8);
-    fn show_window_text(&mut self, page: usize);
+    fn help_message_with_life(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &crate::battle::state::BattleState,
+        game: &Game,
+        subject: u8,
+    );
+    fn help_message_without_life(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &crate::battle::state::BattleState,
+        game: &Game,
+        subject: u8,
+    );
+    fn show_window_text(&mut self, gfx: &mut BattleGfxState, page: usize);
 }
 
 /// The state and tables that placing the menu's hands needs.
 pub struct MenuHandsContext<'a> {
-    pub menus: &'a mut MenusState,
-    pub figures: &'a FigureMotionState,
-    pub pictures: &'a [FigurePicture; FIGHTERS],
-    pub fighters: &'a FightersState,
-    pub ways: &'a WaysState,
-    pub screen: &'a mut BattleScreen,
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a crate::battle::state::BattleState,
+    pub game: &'a Game,
     pub enemy_names_hidden: &'a [u8],
     pub japanese: bool,
     pub host: &'a mut dyn MenuHandsHost,
+}
+
+impl Deref for MenuHandsContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for MenuHandsContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 fn figure_place(ways: &WaysState, figure: usize) -> Point {
@@ -48,9 +71,9 @@ fn figure_place(ways: &WaysState, figure: usize) -> Point {
 }
 
 fn add_sprite(context: &mut MenuHandsContext<'_>, x: i32, y: i32, tile: u16, hflip: bool, vflip: bool) {
-    let count = usize::from(context.menus.menu_sprite_count);
+    let count = usize::from(context.gfx.menus.menu_sprite_count);
     if count < MENU_SPRITES
-        && let Some(slot) = context.menus.menu_sprites.get_mut(count)
+        && let Some(slot) = context.gfx.menus.menu_sprites.get_mut(count)
     {
         *slot = Sprite {
             x: x as i16,
@@ -63,7 +86,7 @@ fn add_sprite(context: &mut MenuHandsContext<'_>, x: i32, y: i32, tile: u16, hfl
             shown: true,
             ..Sprite::default()
         };
-        context.menus.menu_sprite_count += 1;
+        context.gfx.menus.menu_sprite_count += 1;
     }
 }
 
@@ -73,7 +96,7 @@ fn point_at(context: &mut MenuHandsContext<'_>, fighter: u8) {
     const LEFT_OF_BODY: i32 = 16;
     let fighter_usize = usize::from(fighter);
     if fighter_usize < FIGHTERS {
-        let place = figure_place(context.ways, fighter_usize);
+        let place = figure_place(&context.gfx.ways, fighter_usize);
         let body_x = i32::from(context.pictures[fighter_usize].body_x);
         let body_y = i32::from(context.pictures[fighter_usize].body_y);
         add_sprite(
@@ -95,12 +118,12 @@ pub fn battle_gfx_mark_active_member(context: &mut MenuHandsContext<'_>) {
     const RIGHT: i32 = -4;
     const UPPER: i32 = -36;
     const LOWER: i32 = -12;
-    context.menus.menu_sprite_count = 0;
-    let active = context.menus.battle_menu.active;
+    context.gfx.menus.menu_sprite_count = 0;
+    let active = context.gfx.menus.battle_menu.active;
     if !is_member(active) {
         return;
     }
-    let place = figure_place(context.ways, usize::from(active));
+    let place = figure_place(&context.gfx.ways, usize::from(active));
     let x = i32::from(place.x);
     let y = i32::from(place.y);
     add_sprite(context, x + LEFT, y + UPPER, CORNER, false, false);
@@ -112,7 +135,7 @@ pub fn battle_gfx_mark_active_member(context: &mut MenuHandsContext<'_>) {
 /// With a combined technique at the hand, hands point at all who take part
 /// in it.
 fn technique_hands(context: &mut MenuHandsContext<'_>) {
-    let technique = technique_at_hand(context.menus);
+    let technique = technique_at_hand(&context.gfx.menus);
     if technique.is_none_or(|technique| {
         usize::from(technique.number) < FIRST_PAIR_TECHNIQUE
             || technique.number == crate::btlgfx::menus::TECHNIQUE_NONE
@@ -121,8 +144,8 @@ fn technique_hands(context: &mut MenuHandsContext<'_>) {
         battle_gfx_mark_active_member(context);
         return;
     }
-    context.menus.menu_sprite_count = 0;
-    let active = context.menus.battle_menu.active;
+    context.gfx.menus.menu_sprite_count = 0;
+    let active = context.gfx.menus.battle_menu.active;
     point_at(context, active);
     if let Some(technique) = technique {
         for partner in technique.partners {
@@ -166,8 +189,8 @@ fn put_arrows(menus: &mut MenusState) {
 }
 
 fn item_hand(context: &mut MenuHandsContext<'_>) {
-    let hand = context.menus.battle_menu.item_hand;
-    let drawn = context.menus.battle_menu.item_hand_drawn;
+    let hand = context.gfx.menus.battle_menu.item_hand;
+    let drawn = context.gfx.menus.battle_menu.item_hand_drawn;
     let columns = MenusState::list_columns(context.japanese);
     if hand.row == drawn.row && hand.top == drawn.top {
         return;
@@ -185,9 +208,9 @@ fn item_hand(context: &mut MenuHandsContext<'_>) {
         row / columns,
         HAND_COLUMN + row % columns * ITEMS_APART,
     );
-    put_arrows(context.menus);
-    context.menus.battle_menu.item_hand_drawn = hand;
-    context.host.show_window_text(PAGE_ITEMS);
+    put_arrows(&mut context.gfx.menus);
+    context.gfx.menus.battle_menu.item_hand_drawn = hand;
+    context.host.show_window_text(context.gfx, PAGE_ITEMS);
 }
 
 /// `name_enemy`: the band names the enemy pointed at, with its hit points
@@ -210,12 +233,12 @@ fn name_enemy(context: &mut MenuHandsContext<'_>, fighter: u8) {
     } else {
         fighter
     };
-    if context.fighters.enemy_life_shown
-        && context.fighters.enemy_life_known.get(enemy).copied().unwrap_or(false)
+    if context.battle.fighters.enemy_life_shown
+        && context.battle.fighters.enemy_life_known.get(enemy).copied().unwrap_or(false)
     {
-        context.host.help_message_with_life(subject);
+        context.host.help_message_with_life(context.gfx, context.battle, context.game, subject);
     } else {
-        context.host.help_message_without_life(subject);
+        context.host.help_message_without_life(context.gfx, context.battle, context.game, subject);
     }
 }
 
@@ -232,63 +255,63 @@ fn windows_make_way(screen: &mut BattleScreen, hand_line: i32) {
 }
 
 fn one_target(context: &mut MenuHandsContext<'_>, target: u8) {
-    context.menus.battle_targets.named = target;
+    context.gfx.menus.battle_targets.named = target;
     point_at(context, target);
-    if context.menus.battle_menu.level == LEVEL_COMMANDS {
+    if context.gfx.menus.battle_menu.level == LEVEL_COMMANDS {
         name_enemy(context, target);
     }
-    if context.menus.battle_targets.changed {
-        context.menus.battle_targets.changed = false;
-        if context.menus.battle_targets.one_only {
+    if context.gfx.menus.battle_targets.changed {
+        context.gfx.menus.battle_targets.changed = false;
+        if context.gfx.menus.battle_targets.one_only {
             let target_usize = usize::from(target);
-            let place = figure_place(context.ways, target_usize);
+            let place = figure_place(&context.gfx.ways, target_usize);
             let body_y = context
                 .pictures
                 .get(target_usize)
                 .map_or(0, |picture| i32::from(picture.body_y));
-            windows_make_way(context.screen, i32::from(place.y) + body_y);
+            windows_make_way(&mut context.gfx.screen, i32::from(place.y) + body_y);
         }
     }
 }
 
 fn target_hands(context: &mut MenuHandsContext<'_>) {
-    if context.menus.battle_targets.nobody {
+    if context.gfx.menus.battle_targets.nobody {
         return;
     }
-    if context.menus.battle_menu.level == LEVEL_TECHNIQUES {
-        battle_gfx_clear_tech_hand(context.menus, context.japanese);
-        context.host.show_window_text(PAGE_TECHNIQUES);
+    if context.gfx.menus.battle_menu.level == LEVEL_TECHNIQUES {
+        battle_gfx_clear_tech_hand(&mut context.gfx.menus, context.japanese);
+        context.host.show_window_text(context.gfx, PAGE_TECHNIQUES);
     }
-    context.menus.menu_sprite_count = 0;
-    if context.menus.battle_targets.shown[1] == FIGHTER_NONE {
-        let first = context.menus.battle_targets.shown[0];
+    context.gfx.menus.menu_sprite_count = 0;
+    if context.gfx.menus.battle_targets.shown[1] == FIGHTER_NONE {
+        let first = context.gfx.menus.battle_targets.shown[0];
         if usize::from(first) < FIGHTERS {
             one_target(context, first);
         }
         return;
     }
     for n in 0..FIGHTERS {
-        point_at(context, context.menus.battle_targets.shown[n]);
+        point_at(context, context.gfx.menus.battle_targets.shown[n]);
     }
 }
 
 /// `BattleGfxMenuHands`: puts the hands of the battle's menu where they
 /// belong now, and forgets the buttons.
 pub fn battle_gfx_menu_hands(context: &mut MenuHandsContext<'_>) {
-    let active = context.menus.battle_menu.active;
+    let active = context.gfx.menus.battle_menu.active;
     if !is_member(active) {
-        context.menus.menu_sprite_count = 0;
-    } else if context.menus.battle_targets.picking {
+        context.gfx.menus.menu_sprite_count = 0;
+    } else if context.gfx.menus.battle_targets.picking {
         target_hands(context);
-    } else if context.menus.battle_menu.level == LEVEL_TECHNIQUES {
+    } else if context.gfx.menus.battle_menu.level == LEVEL_TECHNIQUES {
         technique_hands(context);
     } else {
         battle_gfx_mark_active_member(context);
-        if context.menus.battle_menu.level == LEVEL_ITEMS {
+        if context.gfx.menus.battle_menu.level == LEVEL_ITEMS {
             item_hand(context);
         }
     }
-    context.menus.battle_buttons.presses = 0;
+    context.gfx.menus.battle_buttons.presses = 0;
 }
 
 /// Kind sentinel used when the enemy table is empty.
@@ -315,90 +338,95 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl MenuHandsHost for SharedHost {
-        fn help_message_with_life(&mut self, subject: u8) {
+        fn help_message_with_life(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &crate::battle::state::BattleState,
+            _game: &Game,
+            subject: u8,
+        ) {
             self.0.borrow_mut().with_life.push(subject);
         }
-        fn help_message_without_life(&mut self, subject: u8) {
+        fn help_message_without_life(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &crate::battle::state::BattleState,
+            _game: &Game,
+            subject: u8,
+        ) {
             self.0.borrow_mut().without_life.push(subject);
         }
-        fn show_window_text(&mut self, page: usize) {
+        fn show_window_text(&mut self, _gfx: &mut BattleGfxState, page: usize) {
             self.0.borrow_mut().texts.push(page);
         }
     }
 
     #[test]
     fn marker_items_and_target_hands_are_placed() {
-        let mut menus = MenusState::default();
-        menus.battle_menu.active = 0;
-        menus.battle_menu.level = LEVEL_COMMANDS;
-        menus.battle_menu.window_open[0] = true;
-        menus.battle_menu.windows_open = 1;
-        menus.battle_buttons.presses = 0xFF;
-        menus.battle_menu.item_hand_drawn.row = WINDOW_NONE;
-        menus.battle_menu.item_hand_drawn.top = WINDOW_NONE;
-        let figures = FigureMotionState::default();
-        let pictures = [FigurePicture::default(); FIGHTERS];
-        let fighters = FightersState::default();
-        let mut ways = WaysState::default();
-        ways.movers[0] = Mover {
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        gfx.menus.battle_menu.active = 0;
+        gfx.menus.battle_menu.level = LEVEL_COMMANDS;
+        gfx.menus.battle_menu.window_open[0] = true;
+        gfx.menus.battle_menu.windows_open = 1;
+        gfx.menus.battle_buttons.presses = 0xFF;
+        gfx.menus.battle_menu.item_hand_drawn.row = WINDOW_NONE;
+        gfx.menus.battle_menu.item_hand_drawn.top = WINDOW_NONE;
+        gfx.ways.movers[0] = Mover {
             x: 40,
             y: 60,
             ..Mover::default()
         };
-        ways.movers[3] = Mover {
+        gfx.ways.movers[3] = Mover {
             x: 90,
             y: 200,
             ..Mover::default()
         };
-        let mut screen = BattleScreen {
-            windows_low_wanted: true,
-            ..BattleScreen::default()
-        };
+        gfx.screen.windows_low_wanted = true;
+        let battle = crate::battle::state::BattleState::default();
+        let game = Game::default();
         let hidden = vec![0u8; 256];
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
         let mut context = MenuHandsContext {
-            menus: &mut menus,
-            figures: &figures,
-            pictures: &pictures,
-            fighters: &fighters,
-            ways: &ways,
-            screen: &mut screen,
+            gfx: &mut gfx,
+            battle: &battle,
+            game: &game,
             enemy_names_hidden: &hidden,
             japanese: false,
             host: &mut host,
         };
         battle_gfx_menu_hands(&mut context);
-        assert_eq!(context.menus.menu_sprite_count, 4);
-        assert_eq!(context.menus.menu_sprites[0].x, 40 - 12);
-        assert_eq!(context.menus.menu_sprites[0].y, 60 - 36);
-        assert_eq!(context.menus.battle_buttons.presses, 0);
-        context.menus.battle_menu.level = LEVEL_ITEMS;
-        context.menus.battle_menu.item_hand.row = 0;
-        context.menus.battle_menu.item_hand.top = 0;
+        assert_eq!(context.gfx.menus.menu_sprite_count, 4);
+        assert_eq!(context.gfx.menus.menu_sprites[0].x, 40 - 12);
+        assert_eq!(context.gfx.menus.menu_sprites[0].y, 60 - 36);
+        assert_eq!(context.gfx.menus.battle_buttons.presses, 0);
+        context.gfx.menus.battle_menu.level = LEVEL_ITEMS;
+        context.gfx.menus.battle_menu.item_hand.row = 0;
+        context.gfx.menus.battle_menu.item_hand.top = 0;
         battle_gfx_menu_hands(&mut context);
         assert_eq!(shared.borrow().texts, vec![PAGE_ITEMS]);
         assert_eq!(
-            context.menus.window_text[PAGE_ITEMS][1][30].tile,
+            context.gfx.menus.window_text[PAGE_ITEMS][1][30].tile,
             crate::btlgfx::menus::FIELD_OVER_LETTERS + u16::from(LETTER_BLANK)
         );
-        context.menus.battle_menu.level = LEVEL_COMMANDS;
-        context.menus.battle_targets.picking = true;
-        context.menus.battle_targets.shown[0] = 3;
-        context.menus.battle_targets.changed = true;
-        context.menus.battle_targets.one_only = true;
-        context.menus.battle_targets.shown[1] = FIGHTER_NONE;
+        context.gfx.menus.battle_menu.level = LEVEL_COMMANDS;
+        context.gfx.menus.battle_targets.picking = true;
+        context.gfx.menus.battle_targets.shown[0] = 3;
+        context.gfx.menus.battle_targets.changed = true;
+        context.gfx.menus.battle_targets.one_only = true;
+        context.gfx.menus.battle_targets.shown[1] = FIGHTER_NONE;
         battle_gfx_menu_hands(&mut context);
         assert_eq!(shared.borrow().without_life, vec![3]);
-        assert!(!context.screen.windows_low_wanted);
-        assert_eq!(context.menus.menu_sprite_count, 1);
-        context.menus.battle_menu.level = LEVEL_TECHNIQUES;
-        context.menus.technique_menu[0][0].number = FIRST_PAIR_TECHNIQUE as u8;
-        context.menus.technique_menu[0][0].partners = [4, FIGHTER_NONE];
-        context.menus.battle_menu.technique = 0;
-        context.menus.battle_targets.picking = false;
+        assert!(!context.gfx.screen.windows_low_wanted);
+        assert_eq!(context.gfx.menus.menu_sprite_count, 1);
+        context.gfx.menus.battle_menu.level = LEVEL_TECHNIQUES;
+        context.gfx.menus.technique_menu[0][0].number = FIRST_PAIR_TECHNIQUE as u8;
+        context.gfx.menus.technique_menu[0][0].partners = [4, FIGHTER_NONE];
+        context.gfx.menus.battle_menu.technique = 0;
+        context.gfx.menus.battle_targets.picking = false;
         battle_gfx_menu_hands(&mut context);
-        assert_eq!(context.menus.menu_sprite_count, 2);
+        assert_eq!(context.gfx.menus.menu_sprite_count, 2);
         let _ = (LISTED_KINDS, TECHNIQUE_ENTRIES, NO_ENEMY, NO_HAND_PLACE, Point::default());
     }
 }

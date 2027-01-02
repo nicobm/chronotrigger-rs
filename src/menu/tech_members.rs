@@ -88,13 +88,13 @@ pub fn menu_tech_draw_member(
     };
     text.letter_look = 0;
     state.base = at;
-    host.menu_commands_run(state, LIST_TECH_MEMBER_PANEL);
+    host.menu_commands_run(state, text, LIST_TECH_MEMBER_PANEL);
 }
 
 fn draw_empty(state: &mut MenuState, text: &mut MenuTextState, host: &mut dyn TechHost, at: u16) {
     text.letter_look = 0;
     state.base = at;
-    host.menu_commands_run(state, LIST_TECH_EMPTY_PANEL);
+    host.menu_commands_run(state, text, LIST_TECH_EMPTY_PANEL);
 }
 
 fn place_figures(
@@ -508,13 +508,15 @@ mod tests {
         helps: usize,
     }
     impl crate::menu::tech_known::TechHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
         fn menu_help_start(
             &mut self,
             _state: &mut MenuState,
-            _text: u8,
+            _text_state: &mut MenuTextState,
+            _resources: &mut VideoResources,
+            _number: u8,
             _column: u8,
             _row: u8,
             _rows: u8,
@@ -525,10 +527,10 @@ mod tests {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_name_and_colour(&mut self, _text: &mut MenuTextState) {}
         fn menu_characters_hide(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, _slot: u8) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState) {}
-        fn menu_mark_worn_accessories(&mut self, _game: &mut crate::system::game::Game) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game) {}
+        fn menu_mark_worn_accessories(&mut self, _state: &MenuState, _game: &mut crate::system::game::Game) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool { false }
     }

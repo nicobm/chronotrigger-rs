@@ -344,6 +344,7 @@ const _: () = {
 
 #[cfg(test)]
 mod tests {
+    use crate::video::picture::Picture;
     use super::*;
     use crate::menu::text_codes::MenuTextState;
     use crate::menu::MenuState;
@@ -351,24 +352,24 @@ mod tests {
 
     struct Host;
     impl OrderHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_task_stop(&mut self, _slots: u16) {}
-        fn menu_start_order_hand(&mut self, _state: &mut MenuState) {}
+        fn menu_start_order_hand(&mut self, _state: &mut MenuState, _picture: &Picture) {}
         fn menu_list_members(&mut self, game: &Game, text: &mut MenuTextState) {
             let _ = (game, text);
         }
         fn menu_draw_member_window(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
-        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _slot: u8, _dark: bool) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, _slot: u8) {}
+        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture, _slot: u8, _dark: bool) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture) {}
         fn menu_figures_clear(&mut self, _state: &mut MenuState) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_write_question(&mut self, _state: &mut MenuState, _text: &MenuTextState) {}
+        fn menu_write_question(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _resources: &mut VideoResources) {}
     }
 
     #[test]

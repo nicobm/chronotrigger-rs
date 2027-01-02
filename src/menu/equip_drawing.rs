@@ -1,6 +1,7 @@
 //! `equip_drawing.c`: drawing the equipment screen: its panel, the
 //! characters' windows, and the values of the one that is shown.
 
+use crate::video::picture::VideoResources;
 use crate::data::format::BlockSet;
 use crate::data::tables::items::{FigureRaise, ItemFacts};
 use crate::data::tables::menus::ElementPicture;
@@ -52,15 +53,15 @@ pub struct EquipTables<'a> {
 /// What the equipment screen asks of the menus' commands, sounds, help,
 /// scroll bar, faces and task loop.
 pub trait EquipHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(&mut self, state: &mut MenuState, text: &mut MenuTextState, list: usize);
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
     fn menu_sound_one(&mut self, state: &mut MenuState);
     fn menu_sound_play(&mut self, state: &mut MenuState, effect: u8);
-    fn menu_back_to_main(&mut self, state: &mut MenuState);
+    fn menu_back_to_main(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &mut Game, picture: &mut Picture);
     fn menu_task_stop(&mut self, slots: u16);
     fn menu_start_scroll_bar(&mut self, state: &mut MenuState);
-    fn menu_help_show(&mut self, state: &mut MenuState, text: &mut MenuTextState, item: u8);
+    fn menu_help_show(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &Game, resources: &mut VideoResources, item: u8);
     fn menu_show_face(
         &mut self,
         state: &mut MenuState,
@@ -105,7 +106,7 @@ pub fn menu_equip_show_panel(
     }
     state.cursor.menu_cursor = state.member_cursor;
 
-    host.menu_commands_run(state, crate::data::tables::enums::MenuList::EquipPanel as usize);
+    host.menu_commands_run(state, text, crate::data::tables::enums::MenuList::EquipPanel as usize);
     menu_shifts_off(state, SHIFTS_SECOND, false);
     menu_shifts_off(state, SHIFTS_SECOND, true);
     menu_shifts_off(state, SHIFTS_THIRD, false);
@@ -202,7 +203,7 @@ pub fn menu_equip_open(
     let low = menu_low_colours.get(..COLOURS).unwrap_or(&[]);
     menu_colours(picture, HELP_COLOURS, low);
     menu_colours(picture, HELP_COLOURS + COLOURS, low);
-    host.menu_commands_run(state, crate::data::tables::enums::MenuList::EquipScreen as usize);
+    host.menu_commands_run(state, text, crate::data::tables::enums::MenuList::EquipScreen as usize);
     hand_on_members(state, text);
     text.help_text_anew = true;
     state.cursor.menu_cursor = state.member_cursor;
@@ -231,7 +232,7 @@ pub fn menu_equip_back_to_members(
     let _ = menu_copy_chosen_member(game, text);
     let worn_at = menu_at(0, if text.jp { 20 } else { 17 }, WORN_ROW);
     menu_draw_worn(state, text, worn_at, tables.item_names);
-    host.menu_commands_run(state, crate::data::tables::enums::MenuList::EquipBack as usize);
+    host.menu_commands_run(state, text, crate::data::tables::enums::MenuList::EquipBack as usize);
     hand_on_members(state, text);
     text.help_text_anew = true;
     menu_member_scroll_bar(state, host);
@@ -294,6 +295,7 @@ pub fn menu_draw_members(
             state.base = at;
             host.menu_commands_run(
                 state,
+                text,
                 crate::data::tables::enums::MenuList::EmptyWindow as usize,
             );
         }
@@ -322,6 +324,7 @@ pub fn menu_draw_member_window(
     state.base = at;
     host.menu_commands_run(
         state,
+        text,
         crate::data::tables::enums::MenuList::MemberWindow as usize,
     );
 }
@@ -411,7 +414,7 @@ pub fn menu_show_member_values(
         tables.figure_raises,
         tables.bare_hand_attack,
     );
-    host.menu_commands_run(state, crate::data::tables::enums::MenuList::EquipValues as usize);
+    host.menu_commands_run(state, text, crate::data::tables::enums::MenuList::EquipValues as usize);
     let worn_at = menu_at(0, if text.jp { 20 } else { 17 }, WORN_ROW);
     menu_draw_worn(state, text, worn_at, tables.item_names);
     let face_at = menu_at(0, FACE_COLUMN, FACE_ROW);
@@ -464,20 +467,22 @@ mod tests {
         faces: usize,
     }
     impl EquipHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {
             self.commands += 1;
         }
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
         fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_task_stop(&mut self, _slots: u16) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
         fn menu_help_show(
             &mut self,
             _state: &mut MenuState,
             _text: &mut MenuTextState,
+            _game: &Game,
+            _resources: &mut VideoResources,
             _item: u8,
         ) {
         }

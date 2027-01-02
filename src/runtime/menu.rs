@@ -62,6 +62,8 @@ use crate::video::picture::{Picture, VideoResources};
 use crate::video::view::View;
 use crate::world::tables::TextData;
 
+mod screens;
+
 const SCREEN_FILES: u8 = 14;
 const SCREEN_LEAVE: u8 = 15;
 const SCREEN_NAMING: u8 = 13;
@@ -72,11 +74,13 @@ pub struct MenuCallbacks<'a> {
     pub tables: &'a crate::runtime::RuntimeTables,
     pub first_names: &'a [[u8; NAME_LETTERS]; NAMES],
     pub pads: &'a PadsState,
+    pub controls: &'a crate::input::Controls,
     pub menu_pad: &'a mut crate::input::pads::MenuPadState,
     pub system: &'a mut crate::system::frame::SystemState,
     pub tasks: &'a mut crate::menu::task_loop::MenuTasksState,
     pub screen_colours: &'a mut [u16; 256],
     pub view: View,
+    pub song_volume: &'a mut u8,
     pub(crate) callers_work: Option<FrameWorkId>,
 }
 
@@ -634,7 +638,7 @@ impl ChooseFileHost for FileHost<'_, '_> {
         chain: &mut FlowChain,
         state: &mut MenuState,
         text: &mut crate::menu::text_codes::MenuTextState,
-        game: &Game,
+        game: &mut Game,
         picture: &mut Picture,
     ) -> Flow {
         menu_leave_host(
@@ -654,7 +658,7 @@ fn menu_leave_host(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut crate::menu::text_codes::MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
     answer: u8,
 ) -> Flow {
@@ -663,14 +667,12 @@ fn menu_leave_host(
     let (mut at, keep) = chain.enter::<()>();
     if at == BEGIN {
         menu_tasks_stop(callbacks.tasks, 0xFF);
-        let mut tech = crate::menu::tech_lists::MenuTechState::default();
         let tables = callbacks.tables;
         let gt = &tables.game_tables;
-        let mut game_copy = game.clone();
         menu_update_party(
-            &mut game_copy,
+            game,
             text,
-            &mut tech,
+            &mut state.tech,
             &gt.technique_groups,
             &gt.weapon_colours,
             callbacks.screen_colours,
@@ -1098,6 +1100,11 @@ impl TaskLoopHost for MenuTaskHost<'_, '_> {
                 };
                 menu_numbers_task(chain, state, text, picture, heights, &mut healing)
             }
+            crate::menu::TASK_EXCHANGE_SONG => {
+                let design = self.game.settings.window_design;
+                let language = *self.language;
+                screens::exchange_song_task(self.callbacks, language, design, state)
+            }
             _ => Flow::Done,
         }
     }
@@ -1120,7 +1127,35 @@ impl TaskLoopHost for MenuTaskHost<'_, '_> {
             (SCREEN_NAMING, 3) => self.name_show(state),
             (SCREEN_NAMING, 4) => self.name_notice_step(state),
             (SCREEN_LEAVE, _) => self.leave_closed(state, chain),
-            _ => Flow::Done,
+            _ => {
+                if matches!(screen, 0..=7 | 11 | 12) {
+                    let MenuTaskHost {
+                        callbacks,
+                        text,
+                        game,
+                        language,
+                        picture,
+                        resources,
+                        ..
+                    } = self;
+                    let design = game.settings.window_design;
+                    screens::run_screen_step(
+                        callbacks,
+                        resources,
+                        **language,
+                        design,
+                        state,
+                        chain,
+                        text,
+                        game,
+                        picture,
+                        screen,
+                        step,
+                    )
+                } else {
+                    Flow::Done
+                }
+            }
         }
     }
 }
@@ -1582,6 +1617,7 @@ impl GameRuntime {
             menu,
             menu_tasks,
             menu_text,
+            song_volume,
             ..
         } = self;
         let crate::state::AppState { game, run, .. } = state;
@@ -1596,6 +1632,7 @@ impl GameRuntime {
         } = game;
         let crate::state::RunState {
             pads,
+            controls,
             system,
             view,
             typing,
@@ -1605,11 +1642,13 @@ impl GameRuntime {
             tables,
             first_names,
             pads,
+            controls,
             menu_pad,
             system,
             tasks: menu_tasks,
             screen_colours,
             view: *view,
+            song_volume,
             callers_work: None,
         };
         callbacks.open(

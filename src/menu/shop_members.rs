@@ -2,6 +2,7 @@
 //! and what it would change, and changing what one of them wears without
 //! leaving the shop.
 
+use crate::video::picture::VideoResources;
 use crate::data::tables::items::{FigureRaise, ItemFacts};
 use crate::data::tables::menus::SHOP_HUNDREDS;
 use crate::menu::bag_items::{
@@ -188,6 +189,7 @@ pub fn shop_members_open(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    picture: &mut Picture,
     host: &mut dyn ShopHost,
 ) {
     const STEP_MEMBERS: u8 = 6;
@@ -196,10 +198,10 @@ pub fn shop_members_open(
     state.cursor.menu_cursor = state.shop.shop_member_place;
     for member in usize::from(text.members_shown_count)..usize::from(text.shop_member_count) {
         let character = text.shop_members[member];
-        host.menu_figure_light(state, text, game, character, true);
+        host.menu_figure_light(state, text, game, picture, character, true);
         shop_member_lines(state, member as u8, MEMBER_COLUMNS, LOOK_DARK);
     }
-    host.menu_commands_run(state, crate::menu::shop_lists::LIST_SHOP_MEMBERS);
+    host.menu_commands_run(state, text, crate::menu::shop_lists::LIST_SHOP_MEMBERS);
     menu_show(state, MenuPart::Layer1Text, text.jp);
 }
 
@@ -208,16 +210,17 @@ pub fn shop_members_close(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    picture: &mut Picture,
     host: &mut dyn ShopHost,
 ) {
     const STEP_COMMAND: u8 = 1;
     const ALL_COLUMNS: u8 = 28;
-    host.menu_figure_colours(state, text, game);
+    host.menu_figure_colours(state, text, game, picture);
     shop_member_lines(state, 0, ALL_COLUMNS, 0);
     state.shop.shop_member_place = state.cursor.menu_cursor;
     state.cursor.menu_cursor = state.shop.choice_place;
     state.menu_step = STEP_COMMAND;
-    host.menu_commands_run(state, crate::menu::shop_lists::LIST_SHOP_COMMANDS);
+    host.menu_commands_run(state, text, crate::menu::shop_lists::LIST_SHOP_COMMANDS);
     menu_show(state, MenuPart::Layer1Text, text.jp);
 }
 
@@ -227,6 +230,7 @@ pub fn shop_members_light(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    picture: &mut Picture,
     host: &mut dyn ShopHost,
     others_dark: bool,
 ) {
@@ -240,7 +244,7 @@ pub fn shop_members_light(
             if dark { LOOK_DARK } else { 0 },
         );
         let character = text.shop_members[member];
-        host.menu_figure_light(state, text, game, character, dark);
+        host.menu_figure_light(state, text, game, picture, character, dark);
     }
 }
 
@@ -266,7 +270,7 @@ fn show_equipment(
     host: &mut dyn ShopHost,
 ) {
     let _ = menu_copy_chosen_member(game, text);
-    host.menu_commands_run(state, crate::menu::shop_lists::LIST_SHOP_EQUIPMENT);
+    host.menu_commands_run(state, text, crate::menu::shop_lists::LIST_SHOP_EQUIPMENT);
     shop_draw_worn(state, text, host);
 }
 
@@ -277,6 +281,7 @@ pub fn shop_equipment_open(
     text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn ShopHost,
     item_facts: &[ItemFacts],
 ) {
@@ -295,8 +300,8 @@ pub fn shop_equipment_open(
     state.lines_on = LINES;
     picture.layer[1].scroll_y = WINDOWS_LINE;
     text.help_text_anew = true;
-    host.menu_help_show(state, text, 0);
-    shop_members_light(state, text, game, host, true);
+    host.menu_help_show(state, text, game, resources, 0);
+    shop_members_light(state, text, game, picture, host, true);
 }
 
 /// `ShopEquipmentClose`: the window is taken away, and the hand is at the
@@ -311,7 +316,7 @@ pub fn shop_equipment_close(
     const LINES: u8 = 0x2F;
     state.hand_places = state.shop.places_put_by;
     state.hand_place_count = state.shop.place_count_put_by;
-    shop_members_light(state, text, game, host, false);
+    shop_members_light(state, text, game, picture, host, false);
     state.cursor.menu_cursor = text.member_row.wrapping_add(SHOP_FIRST_MEMBER);
     state.lines_on = LINES;
     picture.layer[1].scroll_y = SCROLL_TOP;
@@ -355,6 +360,7 @@ pub fn shop_equipment_turn(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    picture: &mut Picture,
     host: &mut dyn ShopHost,
 ) -> bool {
     const MEMBERS_PAGE: u8 = 0x02;
@@ -375,7 +381,7 @@ pub fn shop_equipment_turn(
     }
     host.menu_cursor_sound(state);
     show_equipment(state, text, game, host);
-    shop_members_light(state, text, game, host, true);
+    shop_members_light(state, text, game, picture, host, true);
     true
 }
 
@@ -386,6 +392,7 @@ pub fn shop_try_on(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     host: &mut dyn ShopHost,
     item_facts: &[ItemFacts],
     figure_raises: &[FigureRaise],
@@ -405,6 +412,7 @@ pub fn shop_try_on(
             state,
             text,
             game,
+            resources,
             host,
             item,
             item_facts,
@@ -421,6 +429,7 @@ pub fn shop_show_change(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     host: &mut dyn ShopHost,
     item: u8,
     item_facts: &[ItemFacts],
@@ -455,8 +464,8 @@ pub fn shop_show_change(
     }
     let member_row = text.member_row;
     shop_show_values(state, text, member_row);
-    host.menu_commands_run(state, crate::menu::shop_lists::LIST_SHOP_COMPARED);
-    host.menu_help_show(state, text, item);
+    host.menu_commands_run(state, text, crate::menu::shop_lists::LIST_SHOP_COMPARED);
+    host.menu_help_show(state, text, game, resources, item);
     menu_show(state, MenuPart::Layer1Middle, text.jp);
     let _ = (game, SHOP_ROWS_IN_SIGHT, menu_list_size, SHOW_2);
 }
@@ -476,15 +485,15 @@ mod tests {
     struct Host;
     impl ShopCountHost for Host {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _item: u8) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, _item: u8) {}
     }
     impl ShopHost for Host {
         fn menu_figures_clear(&mut self, _state: &mut MenuState) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _slot: u8, _dark: bool) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture, _slot: u8, _dark: bool) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture) {}
         fn menu_draw_worn(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
         fn menu_mark_place(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
         fn menu_equip_make_list(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _item_facts: &[ItemFacts]) {}
@@ -493,10 +502,10 @@ mod tests {
         fn menu_task_stop(&mut self, _slots: u16) {}
         fn menu_start_shop_hand(&mut self, _state: &mut MenuState) {}
         fn menu_start_fade_in(&mut self, _state: &mut MenuState) {}
-        fn menu_leave(&mut self, _chain: &mut FlowChain, _state: &mut MenuState) -> Flow { Flow::Done }
+        fn menu_leave(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) -> Flow { Flow::Done }
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
         fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {}
-        fn menu_equip_scroll_items(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _item_names: &[[u8; NAME_ROW]]) -> Flow { Flow::Done }
+        fn menu_equip_scroll_items(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _item_facts: &[ItemFacts], _figure_raises: &[FigureRaise], _bare_hand_attack: &[u16], _item_names: &[[u8; NAME_ROW]]) -> Flow { Flow::Done }
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool { false }
     }
 
@@ -516,12 +525,12 @@ mod tests {
         let facts = vec![Facts::default(); 242];
         let mut host = Host;
         shop_show_members(&mut state, &mut text, &game, &mut host, &facts, &[], &[]);
-        shop_members_open(&mut state, &mut text, &game, &mut host);
+        shop_members_open(&mut state, &mut text, &game, &mut picture, &mut host);
         assert_eq!(state.menu_step, 6);
-        shop_members_close(&mut state, &mut text, &game, &mut host);
+        shop_members_close(&mut state, &mut text, &game, &mut picture, &mut host);
         assert_eq!(state.menu_step, 1);
         state.cursor.menu_cursor = SHOP_FIRST_MEMBER;
-        shop_equipment_open(&mut state, &mut text, &game, &mut picture, &mut host, &facts);
+        shop_equipment_open(&mut state, &mut text, &game, &mut picture, &mut resources, &mut host, &facts);
         assert_eq!(state.lines_on, 0x55);
         assert_eq!(picture.layer[1].scroll_y, 255);
         shop_equipment_close(&mut state, &mut text, &game, &mut picture, &mut host);

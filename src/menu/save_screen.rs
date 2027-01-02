@@ -52,7 +52,7 @@ pub trait SaveScreenHost: SaveSlotsHost {
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
     fn menu_sound_one(&mut self, state: &mut MenuState);
-    fn menu_back_to_main(&mut self, state: &mut MenuState);
+    fn menu_back_to_main(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &mut Game, picture: &mut Picture);
     fn menu_start_fade_in(&mut self, state: &mut MenuState);
     fn sound_request(&mut self, command: u8, effect: u8, middle: u8, fourth: u8);
     fn menu_leave(
@@ -60,7 +60,7 @@ pub trait SaveScreenHost: SaveSlotsHost {
         chain: &mut FlowChain,
         state: &mut MenuState,
         text: &mut MenuTextState,
-        game: &Game,
+        game: &mut Game,
         picture: &mut Picture,
     ) -> Flow;
 }
@@ -188,7 +188,7 @@ pub fn menu_save_draw(
     picture: &mut Picture,
     resources: &mut VideoResources,
     tables: &SaveScreenTables<'_>,
-    host: &mut dyn SaveScreenHost,
+    host: &mut dyn SaveSlotsHost,
 ) {
     const LOWER_ROW: usize = 8;
     const LOWER_ROWS: u8 = 24;
@@ -508,7 +508,7 @@ pub fn menu_save_slot_step(
             host,
         );
     } else if state.cursor.menu_buttons & MENU_CANCEL != 0 {
-        host.menu_back_to_main(state);
+        host.menu_back_to_main(state, text, game, picture);
     } else {
         menu_save_show(
             state,
@@ -734,7 +734,7 @@ mod tests {
         fn menu_sound_one(&mut self, _state: &mut MenuState) {
             self.sounds += 1;
         }
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_start_fade_in(&mut self, _state: &mut MenuState) {}
         fn sound_request(&mut self, _command: u8, _effect: u8, _middle: u8, _fourth: u8) {
             self.sounds += 1;
@@ -744,7 +744,7 @@ mod tests {
             _chain: &mut FlowChain,
             _state: &mut MenuState,
             _text: &mut MenuTextState,
-            _game: &Game,
+            _game: &mut Game,
             _picture: &mut Picture,
         ) -> Flow {
             self.leaves += 1;

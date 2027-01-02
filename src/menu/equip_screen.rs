@@ -28,7 +28,7 @@ use crate::menu::{
 };
 use crate::system::flow::{flow_done, flow_wait, Flow, FlowChain};
 use crate::system::game::{story_byte, Game};
-use crate::video::picture::{Picture, SHOW_1, SHOW_2};
+use crate::video::picture::{Picture, SHOW_1, SHOW_2, VideoResources};
 
 pub const STEP_MEMBERS: u8 = 1;
 pub const STEP_PLACES: u8 = 2;
@@ -282,7 +282,7 @@ pub fn menu_equip_choose_member(
             host.menu_cursor_sound(state);
             at = OPENING;
         } else if state.cursor.menu_buttons & MENU_CANCEL != 0 {
-            host.menu_back_to_main(state);
+            host.menu_back_to_main(state, text, game, picture);
             return chain.leave(at, keep, flow_done());
         } else {
             at = MOVING;
@@ -297,7 +297,7 @@ pub fn menu_equip_choose_member(
         };
         return chain.leave(at, keep, flow);
     }
-    if menu_equip_member_up(chain, state, host) == Flow::Waits {
+    if menu_equip_member_up(chain, state, text, host) == Flow::Waits {
         return chain.leave(at, keep, flow_wait());
     }
     menu_equip_open_places(state, text, game, tables, host);
@@ -387,6 +387,7 @@ pub fn menu_equip_choose_place(
     text: &mut MenuTextState,
     game: &mut Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     tables: &EquipTables<'_>,
     host: &mut dyn EquipHost,
 ) -> Flow {
@@ -417,7 +418,7 @@ pub fn menu_equip_choose_place(
         }
     }
     if at == OPENING {
-        let flow = menu_equip_open_list(chain, state, text, game, picture, tables, host);
+        let flow = menu_equip_open_list(chain, state, text, game, picture, resources, tables, host);
         let flow = if flow == Flow::Waits {
             flow_wait()
         } else {
@@ -559,6 +560,7 @@ pub fn menu_equip_choose_item(
     text: &mut MenuTextState,
     game: &mut Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     tables: &EquipTables<'_>,
     host: &mut dyn EquipHost,
 ) -> Flow {
@@ -595,7 +597,7 @@ pub fn menu_equip_choose_item(
         if menu_equip_scroll_items(chain, state, text, tables, host) == Flow::Waits {
             return chain.leave(at, keep, flow_wait());
         }
-        menu_equip_try_item(state, text, game, picture, tables, host);
+        menu_equip_try_item(state, text, game, picture, resources, tables, host);
         if state.cursor.cursor_before != state.cursor.menu_cursor {
             host.menu_cursor_sound(state);
         }
@@ -622,20 +624,22 @@ mod tests {
         sounds: usize,
     }
     impl EquipHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
         fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {
             self.sounds += 1;
         }
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_task_stop(&mut self, _slots: u16) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
         fn menu_help_show(
             &mut self,
             _state: &mut MenuState,
             _text: &mut MenuTextState,
+            _game: &Game,
+            _resources: &mut VideoResources,
             _item: u8,
         ) {
         }
@@ -726,6 +730,7 @@ mod tests {
             &mut text,
             &mut game,
             &mut picture,
+            &mut resources,
             &tables,
             &mut host,
         );

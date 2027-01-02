@@ -6,6 +6,7 @@ use crate::battle::state::{
     BattleState, SETUP_SHOW, TargetList,
 };
 use crate::system::flow::{Flow, FlowChain, flow_done, flow_wait};
+use crate::system::game::BattleRequest;
 
 /// `target_alone`: a list of one fighter.
 #[must_use]
@@ -120,9 +121,10 @@ impl BattleState {
         &mut self,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &crate::system::game::Game,
     ) -> Flow {
         let (at, keep) = chain.enter::<()>();
-        let flow = if host.battle_gfx_act(self) == Flow::Waits {
+        let flow = if host.battle_gfx_act(self, game) == Flow::Waits {
             Flow::Waits
         } else {
             host.battle_enter_points(self);
@@ -137,6 +139,7 @@ impl BattleState {
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
         setup: u8,
+        request: &BattleRequest,
     ) -> Flow {
         const NOTE: u16 = 0;
         const FALL: u16 = 1;
@@ -151,7 +154,7 @@ impl BattleState {
             at = FALL;
         }
         let flow = if setup & SETUP_SHOW == 0
-            && host.battle_gfx_clear_fallen(self) == Flow::Waits
+            && host.battle_gfx_clear_fallen(self, request) == Flow::Waits
         {
             flow_wait()
         } else {
@@ -179,10 +182,10 @@ mod tests {
             state.place_asked.found = self.place_found;
         }
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             if self.act_waits { Flow::Waits } else { Flow::Done }
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, state: &mut BattleState) {
@@ -216,9 +219,9 @@ mod tests {
         assert!(state.battle_action.other_targets[2]);
 
         let mut chain = FlowChain::new();
-        assert_eq!(state.battle_show_action_and_settle(&mut chain, &mut host), Flow::Waits);
+        assert_eq!(state.battle_show_action_and_settle(&mut chain, &mut host, &crate::system::game::Game::default()), Flow::Waits);
         host.act_waits = false;
-        assert_eq!(state.battle_show_action_and_settle(&mut chain, &mut host), Flow::Done);
+        assert_eq!(state.battle_show_action_and_settle(&mut chain, &mut host, &crate::system::game::Game::default()), Flow::Done);
         assert_eq!(host.points, 1);
     }
 
@@ -233,7 +236,7 @@ mod tests {
             points: 0,
         };
         let mut chain = FlowChain::new();
-        assert_eq!(state.battle_show_enemies_fall(&mut chain, &mut host, 0), Flow::Done);
+        assert_eq!(state.battle_show_enemies_fall(&mut chain, &mut host, 0, &BattleRequest::default()), Flow::Done);
         assert!(state.enemy_gone[2]);
         assert!(!state.fighters.any_enemy_falls);
     }

@@ -2,17 +2,16 @@
 //! turn it is, how far each one's animation has run, and which picture it
 //! needs now.
 
-use crate::btlgfx::battle_state::FightersState;
-use crate::btlgfx::figures::{
-    ENEMIES, FIGHTERS, FIRST_ENEMY, FigureMotionState, FigurePicture, MEMBERS,
-};
+use crate::btlgfx::figures::{ENEMIES, FIRST_ENEMY, MEMBERS};
 use crate::btlgfx::fighter_states::{
     FighterStatesContext, FighterStatesHost, battle_gfx_face_enemy,
     battle_gfx_find_pose, battle_gfx_show_state,
 };
-use crate::btlgfx::ways::{WaysData, WaysState};
+use crate::btlgfx::ways::WaysData;
 use crate::data::tables::battle_gfx::{EnemyMove, StateLook};
 use crate::data::tables::field::{ANIMATION_STEPS, FigureAnimations};
+use crate::runtime::battle::BattleGfxState;
+use std::ops::{Deref, DerefMut};
 
 const PACE: u8 = 5;
 const POSE_WAITS: u8 = 3;
@@ -24,15 +23,13 @@ const FRAMES_WALK: u8 = 1;
 
 /// What animating fighters asks of the rest of the battle.
 pub trait FighterAnimationHost: FighterStatesHost {
-    fn build_picture(&mut self, figure: usize, picture: u8);
+    fn build_picture(&mut self, gfx: &mut BattleGfxState, figure: usize, picture: u8);
 }
 
 /// The state and tables that animating fighters needs.
 pub struct FighterAnimationContext<'a> {
-    pub figures: &'a mut FigureMotionState,
-    pub pictures: &'a mut [FigurePicture; FIGHTERS],
-    pub fighters: &'a mut FightersState,
-    pub ways: &'a mut WaysState,
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a mut crate::battle::state::BattleState,
     pub data: &'a WaysData<'a>,
     pub state_looks: &'a [StateLook],
     pub state_figure_colours: &'a [u16],
@@ -47,6 +44,20 @@ pub struct FighterAnimationContext<'a> {
     pub no_escape: bool,
     pub active_member: u8,
     pub host: &'a mut dyn FighterAnimationHost,
+}
+
+impl Deref for FighterAnimationContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for FighterAnimationContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 fn animation_at(context: &FighterAnimationContext<'_>, figure: usize) -> FigureAnimations {
@@ -98,10 +109,8 @@ fn animate_member(context: &mut FighterAnimationContext<'_>, member: usize) {
     }
     let mut pose = {
         let mut states = FighterStatesContext {
-            figures: &mut *context.figures,
-            pictures: &*context.pictures,
-            fighters: &*context.fighters,
-            ways: &mut *context.ways,
+            gfx: &mut *context.gfx,
+            fighters: &context.battle.fighters,
             data: context.data,
             state_looks: context.state_looks,
             state_figure_colours: context.state_figure_colours,
@@ -115,10 +124,8 @@ fn animate_member(context: &mut FighterAnimationContext<'_>, member: usize) {
     };
     let turned = {
         let mut states = FighterStatesContext {
-            figures: &mut *context.figures,
-            pictures: &*context.pictures,
-            fighters: &*context.fighters,
-            ways: &mut *context.ways,
+            gfx: &mut *context.gfx,
+            fighters: &context.battle.fighters,
             data: context.data,
             state_looks: context.state_looks,
             state_figure_colours: context.state_figure_colours,
@@ -132,10 +139,8 @@ fn animate_member(context: &mut FighterAnimationContext<'_>, member: usize) {
     };
     {
         let mut states = FighterStatesContext {
-            figures: &mut *context.figures,
-            pictures: &*context.pictures,
-            fighters: &*context.fighters,
-            ways: &mut *context.ways,
+            gfx: &mut *context.gfx,
+            fighters: &context.battle.fighters,
             data: context.data,
             state_looks: context.state_looks,
             state_figure_colours: context.state_figure_colours,
@@ -191,7 +196,7 @@ fn animate_member(context: &mut FighterAnimationContext<'_>, member: usize) {
         usize::from(context.figures.member_figures[member].pose_step),
         context.figure_animation_poses,
     );
-    context.host.build_picture(member, picture);
+    context.host.build_picture(context.gfx, member, picture);
 }
 
 /// An enemy moves in another way or looks to another side: his pictures for
@@ -200,6 +205,7 @@ fn take_enemy_pictures(context: &mut FighterAnimationContext<'_>, enemy: usize) 
     let figure = FIRST_ENEMY + enemy;
     let animation = animation_at(context, figure);
     let move_wanted = context
+        .battle
         .fighters
         .fighter_wanted_moves
         .get(figure)
@@ -225,7 +231,7 @@ fn take_enemy_pictures(context: &mut FighterAnimationContext<'_>, enemy: usize) 
     let at = if frames == FRAMES_STAND {
         3 * ANIMATION_STEPS
     } else if frames == FRAMES_WALK {
-        if let Some(slot) = context.fighters.stands_watching.get_mut(figure) {
+        if let Some(slot) = context.battle.fighters.stands_watching.get_mut(figure) {
             *slot = false;
         }
         ANIMATION_STEPS
@@ -270,6 +276,7 @@ fn animate_enemy(context: &mut FighterAnimationContext<'_>, enemy: usize) {
         return;
     }
     let wanted = context
+        .battle
         .fighters
         .fighter_wanted_moves
         .get(figure)
@@ -297,7 +304,7 @@ fn animate_enemy(context: &mut FighterAnimationContext<'_>, enemy: usize) {
         frame = 0;
     }
     if let Some(picture) = own.frames.get(frame).copied() {
-        context.host.build_picture(figure, picture);
+        context.host.build_picture(context.gfx, figure, picture);
     }
     frame = (frame + 1) % ANIMATION_STEPS;
     if own.times.get(frame).copied().unwrap_or(0) == 0 {
@@ -354,36 +361,35 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl FighterStatesHost for SharedHost {
-        fn nearest_enemy(&mut self, _member: usize) -> u8 {
+        fn nearest_enemy(&mut self, _gfx: &mut BattleGfxState, _fighters: &crate::btlgfx::battle_state::FightersState, _member: usize) -> u8 {
             crate::btlgfx::figures::FIGHTER_NONE
         }
     }
 
     impl FighterAnimationHost for SharedHost {
-        fn build_picture(&mut self, figure: usize, picture: u8) {
+        fn build_picture(&mut self, _gfx: &mut BattleGfxState, figure: usize, picture: u8) {
             self.0.borrow_mut().built.push((figure, picture));
         }
     }
 
     #[test]
     fn members_and_enemies_choose_their_next_picture() {
-        let mut figures = FigureMotionState::default();
-        figures.present[0] = true;
-        figures.present[FIRST_ENEMY] = true;
-        figures.member_figures[0].frame_wait = 1;
-        figures.enemy_motion[0].frame_wait = 1;
-        let mut pictures = [FigurePicture::default(); FIGHTERS];
-        pictures[0].look.animation = 0;
-        pictures[FIRST_ENEMY].look.animation = 0;
-        let mut fighters = FightersState::default();
-        let mut ways = WaysState::default();
-        ways.movers[0] = Mover {
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        let mut battle = crate::battle::state::BattleState::default();
+        gfx.figures.present[0] = true;
+        gfx.figures.present[FIRST_ENEMY] = true;
+        gfx.figures.member_figures[0].frame_wait = 1;
+        gfx.figures.enemy_motion[0].frame_wait = 1;
+        gfx.pictures[0].look.animation = 0;
+        gfx.pictures[FIRST_ENEMY].look.animation = 0;
+        gfx.ways.movers[0] = Mover {
             x: 20,
             y: 20,
             facing: Facing::Up,
             ..Mover::default()
         };
-        ways.movers[FIRST_ENEMY] = Mover {
+        gfx.ways.movers[FIRST_ENEMY] = Mover {
             x: 100,
             y: 20,
             facing: Facing::Up,
@@ -416,10 +422,8 @@ mod tests {
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
         let mut context = FighterAnimationContext {
-            figures: &mut figures,
-            pictures: &mut pictures,
-            fighters: &mut fighters,
-            ways: &mut ways,
+            gfx: &mut gfx,
+            battle: &mut battle,
             data: &data,
             state_looks: &looks,
             state_figure_colours: &state_colours,

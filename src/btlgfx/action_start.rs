@@ -3,15 +3,15 @@
 //! parts.
 
 use crate::btlgfx::action_actors::{ACTION_ATTACK, ACTION_ITEM, ACTION_TECHNIQUE};
-use crate::btlgfx::battle_state::FightersState;
-use crate::btlgfx::figures::{
-    FIGHTERS, FIRST_ENEMY, FigureMotionState, FigurePicture,
-};
-use crate::btlgfx::scripts::{ActionLook, SCRIPT_PARTS, ScriptState};
+use crate::btlgfx::figures::{FIGHTERS, FIRST_ENEMY};
+use crate::btlgfx::scripts::{ActionLook, SCRIPT_PARTS};
 use crate::data::tables::battle_gfx::{
     ActionArt, ActionScriptHead, FIRST_ITEM_LOOK, NO_LAYER_EFFECT, SCRIPT_NO_PART,
 };
+use crate::runtime::battle::BattleGfxState;
+use crate::system::game::Game;
 use crate::system::flow::{Flow, FlowChain, flow_done, flow_wait};
+use std::ops::{Deref, DerefMut};
 
 const FRAMES_AHEAD: u8 = 11;
 const TECHNIQUE_OWN_LAYER: u8 = 0x37;
@@ -21,21 +21,42 @@ const BLOW_CRITICAL: usize = 2;
 
 /// What starting an action asks of the rest of the battle.
 pub trait ActionStartHost {
-    fn mark_taken_squares(&mut self);
-    fn aim_attacker(&mut self);
-    fn load_four_sprite_sets(&mut self, pictures: u8);
-    fn load_two_sprite_sets(&mut self, pictures_2: u8);
-    fn start_screen_effect(&mut self, effect: u8, flow: &mut FlowChain) -> Flow;
-    fn menu_and_effect_step(&mut self, flow: &mut FlowChain) -> Flow;
+    fn mark_taken_squares(&mut self, gfx: &mut BattleGfxState, battle: &mut crate::battle::state::BattleState);
+    fn aim_attacker(&mut self, gfx: &mut BattleGfxState, battle: &mut crate::battle::state::BattleState);
+    fn load_four_sprite_sets(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        pictures: u8,
+    );
+    fn load_two_sprite_sets(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        pictures_2: u8,
+    );
+    fn start_screen_effect(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        effect: u8,
+        flow: &mut FlowChain,
+    ) -> Flow;
+    fn menu_and_effect_step(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        game: &Game,
+        flow: &mut FlowChain,
+    ) -> Flow;
 }
 
 /// The state and tables that starting an action needs.
 pub struct ActionStartContext<'a> {
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a mut crate::battle::state::BattleState,
+    pub game: &'a Game,
     pub action: &'a crate::btlgfx::action_actors::BattleAction,
-    pub script: &'a mut ScriptState,
-    pub figures: &'a FigureMotionState,
-    pub pictures: &'a [FigurePicture; FIGHTERS],
-    pub fighters: &'a FightersState,
     pub weapon_looks: &'a [[ActionArt; 3]],
     pub character_attack_scripts: &'a [[u8; 7]],
     pub party_technique_looks: &'a [ActionArt],
@@ -44,6 +65,20 @@ pub struct ActionStartContext<'a> {
     pub enemy_technique_looks: &'a [ActionArt],
     pub action_script_heads: &'a [ActionScriptHead],
     pub host: &'a mut dyn ActionStartHost,
+}
+
+impl Deref for ActionStartContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for ActionStartContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,10 +114,11 @@ fn battle_gfx_start_attack(context: &mut ActionStartContext<'_>) -> Chosen {
             script: art.map_or(0, |art| usize::from(art.script)),
         };
     }
-    context.host.mark_taken_squares();
-    context.host.aim_attacker();
+    context.host.mark_taken_squares(context.gfx, context.battle);
+    context.host.aim_attacker(context.gfx, context.battle);
     let actor_usize = usize::from(actor);
     let weapon = context
+        .battle
         .fighters
         .fighters
         .get(actor_usize)
@@ -214,8 +250,8 @@ pub fn battle_gfx_start_action(
                     frames: art.frames,
                     layouts: art.layouts,
                 };
-                context.host.load_four_sprite_sets(art.pictures);
-                context.host.load_two_sprite_sets(art.pictures_2);
+                context.host.load_four_sprite_sets(context.gfx, context.battle, art.pictures);
+                context.host.load_two_sprite_sets(context.gfx, context.battle, art.pictures_2);
                 start_parts(context, chosen.script);
                 keep.effect = layer_effect_of(context, &art);
                 if keep.effect == NO_LAYER_EFFECT {
@@ -224,7 +260,7 @@ pub fn battle_gfx_start_action(
                 at = EFFECT;
             }
             EFFECT => {
-                if context.host.start_screen_effect(keep.effect, flow) == Flow::Waits {
+                if context.host.start_screen_effect(context.gfx, context.battle, keep.effect, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 at = AHEAD;
@@ -232,7 +268,7 @@ pub fn battle_gfx_start_action(
                 break flow_wait();
             }
             AHEAD => {
-                if context.host.menu_and_effect_step(flow) == Flow::Waits {
+                if context.host.menu_and_effect_step(context.gfx, context.battle, context.game, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 if keep.frames == FRAMES_AHEAD {
@@ -251,7 +287,7 @@ pub fn battle_gfx_start_action(
 mod tests {
     use super::*;
     use crate::btlgfx::action_actors::BattleAction;
-    use crate::btlgfx::figures::{FigureMotionState, FigurePicture, MemberFigure};
+    use crate::btlgfx::figures::MemberFigure;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -268,23 +304,53 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl ActionStartHost for SharedHost {
-        fn mark_taken_squares(&mut self) {
+        fn mark_taken_squares(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+        ) {
             self.0.borrow_mut().marks += 1;
         }
-        fn aim_attacker(&mut self) {
+        fn aim_attacker(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+        ) {
             self.0.borrow_mut().aims += 1;
         }
-        fn load_four_sprite_sets(&mut self, pictures: u8) {
+        fn load_four_sprite_sets(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            pictures: u8,
+        ) {
             self.0.borrow_mut().four.push(pictures);
         }
-        fn load_two_sprite_sets(&mut self, pictures_2: u8) {
+        fn load_two_sprite_sets(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            pictures_2: u8,
+        ) {
             self.0.borrow_mut().two.push(pictures_2);
         }
-        fn start_screen_effect(&mut self, effect: u8, _flow: &mut FlowChain) -> Flow {
+        fn start_screen_effect(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            effect: u8,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().effects.push(effect);
             Flow::Done
         }
-        fn menu_and_effect_step(&mut self, _flow: &mut FlowChain) -> Flow {
+        fn menu_and_effect_step(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _game: &Game,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().steps += 1;
             Flow::Done
         }
@@ -292,16 +358,16 @@ mod tests {
 
     #[test]
     fn attack_and_technique_choose_art_and_start_parts() {
-        let mut script = ScriptState::default();
-        script.action_show.attack_reach = 1;
-        let mut figures = FigureMotionState::default();
-        figures.member_figures[0] = MemberFigure {
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        let mut battle = crate::battle::state::BattleState::default();
+        let game = Game::default();
+        gfx.script.action_show.attack_reach = 1;
+        gfx.figures.member_figures[0] = MemberFigure {
             character: 2,
             ..MemberFigure::default()
         };
-        let pictures = [FigurePicture::default(); FIGHTERS];
-        let mut fighters = FightersState::default();
-        fighters.fighters[0].weapon = 1;
+        battle.fighters.fighters[0].weapon = 1;
         let mut weapon_looks = vec![[ActionArt::default(); 3]; 95];
         weapon_looks[1][BLOW_NEAR] = ActionArt {
             script: 7,
@@ -336,11 +402,10 @@ mod tests {
             ..BattleAction::default()
         };
         let mut context = ActionStartContext {
+            gfx: &mut gfx,
+            battle: &mut battle,
+            game: &game,
             action: &action,
-            script: &mut script,
-            figures: &figures,
-            pictures: &pictures,
-            fighters: &fighters,
             weapon_looks: &weapon_looks,
             character_attack_scripts: &character_scripts,
             party_technique_looks: &party,

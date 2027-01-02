@@ -1,6 +1,7 @@
 //! `tech_steps.c`: the steps of the technique screen: choosing a character,
 //! one of their techniques, and whom to heal with it.
 
+use crate::video::picture::VideoResources;
 use crate::data::tables::items::{TechniqueGroup, TechniqueRecord};
 use crate::data::tables::CHARACTERS;
 use crate::data::tables::menus::TechniqueHeal;
@@ -45,7 +46,7 @@ const HELD_STEPS: [u8; CHARACTERS] = [3, 5, 4, 0, 3, 6, 4];
 pub trait TechStepsHost: TechHost {
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_sound_one(&mut self, state: &mut MenuState);
-    fn menu_back_to_main(&mut self, state: &mut MenuState);
+    fn menu_back_to_main(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &mut Game, picture: &mut Picture);
     fn menu_tasks_stop(&mut self, slots: u16);
     fn menu_task_hold(&mut self, slot: u8, held: bool);
     fn menu_task_pause_frames(&mut self, chain: &mut FlowChain, frames: u8) -> Flow;
@@ -56,6 +57,7 @@ pub trait TechStepsHost: TechHost {
         state: &mut MenuState,
         text: &mut MenuTextState,
         game: &mut Game,
+        picture: &mut Picture,
     ) -> Flow;
 }
 
@@ -81,6 +83,7 @@ fn menu_techs_move_member(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     names: &[[u8; NAME_ROW]],
     records: &[TechniqueRecord],
     groups: &[TechniqueGroup],
@@ -115,7 +118,7 @@ fn menu_techs_move_member(
     state.tech = tech;
     menu_tech_mark_kind(state, text);
     let tech = state.tech.clone();
-    crate::menu::tech_known::menu_tech_name_kind(state, text, &tech, host);
+    crate::menu::tech_known::menu_tech_name_kind(state, text, &tech, resources, host);
     menu_show(state, MenuPart::Layer1Text, text.jp);
     menu_show(state, MenuPart::Layer3Screen, text.jp);
     let flow = flow_done();
@@ -129,7 +132,9 @@ pub fn menu_techs_choose_member(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
+    picture: &mut Picture,
+    resources: &mut VideoResources,
     names: &[[u8; NAME_ROW]],
     records: &[TechniqueRecord],
     groups: &[TechniqueGroup],
@@ -150,17 +155,17 @@ pub fn menu_techs_choose_member(
                 state.cursor.menu_cursor = state.tech.tech_first_cursor;
                 state.menu_step = state.menu_step.wrapping_add(1);
                 text.help_text_anew = true;
-                menu_tech_show_user(state, text, game, host);
+                menu_tech_show_user(state, text, game, picture, host);
                 menu_tech_list_bar(state, text, game, records, groups, host);
                 flow_done()
             }
         } else if state.cursor.menu_buttons & MENU_CANCEL != 0 {
-            host.menu_back_to_main(state);
+            host.menu_back_to_main(state, text, game, picture);
             flow_done()
         } else {
             at = MOVING;
             let flow = menu_techs_move_member(
-                chain, state, text, game, names, records, groups, host,
+                chain, state, text, &*game, resources, names, records, groups, host,
             );
             if flow == Flow::Waits {
                 flow_wait()
@@ -174,7 +179,7 @@ pub fn menu_techs_choose_member(
         }
     } else if at == MOVING {
         let flow = menu_techs_move_member(
-            chain, state, text, game, names, records, groups, host,
+            chain, state, text, &*game, resources, names, records, groups, host,
         );
         if flow == Flow::Waits {
             flow_wait()
@@ -198,7 +203,9 @@ pub fn menu_techs_draw_windows(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
+    picture: &mut Picture,
+    resources: &mut VideoResources,
     names: &[[u8; NAME_ROW]],
     records: &[TechniqueRecord],
     groups: &[TechniqueGroup],
@@ -208,12 +215,12 @@ pub fn menu_techs_draw_windows(
     const GOING_ON: u16 = 1;
     let (mut at, keep) = chain.enter::<()>();
     let flow = if at == BEGIN {
-        host.menu_commands_run(state, LIST_TECH_CHOOSE_LAYERS);
+        host.menu_commands_run(state, text, LIST_TECH_CHOOSE_LAYERS);
         state.menu_step = state.menu_step.wrapping_add(1);
         at = GOING_ON;
-        menu_techs_choose_member(chain, state, text, game, names, records, groups, host)
+        menu_techs_choose_member(chain, state, text, game, picture, resources, names, records, groups, host)
     } else if at == GOING_ON {
-        menu_techs_choose_member(chain, state, text, game, names, records, groups, host)
+        menu_techs_choose_member(chain, state, text, game, picture, resources, names, records, groups, host)
     } else {
         flow_done()
     };
@@ -304,6 +311,7 @@ pub fn menu_techs_choose_tech(
     text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     names: &[[u8; NAME_ROW]],
     records: &[TechniqueRecord],
     groups: &[TechniqueGroup],
@@ -335,7 +343,7 @@ pub fn menu_techs_choose_tech(
         } else {
             at = MOVING;
             let flow = menu_tech_list_step(
-                chain, state, text, game, names, records, groups, host,
+                chain, state, text, game, resources, names, records, groups, host,
             );
             if flow == Flow::Waits {
                 flow_wait()
@@ -345,7 +353,7 @@ pub fn menu_techs_choose_tech(
         }
     } else if at == MOVING {
         let flow = menu_tech_list_step(
-            chain, state, text, game, names, records, groups, host,
+            chain, state, text, game, resources, names, records, groups, host,
         );
         if flow == Flow::Waits {
             flow_wait()
@@ -407,6 +415,7 @@ pub fn menu_techs_choose_target(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    picture: &mut Picture,
     records: &[TechniqueRecord],
     host: &mut dyn TechStepsHost,
 ) -> Flow {
@@ -441,7 +450,7 @@ pub fn menu_techs_choose_target(
         }
     }
     if !stop && !waits && at == HEALING {
-        if host.menu_heal_and_show(chain, state, text, game) == Flow::Waits {
+        if host.menu_heal_and_show(chain, state, text, game, picture) == Flow::Waits {
             waits = true;
         } else {
             user_casts(state, false);
@@ -472,11 +481,13 @@ mod tests {
         buttons: u8,
     }
     impl TechHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_help_start(
             &mut self,
             _state: &mut MenuState,
-            _text: u8,
+            _text_state: &mut MenuTextState,
+            _resources: &mut VideoResources,
+            _number: u8,
             _column: u8,
             _row: u8,
             _rows: u8,
@@ -486,10 +497,10 @@ mod tests {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_name_and_colour(&mut self, _text: &mut MenuTextState) {}
         fn menu_characters_hide(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, _slot: u8) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState) {}
-        fn menu_mark_worn_accessories(&mut self, _game: &mut Game) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game) {}
+        fn menu_mark_worn_accessories(&mut self, _state: &MenuState, _game: &mut Game) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool { false }
     }
@@ -498,7 +509,7 @@ mod tests {
             state.cursor.menu_buttons = self.buttons;
         }
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_tasks_stop(&mut self, _slots: u16) {}
         fn menu_task_hold(&mut self, _slot: u8, _held: bool) {}
         fn menu_task_pause_frames(&mut self, _chain: &mut FlowChain, _frames: u8) -> Flow {
@@ -511,6 +522,7 @@ mod tests {
             _state: &mut MenuState,
             _text: &mut MenuTextState,
             _game: &mut Game,
+            _picture: &mut Picture,
         ) -> Flow {
             flow_done()
         }
@@ -549,6 +561,7 @@ mod tests {
             &mut state,
             &mut text,
             &game,
+            &mut resources,
             &names,
             &records,
             &groups,
@@ -567,6 +580,7 @@ mod tests {
             &mut state,
             &mut text,
             &mut game,
+            &mut picture,
             &records,
             &mut host,
         );

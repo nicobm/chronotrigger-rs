@@ -93,6 +93,7 @@ impl BattleState {
         action: &ScriptAction,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &crate::system::game::Game,
     ) -> Flow {
         const DIES: u16 = 0;
         const SPEAKS: u16 = 1;
@@ -116,7 +117,7 @@ impl BattleState {
                 }
                 SPEAKS => {
                     if action.line != 0
-                        && host.battle_gfx_enemy_speech(self, action.line) == Flow::Waits
+                        && host.battle_gfx_enemy_speech(self, game, action.line) == Flow::Waits
                     {
                         break 'flow flow_wait();
                     }
@@ -134,6 +135,7 @@ impl BattleState {
         action: &ScriptAction,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &crate::system::game::Game,
     ) -> Flow {
         const COUNTS: u16 = 0;
         const SPEAKS: u16 = 1;
@@ -153,7 +155,7 @@ impl BattleState {
                 }
                 SPEAKS => {
                     if action.line != 0
-                        && host.battle_gfx_enemy_speech(self, action.line) == Flow::Waits
+                        && host.battle_gfx_enemy_speech(self, game, action.line) == Flow::Waits
                     {
                         break 'flow flow_wait();
                     }
@@ -172,6 +174,7 @@ impl BattleState {
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
         tables: &BattleTables<'_>,
+        game: &crate::system::game::Game,
     ) -> Flow {
         const RAISES: u16 = 0;
         const SPEAKS: u16 = 1;
@@ -190,7 +193,7 @@ impl BattleState {
                 }
                 SPEAKS => {
                     if action.line != 0
-                        && host.battle_gfx_enemy_speech(self, action.line) == Flow::Waits
+                        && host.battle_gfx_enemy_speech(self, game, action.line) == Flow::Waits
                     {
                         break 'flow flow_wait();
                     }
@@ -222,15 +225,15 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             Flow::Done
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_may_not_choose(&mut self, _state: &mut BattleState, _member: u8) {}
-        fn battle_gfx_enemy_speech(&mut self, _state: &mut BattleState, _line: u8) -> Flow {
+        fn battle_gfx_enemy_speech(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game, _line: u8) -> Flow {
             if self.waits {
                 self.waits = false;
                 Flow::Waits
@@ -256,19 +259,19 @@ mod tests {
         let mut host = Host { waits: true };
         let mut chain = FlowChain::new();
         assert_eq!(
-            state.battle_script_counters(&action, &mut chain, &mut host),
+            state.battle_script_counters(&action, &mut chain, &mut host, &crate::system::game::Game::default()),
             Flow::Waits
         );
         assert_eq!(state.enemy_turns[0].counter, 5);
         assert_eq!(state.script_next_step, SCRIPT_GOES_ON);
         assert_eq!(
-            state.battle_script_counters(&action, &mut chain, &mut host),
+            state.battle_script_counters(&action, &mut chain, &mut host, &crate::system::game::Game::default()),
             Flow::Done
         );
         action.kind = ACTION_COUNT_FROM_ZERO;
         action.line = 0;
         assert_eq!(
-            state.battle_script_counters(&action, &mut chain, &mut host),
+            state.battle_script_counters(&action, &mut chain, &mut host, &crate::system::game::Game::default()),
             Flow::Done
         );
         assert_eq!(state.enemy_turns[0].counter, 0);
@@ -281,7 +284,7 @@ mod tests {
         };
         host.waits = true;
         assert_eq!(
-            state.battle_script_die(&die, &mut chain, &mut host),
+            state.battle_script_die(&die, &mut chain, &mut host, &crate::system::game::Game::default()),
             Flow::Waits
         );
         assert_eq!(state.fighters.fighters[FIRST_ENEMY].hp, 0);
@@ -289,7 +292,7 @@ mod tests {
         assert_eq!(state.who_takes_part[FIRST_ENEMY], WHO_NONE);
         assert_eq!(state.chosen_targets.fighters[0], FIRST_ENEMY as u8);
         assert_eq!(
-            state.battle_script_die(&die, &mut chain, &mut host),
+            state.battle_script_die(&die, &mut chain, &mut host, &crate::system::game::Game::default()),
             Flow::Done
         );
     }

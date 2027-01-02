@@ -7,7 +7,7 @@ use crate::btlgfx::screen::{
 use crate::btlgfx::ways::Point;
 use crate::btlgfx::window_shapes::battle_gfx_draw_shape;
 use crate::btlgfx::window_triangles::battle_gfx_slope;
-use crate::video::picture::{SCREEN_LINES, SCREEN_WIDTH, WindowEdge};
+use crate::video::picture::{PICTURE_LEFT, PICTURE_RIGHT, SCREEN_LINES, SCREEN_WIDTH, WindowEdge};
 
 const SHAPES_FOOT: i32 = 212;
 
@@ -168,6 +168,57 @@ pub fn battle_gfx_fill_windows(windows: &mut BattleWindows, way: u8, bounds: Bat
         2 => windows.window_rows_fill(1, first, end, edge_nothing(), bounds),
         3 => windows.window_rows_fill(0, first, end, edge_whole(), bounds),
         _ => {}
+    }
+}
+
+
+/// `BattleGfxEchoWindow`: gives the second window the shape the first one had
+/// a frame ago.
+pub fn battle_gfx_echo_window(windows: &mut BattleWindows) {
+    let source = windows.before[0].clone();
+    if source.len() == windows.rows[1].len() {
+        windows.rows[1].clone_from_slice(&source);
+    }
+}
+
+fn mirror_edge(edge: WindowEdge) -> WindowEdge {
+    if edge.left >= edge.right {
+        return edge_nothing();
+    }
+    let full_left = edge.left <= PICTURE_LEFT as f32;
+    let full_right = edge.right >= PICTURE_RIGHT as f32;
+    if full_left && full_right {
+        return edge_whole();
+    }
+    WindowEdge {
+        left: if full_right {
+            PICTURE_LEFT as f32
+        } else {
+            SCREEN_WIDTH as f32 - edge.right
+        },
+        right: if full_left {
+            PICTURE_RIGHT as f32
+        } else {
+            SCREEN_WIDTH as f32 - edge.left
+        },
+    }
+}
+
+/// `BattleGfxScreenMirrorWindow`: gives the second window the shape the first
+/// one had a frame ago, turned left for right from the given half-line down.
+pub fn battle_gfx_screen_mirror_window(windows: &mut BattleWindows, operands: &[u8]) {
+    let start = usize::from(operands.first().copied().unwrap_or(0)) / 2;
+    let source = windows.before[0].clone();
+    for (line, row) in source.iter().enumerate() {
+        if line < start {
+            continue;
+        }
+        if let Some(slot) = windows.rows[1].get_mut(line) {
+            *slot = crate::video::picture::WindowRow {
+                upper: mirror_edge(row.upper),
+                lower: mirror_edge(row.lower),
+            };
+        }
     }
 }
 

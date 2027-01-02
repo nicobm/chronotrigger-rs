@@ -2,6 +2,7 @@
 //! turning and gliding it, and writing its rows. English has one thing in a
 //! row, Japanese two side by side.
 
+use crate::video::picture::VideoResources;
 use crate::data::tables::items::{ItemFacts, ItemUse, FIRST_USED_ITEM, ITEMS, USE_SHELTER};
 use crate::data::format::BlockSet;
 use crate::data::tables::text::NAME_ROW;
@@ -28,7 +29,7 @@ pub const ROW_LINES: i16 = 12;
 /// What the item list asks of the cursor, help and page modules.
 pub trait ItemListHost {
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
-    fn menu_help_show(&mut self, state: &mut MenuState, text: &mut MenuTextState, item: u8);
+    fn menu_help_show(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &Game, resources: &mut VideoResources, item: u8);
     fn menu_page_list(&mut self, state: &mut MenuState) -> bool;
 }
 
@@ -215,6 +216,7 @@ pub fn menu_item_list_show(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     host: &mut dyn ItemListHost,
 ) {
     let place = usize::from(text.bag_scroll)
@@ -224,7 +226,7 @@ pub fn menu_item_list_show(
     text.item_place = place as u8;
     text.item_chosen = game.bag_items[place];
     let item = text.item_chosen;
-    host.menu_help_show(state, text, item);
+    host.menu_help_show(state, text, game, resources, item);
     menu_item_list_keep_cursor(state, text, host);
 }
 
@@ -322,6 +324,7 @@ pub fn menu_item_list_move(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     item_facts: &[ItemFacts],
     item_uses: &[ItemUse],
     item_names: &[[u8; NAME_ROW]],
@@ -367,7 +370,7 @@ pub fn menu_item_list_move(
                     item_kinds,
                 )
             {
-                menu_item_list_show(state, text, game, host);
+                menu_item_list_show(state, text, game, resources, host);
                 flow_done()
             } else if glide(state) {
                 at = GLIDE;
@@ -384,7 +387,7 @@ pub fn menu_item_list_move(
                     item_names,
                     item_kinds,
                 );
-                menu_item_list_show(state, text, game, host);
+                menu_item_list_show(state, text, game, resources, host);
                 flow_done()
             }
         }
@@ -403,7 +406,7 @@ pub fn menu_item_list_move(
                 item_names,
                 item_kinds,
             );
-            menu_item_list_show(state, text, game, host);
+            menu_item_list_show(state, text, game, resources, host);
             flow_done()
         }
     } else {
@@ -428,7 +431,7 @@ mod tests {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {
             self.sounds += 1;
         }
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, item: u8) {
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, item: u8) {
             self.helps.push(item);
         }
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool {
@@ -463,7 +466,7 @@ mod tests {
             sounds: 0,
         };
         state.cursor.menu_cursor = 0;
-        menu_item_list_show(&mut state, &mut text, &game, &mut host);
+        menu_item_list_show(&mut state, &mut text, &game, &mut resources, &mut host);
         assert_eq!(text.item_place, 0);
         assert_eq!(host.helps, vec![1]);
         state.cursor.list_last_top = 3;
@@ -476,6 +479,7 @@ mod tests {
             &mut state,
             &mut text,
             &game,
+            &mut resources,
             &item_facts,
             &item_uses,
             &item_names,

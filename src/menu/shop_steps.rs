@@ -2,6 +2,7 @@
 //! selling, the two lists and how they move, how many, and putting on what was
 //! bought.
 
+use crate::video::picture::VideoResources;
 use crate::data::format::BlockSet;
 use crate::data::tables::items::{FigureRaise, ItemFacts};
 use crate::data::tables::text::NAME_ROW;
@@ -170,6 +171,7 @@ pub fn shop_start(
     text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     tables: &ShopTables<'_>,
     start: &ShopStartData<'_>,
     host: &mut dyn ShopHost,
@@ -180,6 +182,7 @@ pub fn shop_start(
         text,
         game,
         picture,
+        resources,
         start.menu_shop_wares,
         tables.item_facts,
         tables.figure_raises,
@@ -227,7 +230,8 @@ pub fn shop_command_step(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
+    picture: &mut Picture,
     tables: &ShopTables<'_>,
     host: &mut dyn ShopHost,
 ) -> Flow {
@@ -237,20 +241,20 @@ pub fn shop_command_step(
     if at == CHOOSING {
         host.menu_read_buttons(state);
         if state.cursor.menu_buttons & MENU_CONFIRM != 0 {
-            open_list(state, text, game, tables, host);
+            open_list(state, text, &*game, tables, host);
             return chain.leave(at, keep, flow_done());
         }
         if state.cursor.menu_buttons & MENU_CANCEL == 0 {
             if goes_up_or_down(state) {
                 choice_has_arrow(host, false);
-                shop_members_open(state, text, game, host);
+                shop_members_open(state, text, &*game, picture, host);
             }
             moved_sound(state, host);
             return chain.leave(at, keep, flow_done());
         }
         at = LEAVING;
     }
-    let flow = if host.menu_leave(chain, state) == Flow::Waits {
+    let flow = if host.menu_leave(chain, state, text, game, picture) == Flow::Waits {
         flow_wait()
     } else {
         flow_done()
@@ -262,6 +266,7 @@ fn shop_back_to_commands(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     tables: &ShopTables<'_>,
     host: &mut dyn ShopHost,
     place: u8,
@@ -278,12 +283,12 @@ fn shop_back_to_commands(
         tables.bare_hand_attack,
     );
     host.menu_cursor_sound(state);
-    host.menu_commands_run(state, LIST_SHOP_COMMANDS);
+    host.menu_commands_run(state, text, LIST_SHOP_COMMANDS);
     menu_show(state, MenuPart::Layer1Text, text.jp);
     host.menu_task_stop(1u16 << SLOT_BAR);
     choice_has_arrow(host, true);
     state.menu_step = STEP_COMMAND;
-    crate::menu::shop_count::shop_no_explanation(state, text, host);
+    crate::menu::shop_count::shop_no_explanation(state, text, game, resources, host);
 }
 
 fn move_rows(
@@ -344,6 +349,7 @@ fn show_ware(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     tables: &ShopTables<'_>,
     host: &mut dyn ShopHost,
     kind: ShopKind,
@@ -354,7 +360,7 @@ fn show_ware(
     let (item, owned) = list_item(state, kind, usize::from(row));
     text.shop_ware = item;
     text.shop_ware_owned = owned;
-    host.menu_help_show(state, text, item);
+    host.menu_help_show(state, text, game, resources, item);
     if row != text.shop_row_shown {
         text.shop_row_shown = row;
         crate::menu::shop_members::shop_show_members(
@@ -371,11 +377,13 @@ fn show_ware(
     menu_show(state, MenuPart::Layer1Text, text.jp);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn move_in_list(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     tables: &ShopTables<'_>,
     host: &mut dyn ShopHost,
     kind: ShopKind,
@@ -385,7 +393,7 @@ fn move_in_list(
     let (mut at, keep) = chain.enter::<()>();
     if at == MOVING {
         if !move_rows(state, text, tables, host, kind) {
-            show_ware(state, text, game, tables, host, kind);
+            show_ware(state, text, game, resources, tables, host, kind);
             return chain.leave(at, keep, flow_done());
         }
         at = SLIDING;
@@ -401,7 +409,7 @@ fn move_in_list(
         }
     }
     list_write(state, text, tables, kind);
-    show_ware(state, text, game, tables, host, kind);
+    show_ware(state, text, game, resources, tables, host, kind);
     chain.leave(at, keep, flow_done())
 }
 
@@ -436,6 +444,7 @@ pub fn shop_buy_step(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     tables: &ShopTables<'_>,
     host: &mut dyn ShopHost,
 ) -> Flow {
@@ -465,13 +474,13 @@ pub fn shop_buy_step(
         }
         if state.cursor.menu_buttons & MENU_CANCEL != 0 {
             let place = SHOP_BUY;
-            shop_back_to_commands(state, text, game, tables, host, place);
+            shop_back_to_commands(state, text, game, resources, tables, host, place);
             return chain.leave(at, keep, flow_done());
         }
         at = MOVING;
     }
     let flow = if at == MOVING {
-        move_in_list(chain, state, text, game, tables, host, ShopKind::Buy)
+        move_in_list(chain, state, text, game, resources, tables, host, ShopKind::Buy)
     } else {
         flow_done()
     };
@@ -488,6 +497,7 @@ pub fn shop_sell_step(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     tables: &ShopTables<'_>,
     host: &mut dyn ShopHost,
 ) -> Flow {
@@ -509,13 +519,13 @@ pub fn shop_sell_step(
         }
         if state.cursor.menu_buttons & MENU_CANCEL != 0 {
             let place = SHOP_SELL;
-            shop_back_to_commands(state, text, game, tables, host, place);
+            shop_back_to_commands(state, text, game, resources, tables, host, place);
             return chain.leave(at, keep, flow_done());
         }
         at = MOVING;
     }
     let flow = if at == MOVING {
-        move_in_list(chain, state, text, game, tables, host, ShopKind::Sell)
+        move_in_list(chain, state, text, game, resources, tables, host, ShopKind::Sell)
     } else {
         flow_done()
     };
@@ -613,13 +623,14 @@ pub fn shop_member_step(
     text: &mut MenuTextState,
     game: &Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     tables: &ShopTables<'_>,
     host: &mut dyn ShopHost,
 ) -> Flow {
     host.menu_read_buttons(state);
     if state.cursor.menu_buttons & MENU_CONFIRM != 0 {
         host.menu_cursor_sound(state);
-        shop_equipment_open(state, text, game, picture, host, tables.item_facts);
+        shop_equipment_open(state, text, game, picture, resources, host, tables.item_facts);
         state.menu_step = state.menu_step.wrapping_add(1);
         return flow_done();
     }
@@ -629,7 +640,7 @@ pub fn shop_member_step(
     }
     host.menu_cursor_sound(state);
     choice_has_arrow(host, true);
-    shop_members_close(state, text, game, host);
+    shop_members_close(state, text, game, picture, host);
     flow_done()
 }
 
@@ -661,7 +672,7 @@ pub fn shop_worn_step(
         state.menu_step = state.menu_step.wrapping_sub(1);
         return flow_done();
     }
-    if shop_equipment_turn(state, text, game, host)
+    if shop_equipment_turn(state, text, game, picture, host)
         || state.cursor.menu_cursor != state.cursor.cursor_before
     {
         shop_equipment_list(state, text, game, host, tables.item_facts);
@@ -705,6 +716,7 @@ pub fn shop_put_on_step(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &mut Game,
+    resources: &mut VideoResources,
     tables: &ShopTables<'_>,
     host: &mut dyn ShopHost,
 ) -> Flow {
@@ -723,6 +735,7 @@ pub fn shop_put_on_step(
                 state,
                 text,
                 game,
+                resources,
                 host,
                 0,
                 tables.item_facts,
@@ -738,13 +751,14 @@ pub fn shop_put_on_step(
         at = MOVING;
     }
     let flow = if at == MOVING {
-        if host.menu_equip_scroll_items(chain, state, text, tables.item_names) == Flow::Waits {
+        if host.menu_equip_scroll_items(chain, state, text, game, tables.item_facts, tables.figure_raises, tables.bare_hand_attack, tables.item_names) == Flow::Waits {
             flow_wait()
         } else {
             shop_try_on(
                 state,
                 text,
                 game,
+                resources,
                 host,
                 tables.item_facts,
                 tables.figure_raises,
@@ -775,17 +789,17 @@ mod tests {
     }
     impl ShopCountHost for Host {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _item: u8) {}
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, _item: u8) {}
     }
     impl ShopHost for Host {
         fn menu_figures_clear(&mut self, _state: &mut MenuState) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _slot: u8, _dark: bool) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture, _slot: u8, _dark: bool) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture) {}
         fn menu_draw_worn(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
         fn menu_mark_place(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
         fn menu_equip_make_list(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _item_facts: &[ItemFacts]) {}
@@ -796,10 +810,10 @@ mod tests {
         fn menu_task_stop(&mut self, _slots: u16) {}
         fn menu_start_shop_hand(&mut self, _state: &mut MenuState) {}
         fn menu_start_fade_in(&mut self, _state: &mut MenuState) {}
-        fn menu_leave(&mut self, _chain: &mut FlowChain, _state: &mut MenuState) -> Flow { Flow::Done }
+        fn menu_leave(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) -> Flow { Flow::Done }
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
         fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {}
-        fn menu_equip_scroll_items(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _item_names: &[[u8; crate::data::tables::text::NAME_ROW]]) -> Flow { Flow::Done }
+        fn menu_equip_scroll_items(&mut self, _chain: &mut FlowChain, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _item_facts: &[ItemFacts], _figure_raises: &[FigureRaise], _bare_hand_attack: &[u16], _item_names: &[[u8; crate::data::tables::text::NAME_ROW]]) -> Flow { Flow::Done }
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool { false }
     }
 
@@ -833,12 +847,12 @@ mod tests {
             commands: Vec::new(),
             buttons: MENU_CONFIRM,
         };
-        let flow = shop_start(&mut state, &mut text, &game, &mut picture, &tables, &start, &mut host);
+        let flow = shop_start(&mut state, &mut text, &game, &mut picture, &mut resources, &tables, &start, &mut host);
         assert_eq!(flow, Flow::Done);
         assert_eq!(state.menu_step, 1);
         state.cursor.menu_cursor = SHOP_BUY;
         let mut chain = FlowChain::new();
-        let flow = shop_command_step(&mut chain, &mut state, &mut text, &game, &tables, &mut host);
+        let flow = shop_command_step(&mut chain, &mut state, &mut text, &mut game, &mut picture, &tables, &mut host);
         assert_eq!(flow, Flow::Done);
         assert_eq!(state.menu_step, STEP_BUY);
         assert!(!host.commands.is_empty());

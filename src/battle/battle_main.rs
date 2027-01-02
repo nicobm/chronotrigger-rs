@@ -84,7 +84,7 @@ impl BattleState {
                 request.setup &= !SETUP_SHOW;
                 at = DISPLAY_STARTS;
             }
-            if host.battle_gfx_start(self) == Flow::Waits {
+            if host.battle_gfx_start(self, game, request) == Flow::Waits {
                 break 'flow flow_wait();
             }
             let setup = request.setup;
@@ -130,7 +130,7 @@ impl BattleState {
                 }
                 FALLS => {
                     while k.rounds < ROUNDS {
-                        if host.battle_gfx_frame(self) == Flow::Waits {
+                        if host.battle_gfx_frame(self, game) == Flow::Waits {
                             break 'flow flow_wait();
                         }
                         k.rounds = k.rounds.wrapping_add(1);
@@ -139,7 +139,7 @@ impl BattleState {
                     at = LOST;
                 }
                 LOST => {
-                    if host.battle_gfx_lost(self) == Flow::Waits {
+                    if host.battle_gfx_lost(self, request, game) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     break 'flow flow_done();
@@ -172,7 +172,7 @@ impl BattleState {
                     at = POSES;
                 }
                 POSES => {
-                    if host.battle_gfx_won(self) == Flow::Waits {
+                    if host.battle_gfx_won(self, request, game) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     break 'flow flow_done();
@@ -205,7 +205,7 @@ impl BattleState {
                     at = MESSAGE;
                 }
                 MESSAGE => {
-                    if host.battle_gfx_message(self, MESSAGE_FLED) == Flow::Waits {
+                    if host.battle_gfx_message(self, game, MESSAGE_FLED) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     self.battle_end_party_states();
@@ -213,7 +213,7 @@ impl BattleState {
                     at = PICTURES;
                 }
                 PICTURES => {
-                    if self.battle_show_message(TECHNIQUE_RUNS_AWAY, chain, host) == Flow::Waits {
+                    if self.battle_show_message(TECHNIQUE_RUNS_AWAY, chain, host, game) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     self.battle_lift_the_fallen();
@@ -277,13 +277,13 @@ impl BattleState {
                 at = SERVED;
                 let result = match timer {
                     0 => self.battle_timer_stop(),
-                    1 => self.battle_timer_poison(chain, host),
+                    1 => self.battle_timer_poison(chain, host, game),
                     2 => self.battle_timer_slow(),
                     3 => self.battle_timer_haste(),
                     4 => self.battle_timer_nimble(),
                     5 => self.battle_timer_first_barrier(),
                     6 => self.battle_timer_lose_point(tables.enemy_loot, draw),
-                    7 => self.battle_timer_gain_magic_points(chain, host),
+                    7 => self.battle_timer_gain_magic_points(chain, host, game),
                     8 => self.battle_timer_second_barrier(),
                     9 => self.battle_timer_turn(
                         chain, host, game, tables, draw, request, party,
@@ -322,7 +322,7 @@ impl BattleState {
         let flow = 'rounds: loop {
             match at {
                 SHOWN => {
-                    if host.battle_gfx_frame(self) == Flow::Waits {
+                    if host.battle_gfx_frame(self, game) == Flow::Waits {
                         break 'rounds flow_wait();
                     }
                     k.odd = !k.odd;
@@ -330,7 +330,7 @@ impl BattleState {
                     at = SETTLED;
                 }
                 SETTLED => {
-                    if self.battle_update_who_stands(chain, host) == Flow::Waits {
+                    if self.battle_update_who_stands(chain, host, game) == Flow::Waits {
                         break 'rounds flow_wait();
                     }
                     if self.party_all_down {
@@ -446,7 +446,7 @@ impl BattleState {
                     at = TOLD;
                 }
                 TOLD => {
-                    if self.battle_tell_spoils(chain, host) == Flow::Waits {
+                    if self.battle_tell_spoils(chain, host, game) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     self.battle_lift_the_fallen();
@@ -520,7 +520,7 @@ impl BattleState {
                     }
                     self.draws_end(game);
                     self.battle_note_enemy_marks(game);
-                    host.battle_gfx_leave(self);
+                    host.battle_gfx_leave(self, game, request);
                     break 'main flow_done();
                 }
                 _ => break 'main flow_done(),
@@ -545,10 +545,10 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             Flow::Done
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, state: &mut BattleState) {

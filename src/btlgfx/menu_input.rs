@@ -3,12 +3,12 @@
 //! battle's rules.
 
 use crate::btlgfx::battle_state::{
-    FightersState, MemberOrder, MENU_ANSWERED, MENU_OPEN, MENU_WAITS, ORDER_ATTACK,
-    ORDER_ITEM, ORDER_TECHNIQUE,
+    MemberOrder, MENU_ANSWERED, MENU_OPEN, MENU_WAITS, ORDER_ATTACK, ORDER_ITEM,
+    ORDER_TECHNIQUE,
 };
 use crate::btlgfx::command_window::is_member;
 use crate::btlgfx::effect_waits::SoundHost;
-use crate::btlgfx::figures::{FIGHTERS, FIGHTER_NONE, MEMBERS, FigureMotionState};
+use crate::btlgfx::figures::{FIGHTERS, FIGHTER_NONE, MEMBERS};
 use crate::btlgfx::item_list::{
     ItemListContext, battle_gfx_draw_item_list, battle_gfx_item_list_down,
     battle_gfx_item_list_up,
@@ -19,10 +19,12 @@ use crate::btlgfx::menus::{
     LEVEL_TECHNIQUES, ListPlace, MenusState, PAGE_ITEMS, TECHNIQUE_NONE,
     WINDOW_DRAW_AGAIN, WINDOW_NONE,
 };
+use crate::runtime::battle::BattleGfxState;
+use crate::system::game::Game;
+use std::ops::{Deref, DerefMut};
 use crate::btlgfx::target_groups::{TargetGroupsContext, battle_gfx_find_targets};
-use crate::btlgfx::target_shapes::SearchArea;
 use crate::btlgfx::tech_list::technique_line_stops_hand;
-use crate::btlgfx::ways::{WaysData, WaysState};
+use crate::btlgfx::ways::WaysData;
 use crate::data::tables::battle_gfx::{SpecialEnemyWish, WISH_NO_ESCAPE, WindowFrameCells};
 use crate::data::tables::items::{FIRST_PAIR_TECHNIQUE, REACH_ONE_ENEMY};
 use crate::data::tables::text::NAME_ROW;
@@ -34,19 +36,27 @@ use crate::sound::{SOUND_EFFECT_LOWER, SOUND_MIDDLE};
 
 /// What the menu input asks of other parts of the battle.
 pub trait MenuInputHost {
-    fn hand_item_back(&mut self);
-    fn show_window_text(&mut self, page: usize);
-    fn help_message_with_life(&mut self, subject: u8);
+    fn hand_item_back(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+    );
+    fn show_window_text(&mut self, gfx: &mut BattleGfxState, page: usize);
+    fn help_message_with_life(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        game: &Game,
+        subject: u8,
+    );
 }
 
 /// The state and tables that the battle menu's input needs.
 pub struct MenuInputContext<'a> {
-    pub menus: &'a mut MenusState,
-    pub fighters: &'a mut FightersState,
-    pub figures: &'a FigureMotionState,
-    pub ways: &'a WaysState,
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a mut crate::battle::state::BattleState,
+    pub game: &'a Game,
     pub data: &'a WaysData<'a>,
-    pub search_area: &'a mut SearchArea,
     pub window_frames: &'a [WindowFrameCells],
     pub item_names: &'a [[u8; NAME_ROW]],
     pub command_words: &'a [[[u8; 7]; 6]],
@@ -56,6 +66,20 @@ pub struct MenuInputContext<'a> {
     pub japanese: bool,
     pub sound: &'a mut dyn SoundHost,
     pub host: &'a mut dyn MenuInputHost,
+}
+
+impl Deref for MenuInputContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for MenuInputContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 fn pressed(context: &MenuInputContext<'_>, buttons: u16) -> bool {
@@ -70,7 +94,7 @@ fn hand_sound(context: &mut MenuInputContext<'_>) {
 
 fn draw_items(context: &mut MenuInputContext<'_>) {
     let mut item_context = ItemListContext {
-        menus: &mut *context.menus,
+        menus: &mut context.gfx.menus,
         item_names: context.item_names,
         command_words: context.command_words,
         japanese: context.japanese,
@@ -80,7 +104,7 @@ fn draw_items(context: &mut MenuInputContext<'_>) {
 
 fn items_up(context: &mut MenuInputContext<'_>) {
     let mut item_context = ItemListContext {
-        menus: &mut *context.menus,
+        menus: &mut context.gfx.menus,
         item_names: context.item_names,
         command_words: context.command_words,
         japanese: context.japanese,
@@ -90,7 +114,7 @@ fn items_up(context: &mut MenuInputContext<'_>) {
 
 fn items_down(context: &mut MenuInputContext<'_>) {
     let mut item_context = ItemListContext {
-        menus: &mut *context.menus,
+        menus: &mut context.gfx.menus,
         item_names: context.item_names,
         command_words: context.command_words,
         japanese: context.japanese,
@@ -101,12 +125,12 @@ fn items_down(context: &mut MenuInputContext<'_>) {
 fn find_targets(context: &mut MenuInputContext<'_>, reach: u8) {
     let member = context.menus.battle_menu.active;
     let mut target_context = TargetGroupsContext {
-        figures: context.figures,
-        ways: context.ways,
+        figures: &context.gfx.figures,
+        ways: &context.gfx.ways,
         data: context.data,
-        menus: &mut *context.menus,
-        fighters: &mut *context.fighters,
-        search_area: &mut *context.search_area,
+        menus: &mut context.gfx.menus,
+        fighters: &mut context.battle.fighters,
+        search_area: &mut context.battle.search_area,
         window_frames: context.window_frames,
         sound: &mut *context.sound,
     };
@@ -120,6 +144,7 @@ fn show_list(context: &mut MenuInputContext<'_>) {
         context.menus.battle_menu.frame_wanted = true;
     } else if level == LEVEL_ITEMS {
         context
+            .gfx
             .menus
             .window_frame_put(context.window_frames, FRAME_ITEMS);
         context.menus.battle_menu.item_hand_drawn = ListPlace {
@@ -214,7 +239,7 @@ fn go_to_command(context: &mut MenuInputContext<'_>, way: i32) {
 }
 
 fn begin_attack(context: &mut MenuInputContext<'_>) {
-    context.host.help_message_with_life(HELP_NONE);
+    context.host.help_message_with_life(context.gfx, context.battle, context.game, HELP_NONE);
     context.menus.battle_menu.command_hand_redraw = true;
     context.menus.battle_targets.order = ORDER_ATTACK;
     context.menus.battle_targets.kind = REACH_ONE_ENEMY;
@@ -260,7 +285,7 @@ fn open_items(context: &mut MenuInputContext<'_>) {
     context.menus.battle_targets.order = ORDER_ITEM;
     context.menus.battle_menu.level = LEVEL_ITEMS;
     draw_items(context);
-    context.host.show_window_text(PAGE_ITEMS);
+    context.host.show_window_text(context.gfx, PAGE_ITEMS);
     show_list(context);
 }
 
@@ -283,7 +308,7 @@ fn pick_command(context: &mut MenuInputContext<'_>) {
 
 fn command_buttons(context: &mut MenuInputContext<'_>) {
     context.menus.battle_menu.panel_held = false;
-    context.fighters.battle_waits = false;
+    context.battle.fighters.battle_waits = false;
     if context.menus.battle_menu.keeps_command && pressed(context, BUTTON_X) {
         context.menus.battle_menu.quick_attack = true;
         let active = usize::from(context.menus.battle_menu.active);
@@ -307,7 +332,7 @@ fn command_buttons(context: &mut MenuInputContext<'_>) {
 
 /// From a list back to the commands.
 fn leave_list(context: &mut MenuInputContext<'_>) {
-    context.menus.clear_window_layer(context.window_frames);
+    context.gfx.menus.clear_window_layer(context.window_frames);
     context.menus.battle_menu.level = LEVEL_COMMANDS;
     context.menus.battle_menu.drawn = WINDOW_NONE;
 }
@@ -326,7 +351,7 @@ fn technique_back(context: &mut MenuInputContext<'_>, step: i32) {
         if line < 0 {
             return;
         }
-        if technique_line_stops_hand(context.menus, active as u8, line as usize, context.japanese) {
+        if technique_line_stops_hand(&context.gfx.menus, active as u8, line as usize, context.japanese) {
             break;
         }
     }
@@ -367,7 +392,7 @@ fn technique_on(context: &mut MenuInputContext<'_>, step: i32) {
         if line >= length {
             return;
         }
-        if technique_line_stops_hand(context.menus, active as u8, line as usize, context.japanese) {
+        if technique_line_stops_hand(&context.gfx.menus, active as u8, line as usize, context.japanese) {
             break;
         }
     }
@@ -384,7 +409,7 @@ fn technique_on(context: &mut MenuInputContext<'_>, step: i32) {
 }
 
 fn pick_technique(context: &mut MenuInputContext<'_>) {
-    let technique = technique_at_hand(context.menus);
+    let technique = technique_at_hand(&context.gfx.menus);
     if context.menus.battle_menu.techniques_checked
         && let Some(technique) = technique
         && !technique.unusable
@@ -588,7 +613,7 @@ pub fn battle_gfx_take_helper(context: &mut MenuInputContext<'_>, member: u8) {
         context.menus.battle_menu.windows_open =
             context.menus.battle_menu.windows_open.saturating_sub(1);
     }
-    if let Some(order) = context.fighters.member_orders.get_mut(member_usize)
+    if let Some(order) = context.battle.fighters.member_orders.get_mut(member_usize)
         && order.menu == MENU_OPEN
     {
         order.menu = MENU_WAITS;
@@ -596,7 +621,7 @@ pub fn battle_gfx_take_helper(context: &mut MenuInputContext<'_>, member: u8) {
 }
 
 fn order_technique(context: &mut MenuInputContext<'_>, order: &mut MemberOrder) {
-    let Some(technique) = technique_at_hand(context.menus) else {
+    let Some(technique) = technique_at_hand(&context.gfx.menus) else {
         return;
     };
     order.number = technique.number;
@@ -672,13 +697,13 @@ pub fn battle_gfx_give_order(context: &mut MenuInputContext<'_>) {
     context.menus.battle_menu.quick_attack = false;
     let member_usize = usize::from(member);
     if member_usize < MEMBERS {
-        context.fighters.member_orders[member_usize] = order;
-        let length = usize::from(context.fighters.command_queue_length);
+        context.battle.fighters.member_orders[member_usize] = order;
+        let length = usize::from(context.battle.fighters.command_queue_length);
         if length < MEMBERS {
-            context.fighters.command_queue[length] = member;
-            context.fighters.command_queue_length += 1;
-            let next = usize::from(context.fighters.command_queue_length);
-            if let Some(slot) = context.fighters.command_queue.get_mut(next) {
+            context.battle.fighters.command_queue[length] = member;
+            context.battle.fighters.command_queue_length += 1;
+            let next = usize::from(context.battle.fighters.command_queue_length);
+            if let Some(slot) = context.battle.fighters.command_queue.get_mut(next) {
                 *slot = FIGHTER_NONE;
             }
         }
@@ -689,7 +714,7 @@ pub fn battle_gfx_give_order(context: &mut MenuInputContext<'_>) {
     context.menus.battle_menu.level = LEVEL_COMMANDS;
     context.menus.battle_menu.drawn = WINDOW_DRAW_AGAIN;
     context.menus.battle_menu.active = context.menus.first_open_window();
-    context.fighters.battle_waits = false;
+    context.battle.fighters.battle_waits = false;
 }
 
 /// `BattleGfxTargetButtons`: does what the buttons ask for while a target
@@ -718,7 +743,7 @@ fn target_buttons(context: &mut MenuInputContext<'_>) {
 /// `BattleGfxMenuButtons`: does what the buttons ask for in the battle's
 /// menu.
 pub fn battle_gfx_menu_buttons(context: &mut MenuInputContext<'_>) {
-    context.host.hand_item_back();
+    context.host.hand_item_back(context.gfx, context.battle);
     if !is_member(context.menus.battle_menu.active) {
         context.menus.battle_buttons.presses = 0;
         return;
@@ -731,7 +756,7 @@ pub fn battle_gfx_menu_buttons(context: &mut MenuInputContext<'_>) {
         command_buttons(context);
         return;
     }
-    context.fighters.battle_waits = context.menus.battle_menu.waits_in_lists;
+    context.battle.fighters.battle_waits = context.menus.battle_menu.waits_in_lists;
     if context.menus.battle_menu.level == LEVEL_TECHNIQUES {
         technique_buttons(context);
     } else {
@@ -745,10 +770,9 @@ pub const PAIR_TECHNIQUE_FIRST: usize = FIRST_PAIR_TECHNIQUE;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::battle_state::FightersState;
-    use crate::btlgfx::figures::{FigureMotionState, FigurePicture};
+    use crate::btlgfx::figures::FigurePicture;
     use crate::btlgfx::menus::{BattleItem, TechniqueEntry};
-    use crate::btlgfx::ways::{Mover, WaysData, WaysState};
+    use crate::btlgfx::ways::{Mover, WaysData};
     use crate::data::tables::field::QUARTER_STEPS;
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -763,13 +787,23 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl MenuInputHost for SharedHost {
-        fn hand_item_back(&mut self) {
+        fn hand_item_back(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+        ) {
             self.0.borrow_mut().hands_back += 1;
         }
-        fn show_window_text(&mut self, page: usize) {
+        fn show_window_text(&mut self, _gfx: &mut BattleGfxState, page: usize) {
             self.0.borrow_mut().texts.push(page);
         }
-        fn help_message_with_life(&mut self, subject: u8) {
+        fn help_message_with_life(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _game: &Game,
+            subject: u8,
+        ) {
             self.0.borrow_mut().helps.push(subject);
         }
     }
@@ -792,30 +826,27 @@ mod tests {
 
     #[test]
     fn commands_lists_targets_and_orders_work() {
-        let mut menus = MenusState::default();
-        menus.battle_menu.active = 0;
-        menus.battle_menu.window_open[0] = true;
-        menus.battle_menu.windows_open = 1;
-        menus.battle_menu.command_hand[0] = 0;
-        menus.battle_menu.item_hand.top = 0;
-        menus.battle_items[0] = BattleItem {
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        gfx.menus.battle_menu.active = 0;
+        gfx.menus.battle_menu.window_open[0] = true;
+        gfx.menus.battle_menu.windows_open = 1;
+        gfx.menus.battle_menu.command_hand[0] = 0;
+        gfx.menus.battle_menu.item_hand.top = 0;
+        gfx.menus.battle_items[0] = BattleItem {
             item: 1,
             reach: 0x07,
             unusable: false,
             count: 2,
             users: 0,
         };
-        let mut fighters = FightersState::default();
-        let mut figures = FigureMotionState::default();
-        figures.present[3] = true;
-        let ways = {
-            let mut ways = WaysState::default();
-            ways.movers[3] = Mover {
-                x: 100,
-                y: 100,
-                ..Mover::default()
-            };
-            ways
+        let mut battle = crate::battle::state::BattleState::default();
+        let game = Game::default();
+        gfx.figures.present[3] = true;
+        gfx.ways.movers[3] = Mover {
+            x: 100,
+            y: 100,
+            ..Mover::default()
         };
         let fine = vec![0u8; 1024];
         let quarter = vec![[0u8; QUARTER_STEPS]; QUARTER_STEPS];
@@ -825,7 +856,6 @@ mod tests {
             quarter_directions: &quarter,
             facing_of_angle: &facing,
         };
-        let mut search_area = SearchArea::default();
         let frames = vec![[[crate::video::picture::Cell::default(); 32]; 6]; 3];
         let names = vec![[0u8; NAME_ROW]; 2];
         let words = vec![[[0u8; 7]; 6]; 2];
@@ -837,12 +867,10 @@ mod tests {
         let shared_sound = Rc::new(RefCell::new(Sound::default()));
         let mut sound = SharedSound(Rc::clone(&shared_sound));
         let mut context = MenuInputContext {
-            menus: &mut menus,
-            fighters: &mut fighters,
-            figures: &figures,
-            ways: &ways,
+            gfx: &mut gfx,
+            battle: &mut battle,
+            game: &game,
             data: &data,
-            search_area: &mut search_area,
             window_frames: &frames,
             item_names: &names,
             command_words: &words,
@@ -871,10 +899,10 @@ mod tests {
         context.menus.battle_buttons.presses = BUTTON_A;
         battle_gfx_menu_buttons(&mut context);
         assert!(!context.menus.battle_targets.picking);
-        assert_eq!(context.fighters.member_orders[0].kind, ORDER_ATTACK);
-        assert_eq!(context.fighters.member_orders[0].target, 3);
-        assert_eq!(context.fighters.command_queue_length, 1);
-        assert_eq!(context.fighters.command_queue[0], 0);
+        assert_eq!(context.battle.fighters.member_orders[0].kind, ORDER_ATTACK);
+        assert_eq!(context.battle.fighters.member_orders[0].target, 3);
+        assert_eq!(context.battle.fighters.command_queue_length, 1);
+        assert_eq!(context.battle.fighters.command_queue[0], 0);
         assert_eq!(shared.borrow().hands_back, 5);
         assert_eq!(shared.borrow().helps, vec![HELP_NONE]);
         let _ = (shared_sound, TechniqueEntry::default(), FigurePicture::default(), PAIR_TECHNIQUE_FIRST);

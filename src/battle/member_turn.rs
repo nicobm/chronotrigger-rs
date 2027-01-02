@@ -79,6 +79,7 @@ impl BattleState {
         member: u8,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &Game,
         tables: &BattleTables<'_>,
         draw: BattleDraw<'_>,
     ) -> Flow {
@@ -99,7 +100,7 @@ impl BattleState {
                     at = AIMS;
                 }
                 AIMS => {
-                    if self.battle_choose_action_targets(chain, host, tables, draw) == Flow::Waits {
+                    if self.battle_choose_action_targets(chain, host, game, tables, draw) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     if self.action_failed {
@@ -111,7 +112,7 @@ impl BattleState {
                     at = SHOWS;
                 }
                 SHOWS => {
-                    if self.battle_show_action_and_settle(chain, host) == Flow::Waits {
+                    if self.battle_show_action_and_settle(chain, host, game) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     self.end_member_action();
@@ -181,7 +182,7 @@ impl BattleState {
                     at = AIMS;
                 }
                 AIMS => {
-                    if self.battle_choose_action_targets(chain, host, tables, draw) == Flow::Waits {
+                    if self.battle_choose_action_targets(chain, host, game, tables, draw) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     if self.action_failed {
@@ -204,7 +205,7 @@ impl BattleState {
                     at = SHOWS;
                 }
                 SHOWS => {
-                    if self.battle_show_action_and_settle(chain, host) == Flow::Waits {
+                    if self.battle_show_action_and_settle(chain, host, game) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     if let Some(message) = self.theft_message() {
@@ -216,7 +217,7 @@ impl BattleState {
                 }
                 SAYS | SAID => {
                     if at == SAYS {
-                        if host.battle_gfx_message(self, k.message) == Flow::Waits {
+                        if host.battle_gfx_message(self, game, k.message) == Flow::Waits {
                             break 'flow flow_wait();
                         }
                         self.show_won_items();
@@ -286,7 +287,7 @@ impl BattleState {
                     break 'flow flow_wait();
                 }
             } else if at == USES_ITEM {
-                let result = self.use_item(member, chain, host, tables, draw);
+                let result = self.use_item(member, chain, host, game, tables, draw);
                 if result == Flow::Waits {
                     break 'flow flow_wait();
                 }
@@ -371,7 +372,7 @@ impl BattleState {
                 }
                 at = SHOWS;
             }
-            if self.battle_show_action_and_settle(chain, host) == Flow::Waits {
+            if self.battle_show_action_and_settle(chain, host, game) == Flow::Waits {
                 break 'flow flow_wait();
             }
             self.end_member_action();
@@ -404,7 +405,7 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             if self.waits {
                 self.waits = false;
                 Flow::Waits
@@ -412,7 +413,7 @@ mod tests {
                 Flow::Done
             }
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, state: &mut BattleState) {

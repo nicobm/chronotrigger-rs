@@ -1,6 +1,7 @@
 //! `main_screen.c`: the first screen of the menu: its six choices, and the
 //! panel of each before it is opened.
 
+use crate::video::picture::VideoResources;
 use crate::menu::pad_cursor::menu_sprite_show;
 use crate::menu::picture_transfers::menu_lines_put;
 use crate::menu::text_codes::MenuTextState;
@@ -43,7 +44,7 @@ pub struct MainColours<'a> {
 
 /// What the main screen asks of the panels, commands and cursor.
 pub trait MainHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(&mut self, state: &mut MenuState, text: &mut MenuTextState, list: usize);
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
     fn menu_task_stop(&mut self, slots: u8);
@@ -52,15 +53,16 @@ pub trait MainHost {
         &mut self,
         state: &mut MenuState,
         text: &mut MenuTextState,
-        game: &Game,
+        game: &mut Game,
         picture: &mut Picture,
+        resources: &mut VideoResources,
         choice: u8,
     );
     fn menu_return_panel(
         &mut self,
         state: &mut MenuState,
         text: &mut MenuTextState,
-        game: &Game,
+        game: &mut Game,
         picture: &mut Picture,
         choice: u8,
     );
@@ -111,12 +113,13 @@ fn menu_place_choices(state: &mut MenuState, picture: &mut Picture, colours: &Ma
 
 fn menu_draw_choices(
     state: &mut MenuState,
+    text: &mut MenuTextState,
     picture: &mut Picture,
     colours: &MainColours<'_>,
     host: &mut dyn MainHost,
 ) {
     let colours_start = SPRITE_COLOURS + usize::from(PICTURE_PALETTE) * PALETTE_COLOURS;
-    host.menu_commands_run(state, 0);
+    host.menu_commands_run(state, text, 0);
     state.lines_on |= (1 << LINES_SHADING) | (1 << EDGES_LINE);
     state.cursor.menu_cursor = state.main_choice;
     let edge = state.edge_table;
@@ -136,28 +139,29 @@ fn menu_draw_choices(
 fn menu_show_panel(
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn MainHost,
     colours: &MainColours<'_>,
 ) {
     let choice = state.main_choice;
-    host.menu_show_panel(state, text, game, picture, choice);
-    menu_draw_choices(state, picture, colours, host);
+    host.menu_show_panel(state, text, game, picture, resources, choice);
+    menu_draw_choices(state, text, picture, colours, host);
     menu_show(state, MenuPart::Layer2Screen, text.jp);
 }
 
 fn menu_return_to_panel(
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
     host: &mut dyn MainHost,
     colours: &MainColours<'_>,
 ) {
     let choice = state.main_choice;
     host.menu_return_panel(state, text, game, picture, choice);
-    menu_draw_choices(state, picture, colours, host);
+    menu_draw_choices(state, text, picture, colours, host);
     menu_show(state, MenuPart::Layer2Screen, text.jp);
 }
 
@@ -246,8 +250,9 @@ fn forget_hands(state: &mut MenuState, text: &mut MenuTextState, game: &Game) {
 pub fn menu_main_begin(
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     colours: &MainColours<'_>,
     host: &mut dyn MainHost,
 ) -> Flow {
@@ -266,17 +271,19 @@ pub fn menu_main_begin(
         &mut state.tech.tech_member_scroll,
     );
     menu_draw_background(state, picture, text.jp);
-    menu_show_panel(state, text, game, picture, host, colours);
+    menu_show_panel(state, text, game, picture, resources, host, colours);
     state.menu_step = state.menu_step.wrapping_add(1);
     host.menu_start_fade_in(state);
     flow_done()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn show_other_panel(
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     host: &mut dyn MainHost,
     choice: u8,
     colours: &MainColours<'_>,
@@ -284,7 +291,7 @@ fn show_other_panel(
     state.main_choice = choice;
     forget_hands(state, text, game);
     host.menu_task_stop(PANEL_TASKS);
-    menu_show_panel(state, text, game, picture, host, colours);
+    menu_show_panel(state, text, game, picture, resources, host, colours);
     host.menu_cursor_sound(state);
 }
 
@@ -304,8 +311,9 @@ fn places_on_pictures(state: &mut MenuState, open: bool) {
 pub fn menu_main_choose(
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
+    resources: &mut VideoResources,
     colours: &MainColours<'_>,
     host: &mut dyn MainHost,
 ) -> Flow {
@@ -318,10 +326,10 @@ pub fn menu_main_choose(
     if state.cursor.menu_buttons & crate::menu::MENU_CONFIRM != 0 {
         let cursor = state.cursor.menu_cursor;
         if cursor != choice {
-            show_other_panel(state, text, game, picture, host, cursor, colours);
+            show_other_panel(state, text, game, picture, resources, host, cursor, colours);
         }
         places_on_pictures(state, false);
-        host.menu_commands_run(state, 1);
+        host.menu_commands_run(state, text, 1);
         state.menu_screen = state.main_choice + 1;
         state.menu_step = 0;
     } else if state.cursor.menu_buttons & crate::menu::MENU_CANCEL != 0 {
@@ -329,7 +337,7 @@ pub fn menu_main_choose(
         state.menu_step = 0;
     } else if state.cursor.menu_cursor != choice {
         let cursor = state.cursor.menu_cursor;
-        show_other_panel(state, text, game, picture, host, cursor, colours);
+        show_other_panel(state, text, game, picture, resources, host, cursor, colours);
     } else if choice == CHOICE_EQUIPMENT {
         let _ = menu_time_write(
             state,
@@ -346,7 +354,7 @@ pub fn menu_main_choose(
 pub fn menu_back_to_main(
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
     picture: &mut Picture,
     colours: &MainColours<'_>,
     host: &mut dyn MainHost,
@@ -375,7 +383,7 @@ mod tests {
         stops: usize,
     }
     impl MainHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
         fn menu_read_buttons(&mut self, state: &mut MenuState) {
@@ -390,8 +398,9 @@ mod tests {
             &mut self,
             _state: &mut MenuState,
             _text: &mut MenuTextState,
-            _game: &Game,
+            _game: &mut Game,
             _picture: &mut Picture,
+            _resources: &mut VideoResources,
             choice: u8,
         ) {
             self.panels.push(choice);
@@ -400,7 +409,7 @@ mod tests {
             &mut self,
             _state: &mut MenuState,
             _text: &mut MenuTextState,
-            _game: &Game,
+            _game: &mut Game,
             _picture: &mut Picture,
             choice: u8,
         ) {
@@ -417,7 +426,7 @@ mod tests {
             members_count: 1,
             ..MenuTextState::default()
         };
-        let game = Game::default();
+        let mut game = Game::default();
         let dull = [1u16; 8];
         let choice = [[2u16; 8]; 6];
         let edge = [3u16; 3];
@@ -434,8 +443,9 @@ mod tests {
         let flow = menu_main_begin(
             &mut state,
             &mut text,
-            &game,
+            &mut game,
             &mut picture,
+            &mut resources,
             &colours,
             &mut host,
         );
@@ -449,8 +459,9 @@ mod tests {
         let flow = menu_main_choose(
             &mut state,
             &mut text,
-            &game,
+            &mut game,
             &mut picture,
+            &mut resources,
             &colours,
             &mut host,
         );
@@ -462,7 +473,7 @@ mod tests {
         menu_back_to_main(
             &mut state,
             &mut text,
-            &game,
+            &mut game,
             &mut picture,
             &colours,
             &mut host,

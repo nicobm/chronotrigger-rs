@@ -41,6 +41,7 @@ impl BattleState {
         action: &ScriptAction,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &crate::system::game::Game,
     ) -> Flow {
         const CHANGES: u16 = 0;
         const SPEAKS: u16 = 1;
@@ -51,7 +52,7 @@ impl BattleState {
             at = SPEAKS;
         }
         let flow = if action.line != 0
-            && host.battle_gfx_enemy_speech(self, action.line) == Flow::Waits
+            && host.battle_gfx_enemy_speech(self, game, action.line) == Flow::Waits
         {
             flow_wait()
         } else {
@@ -80,15 +81,15 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             Flow::Done
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_may_not_choose(&mut self, _state: &mut BattleState, _member: u8) {}
-        fn battle_gfx_enemy_speech(&mut self, _state: &mut BattleState, _line: u8) -> Flow {
+        fn battle_gfx_enemy_speech(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game, _line: u8) -> Flow {
             if self.waits { Flow::Waits } else { Flow::Done }
         }
     }
@@ -117,9 +118,9 @@ mod tests {
         assert_eq!(state.fighters.fighters[4].now.power, 55);
         let mut host = Host { waits: true };
         let mut chain = FlowChain::new();
-        assert_eq!(state.battle_script_change_own_stats(&action, &mut chain, &mut host), Flow::Waits);
+        assert_eq!(state.battle_script_change_own_stats(&action, &mut chain, &mut host, &crate::system::game::Game::default()), Flow::Waits);
         assert_eq!(state.script_next_step, SCRIPT_GOES_ON);
         host.waits = false;
-        assert_eq!(state.battle_script_change_own_stats(&action, &mut chain, &mut host), Flow::Done);
+        assert_eq!(state.battle_script_change_own_stats(&action, &mut chain, &mut host, &crate::system::game::Game::default()), Flow::Done);
     }
 }

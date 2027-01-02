@@ -32,7 +32,7 @@ const SCENE_SET_COLOURS: usize = 14;
 /// What starting the screen asks of the message band and the field music.
 pub trait ScreenStartHost {
     fn clear_message(&mut self);
-    fn field_battle_music(&mut self);
+    fn field_battle_music(&mut self, request: &BattleRequest);
 }
 
 /// The state and tables that starting the battle's screen needs.
@@ -144,7 +144,7 @@ pub fn battle_gfx_start_screen(context: &mut ScreenStartContext<'_>) {
     context.message_band.speech_line = HELP_NONE;
     context.message_band.subject = HELP_NONE;
     context.host.clear_message();
-    context.host.field_battle_music();
+    context.host.field_battle_music(context.request);
 }
 
 #[cfg(test)]
@@ -166,7 +166,7 @@ mod tests {
         fn clear_message(&mut self) {
             self.0.borrow_mut().cleared += 1;
         }
-        fn field_battle_music(&mut self) {
+        fn field_battle_music(&mut self, _request: &BattleRequest) {
             self.0.borrow_mut().music += 1;
         }
     }

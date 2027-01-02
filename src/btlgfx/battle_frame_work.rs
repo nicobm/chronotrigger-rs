@@ -2,26 +2,33 @@
 //! frame: colours that glow or turn round, the counts of frames, running
 //! away, the numbers that bounce, the hops and the trails of the figures.
 
+use std::ops::{Deref, DerefMut};
+
 use crate::btlgfx::art::{
     PALETTE_ACTION, PALETTE_ENEMIES, PALETTE_HANDS, PALETTE_OWN, PALETTE_ROUND,
 };
 use crate::btlgfx::battle_palettes::SPRITE_COLOURS;
+use crate::btlgfx::battle_sprite_list::{SpriteListContext, battle_gfx_build_sprite_list};
 use crate::btlgfx::battle_state::{
     FightersState, SETUP_NO_ESCAPE, SETUP_SHOW,
 };
 use crate::btlgfx::figures::{
-    EFFECT_SPRITES, ENEMIES, FIGHTERS, FIRST_ENEMY, FigureMotionState,
-    FigurePicture, LEADER_NONE, LEADER_SPRITE, MEMBERS, TRAIL_COPIES,
+    EFFECT_SPRITES, ENEMIES, FIGHTERS, FIRST_ENEMY, LEADER_NONE, LEADER_SPRITE,
+    MEMBERS, TRAIL_COPIES,
 };
-use crate::btlgfx::menus::MenusState;
-use crate::btlgfx::screen::{BattleScreen, ScreenLookState};
-use crate::btlgfx::scripts::ScriptState;
-use crate::btlgfx::ways::{Point, WaysState};
-use crate::data::tables::battle_gfx::{BOUNCE_STEPS, GLOW_STEPS, HOP_STEPS, HopStep};
+use crate::btlgfx::path_stepper::battle_gfx_step_paths;
+use crate::btlgfx::screen::BattleBounds;
+use crate::btlgfx::ways::{Point, WaysData};
+use crate::data::tables::battle_gfx::{
+    BOUNCE_STEPS, EffectLayout, EffectPiece, GLOW_STEPS, HOP_STEPS, HopStep, MarkSprite,
+};
 use crate::data::tables::field::FIGURE_COLOURS;
 use crate::input::pads::PadButtons;
 use crate::input::{BUTTON_L, BUTTON_R};
+use crate::runtime::battle::BattleGfxState;
+use crate::system::frame::SystemState;
 use crate::system::game::BattleRequest;
+use crate::video::picture::{Picture, TileSetId};
 
 const ROW_COLOURS: usize = 16;
 const ROUND_FIRST: usize = SPRITE_COLOURS + PALETTE_ROUND as usize * ROW_COLOURS + 1;
@@ -38,36 +45,43 @@ const MENU_FRAMES: u32 = 4;
 const JOINED_OTHER: usize = FIRST_ENEMY + 6;
 const PART_MOST: u16 = 31;
 
-/// What the battle's own frame work asks of the other modules.
-pub trait BattleFrameWorkHost {
-    fn step_paths(&mut self);
-    fn build_sprite_list(&mut self);
-    fn hold_palette_animations(&mut self);
-    fn field_move_colours(&mut self);
-    fn system_restart(&mut self);
-}
-
 /// The state and tables that the battle's frame work reads and changes.
 pub struct BattleFrameWorkContext<'a> {
-    pub figures: &'a mut FigureMotionState,
-    pub pictures: &'a mut [FigurePicture; FIGHTERS],
-    pub ways: &'a mut WaysState,
-    pub script: &'a mut ScriptState,
-    pub menus: &'a mut MenusState,
-    pub screen: &'a mut BattleScreen,
-    pub look: &'a mut ScreenLookState,
+    pub gfx: &'a mut BattleGfxState,
+    pub picture: &'a mut Picture,
     pub request: &'a BattleRequest,
     pub fighters: &'a mut FightersState,
     pub screen_colours: &'a mut [u16; 256],
     pub shown_colours: &'a mut [u16; 256],
-    pub more_colours: &'a mut [u16],
     pub buttons: &'a PadButtons,
     pub glow_colours: &'a [[u16; GLOW_STEPS]],
     pub pointer_colours: &'a [u16],
     pub number_bounces: &'a [[i8; BOUNCE_STEPS]],
     pub hop_ways: &'a [[HopStep; HOP_STEPS]],
     pub figure_colours: &'a [[u16; FIGURE_COLOURS]],
-    pub host: &'a mut dyn BattleFrameWorkHost,
+    pub state_marks: &'a [[MarkSprite; 4]],
+    pub effect_layouts: &'a [EffectLayout],
+    pub effect_pieces: &'a [EffectPiece],
+    pub field_slide_x: i16,
+    pub field_slide_y: i16,
+    pub battle_sprite_tiles: TileSetId,
+    pub data: &'a WaysData<'a>,
+    pub bounds: BattleBounds,
+    pub system: &'a mut SystemState,
+}
+
+impl Deref for BattleFrameWorkContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for BattleFrameWorkContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// The colours from first to last move up by one place, and the last comes in
@@ -189,7 +203,7 @@ pub fn battle_gfx_own_colours(context: &mut BattleFrameWorkContext<'_>) {
                 colour |= change_part(shifted, usual[part], now[part], FIGURE_COLOURS as u32)
                     << (part * 5);
             }
-            if let Some(slot) = context.more_colours.get_mut(base + 1 + n) {
+            if let Some(slot) = context.picture.more_colours.get_mut(base + 1 + n) {
                 *slot = colour;
             }
         }
@@ -206,7 +220,7 @@ fn glow_pointer(context: &mut BattleFrameWorkContext<'_>) {
         .copied()
         .unwrap_or(0);
     let base = (usize::from(PALETTE_HANDS) - 8) * ROW_COLOURS;
-    if let Some(slot) = context.more_colours.get_mut(base + POINTER_COLOUR) {
+    if let Some(slot) = context.picture.more_colours.get_mut(base + POINTER_COLOUR) {
         *slot = colour;
     }
 }
@@ -383,13 +397,16 @@ pub fn battle_gfx_frame_sprites(context: &mut BattleFrameWorkContext<'_>) {
     glow_pointer(context);
     step_colour_round(context);
     if demo_was_ended(context) {
-        context.host.system_restart();
+        context.system.restart_game();
         return;
     }
     if !context.script.action_show.playing {
         count_escape(context);
     }
-    context.host.step_paths();
+    let data = context.data;
+    let bounds = context.bounds;
+    context.figures.action_playing = context.script.action_show.playing;
+    battle_gfx_step_paths(&mut context.gfx.ways, &mut context.gfx.figures, data, bounds);
     if context.script.action_show.playing {
         battle_gfx_step_figures(context);
         battle_gfx_carry_effects(context);
@@ -400,7 +417,44 @@ pub fn battle_gfx_frame_sprites(context: &mut BattleFrameWorkContext<'_>) {
         battle_gfx_keep_formation(context);
     }
     if !context.figures.sprites_held {
-        context.host.build_sprite_list();
+        let BattleFrameWorkContext {
+            gfx,
+            picture,
+            state_marks,
+            effect_layouts,
+            effect_pieces,
+            field_slide_x,
+            field_slide_y,
+            battle_sprite_tiles,
+            ..
+        } = context;
+        let BattleGfxState {
+            figures,
+            pictures,
+            ways,
+            menus,
+            script,
+            screen,
+            sprite_list,
+            ..
+        } = &mut **gfx;
+        let mut context = SpriteListContext {
+            picture,
+            figures,
+            pictures,
+            ways,
+            menus,
+            script,
+            screen,
+            state_marks,
+            effect_layouts,
+            effect_pieces,
+            sprite_list,
+            field_slide_x: *field_slide_x,
+            field_slide_y: *field_slide_y,
+            battle_sprite_tiles: *battle_sprite_tiles,
+        };
+        battle_gfx_build_sprite_list(&mut context);
     }
 }
 
@@ -412,93 +466,51 @@ pub const LONG_BUTTON_PAUSE: u8 = LONG_PAUSE;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::figures::{FigureMotionState, FigurePicture};
-    use crate::btlgfx::menus::MenusState;
-    use crate::btlgfx::screen::{BattleScreen, ScreenLookState};
-    use crate::btlgfx::scripts::ScriptState;
-    use crate::btlgfx::ways::{Mover, WaysState, MOVER_FIGURES};
+    use crate::btlgfx::figures::FigurePicture;
     use crate::data::tables::battle_gfx::HopStep;
     use crate::system::game::BattleRequest;
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
-    #[derive(Default)]
-    struct Host {
-        steps: usize,
-        lists: usize,
-        holds: usize,
-        moves: usize,
-        restarts: usize,
-    }
-
-    struct SharedHost(Rc<RefCell<Host>>);
-
-    impl BattleFrameWorkHost for SharedHost {
-        fn step_paths(&mut self) {
-            self.0.borrow_mut().steps += 1;
-        }
-        fn build_sprite_list(&mut self) {
-            self.0.borrow_mut().lists += 1;
-        }
-        fn hold_palette_animations(&mut self) {
-            self.0.borrow_mut().holds += 1;
-        }
-        fn field_move_colours(&mut self) {
-            self.0.borrow_mut().moves += 1;
-        }
-        fn system_restart(&mut self) {
-            self.0.borrow_mut().restarts += 1;
-        }
-    }
+    use crate::video::picture::{Picture, VideoResources};
 
     #[test]
     fn frame_sprites_counts_glows_moves_hops_trails_and_bounces() {
-        let mut figures = FigureMotionState {
-            blink_countdown: 1,
-            leader_present: true,
-            joined_enemy: true,
-            ..FigureMotionState::default()
-        };
-        figures.glows[0] = true;
-        figures.colour_round.on = true;
-        figures.colour_round.countdown = 1;
-        figures.colour_round.period = 3;
-        figures.present[FIRST_ENEMY] = true;
-        figures.present[FIRST_ENEMY + 6] = true;
-        figures.enemy_motion[0].leader_x = 5;
-        figures.enemy_motion[0].leader_y = 6;
-        figures.shifts.x[0] = 1;
-        figures.shifts.y[0] = 2;
-        let mut pictures = [FigurePicture::default(); FIGHTERS];
-        pictures[0].palette = 5;
-        pictures[0].path_on = true;
-        pictures[0].path_countdown = 0;
-        pictures[0].path_turn = 0;
-        pictures[0].trail.on = true;
-        pictures[0].trail.countdown = 1;
-        pictures[0].trail.delay = 4;
-        pictures[0].number.digits[0].y = 10;
-        pictures[FIRST_ENEMY].palette = 2;
-        let mut ways = WaysState::default();
-        ways.movers[0] = Mover {
+        let mut resources = VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        gfx.figures.blink_countdown = 1;
+        gfx.figures.leader_present = true;
+        gfx.figures.joined_enemy = true;
+        gfx.figures.glows[0] = true;
+        gfx.figures.colour_round.on = true;
+        gfx.figures.colour_round.countdown = 1;
+        gfx.figures.colour_round.period = 3;
+        gfx.figures.present[FIRST_ENEMY] = true;
+        gfx.figures.present[FIRST_ENEMY + 6] = true;
+        gfx.figures.enemy_motion[0].leader_x = 5;
+        gfx.figures.enemy_motion[0].leader_y = 6;
+        gfx.figures.shifts.x[0] = 1;
+        gfx.figures.shifts.y[0] = 2;
+        gfx.pictures[0].palette = 5;
+        gfx.pictures[0].path_on = true;
+        gfx.pictures[0].path_countdown = 0;
+        gfx.pictures[0].path_turn = 0;
+        gfx.pictures[0].trail.on = true;
+        gfx.pictures[0].trail.countdown = 1;
+        gfx.pictures[0].trail.delay = 4;
+        gfx.pictures[0].number.digits[0].y = 10;
+        gfx.pictures[FIRST_ENEMY].palette = 2;
+        gfx.ways.movers[0] = crate::btlgfx::ways::Mover {
             x: 10,
             y: 20,
-            ..Mover::default()
+            ..crate::btlgfx::ways::Mover::default()
         };
-        ways.movers[FIRST_ENEMY] = Mover {
+        gfx.ways.movers[FIRST_ENEMY] = crate::btlgfx::ways::Mover {
             x: 50,
             y: 60,
-            ..Mover::default()
+            ..crate::btlgfx::ways::Mover::default()
         };
-        ways.movers[MOVER_FIGURES + 1] = Mover::default();
-        let mut script = ScriptState::default();
-        let mut menus = MenusState {
-            escape_held_frames: 119,
-            ..MenusState::default()
-        };
-        let mut screen = BattleScreen::default();
-        let mut look = ScreenLookState::default();
-        look.battle_look.brightness = 15;
+        gfx.ways.movers[crate::btlgfx::ways::MOVER_FIGURES + 1] =
+            crate::btlgfx::ways::Mover::default();
+        gfx.menus.escape_held_frames = 119;
+        gfx.look.battle_look.brightness = 15;
         let request = BattleRequest::default();
         let mut fighters = FightersState::default();
         let mut screen_colours = [0u16; 256];
@@ -509,7 +521,7 @@ mod tests {
         {
             *value = 100 + n as u16;
         }
-        let mut more = vec![0u16; 16 * 16];
+        let mut picture = Picture::new();
         let buttons = PadButtons {
             bare: BUTTON_L | BUTTON_R,
             ..PadButtons::default()
@@ -521,42 +533,60 @@ mod tests {
         let mut hop_ways = vec![[HopStep::default(); HOP_STEPS]; 32];
         hop_ways[0][HOP_STEPS - 1] = HopStep { x: 2, y: 3 };
         let figure_colours = vec![[0u16; FIGURE_COLOURS]; 4];
-        let shared = Rc::new(RefCell::new(Host::default()));
-        let mut host = SharedHost(Rc::clone(&shared));
+        let state_marks = Vec::<[MarkSprite; 4]>::new();
+        let effect_layouts = Vec::<EffectLayout>::new();
+        let effect_pieces = Vec::<EffectPiece>::new();
+        let fine = vec![0u8; 1024];
+        let quarter = vec![[0u8; crate::data::tables::field::QUARTER_STEPS];
+            crate::data::tables::field::QUARTER_STEPS];
+        let facing = vec![0u8; 256];
+        let data = WaysData {
+            fine_sine_table: &fine,
+            quarter_directions: &quarter,
+            facing_of_angle: &facing,
+        };
+        let mut system = SystemState::default();
+        let bounds = BattleBounds {
+            first_line: 0,
+            last_line: 223,
+            first_column: 0,
+            last_column: 255,
+        };
+        let battle_sprite_tiles = gfx.art.sprite_tiles;
         let mut context = BattleFrameWorkContext {
-            figures: &mut figures,
-            pictures: &mut pictures,
-            ways: &mut ways,
-            script: &mut script,
-            menus: &mut menus,
-            screen: &mut screen,
-            look: &mut look,
+            gfx: &mut gfx,
+            picture: &mut picture,
             request: &request,
             fighters: &mut fighters,
             screen_colours: &mut screen_colours,
             shown_colours: &mut shown_colours,
-            more_colours: &mut more,
             buttons: &buttons,
             glow_colours: &glow,
             pointer_colours: &pointer_colours,
             number_bounces: &number_bounces,
             hop_ways: &hop_ways,
             figure_colours: &figure_colours,
-            host: &mut host,
+            state_marks: &state_marks,
+            effect_layouts: &effect_layouts,
+            effect_pieces: &effect_pieces,
+            field_slide_x: 0,
+            field_slide_y: 0,
+            battle_sprite_tiles,
+            data: &data,
+            bounds,
+            system: &mut system,
         };
         battle_gfx_frame_sprites(&mut context);
         assert_eq!(context.fighters.escape_effort, 1);
         assert!(context.menus.battle_menu.low_life_blink);
         assert_eq!(context.figures.blink_countdown, 12);
         assert_eq!(context.shown_colours[spark_base(5) + 1], 77);
-        assert_eq!(context.more_colours[14], pointer_colours[1]);
+        assert_eq!(context.picture.more_colours[14], pointer_colours[1]);
         assert_eq!(context.shown_colours[ROUND_FIRST], 111);
         assert_eq!(context.pictures[JOINED_OTHER].palette, 2);
         assert_eq!(context.ways.movers[FIRST_ENEMY].x, 55);
         assert_eq!(context.ways.movers[FIRST_ENEMY].y, 66);
         assert_eq!(context.fighters.battle_frames, 1);
-        assert_eq!(shared.borrow().steps, 1);
-        assert_eq!(shared.borrow().lists, 1);
         context.script.action_show.playing = true;
         context.script.action_show.numbers_bounce = true;
         context.script.action_show.number_step = 0;
@@ -565,14 +595,15 @@ mod tests {
         assert_eq!(context.ways.movers[0].y, 23);
         assert_eq!(context.pictures[0].path_countdown, -1);
         assert_eq!(context.pictures[0].trail.countdown, 4);
-        assert_eq!(context.pictures[0].trail.places[0], Point { x: 13, y: 25 });
+        assert_eq!(
+            context.pictures[0].trail.places[0],
+            crate::btlgfx::ways::Point { x: 13, y: 25 }
+        );
         assert_eq!(context.pictures[0].number.digits[0].y, 12);
         assert_eq!(context.script.action_show.number_step, 1);
-        assert_eq!(context.ways.movers[MOVER_FIGURES + 1].x, 12);
-        assert_eq!(context.ways.movers[MOVER_FIGURES + 1].y, 23);
+        assert_eq!(context.ways.movers[crate::btlgfx::ways::MOVER_FIGURES + 1].x, 12);
+        assert_eq!(context.ways.movers[crate::btlgfx::ways::MOVER_FIGURES + 1].y, 23);
         assert_eq!(context.fighters.battle_frames, 2);
-        assert_eq!(shared.borrow().steps, 2);
-        assert_eq!(shared.borrow().lists, 2);
 
         let mut own = [0u16; 256];
         own[SPRITE_COLOURS + 16 + 1] = 5;

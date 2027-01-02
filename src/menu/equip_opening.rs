@@ -92,6 +92,7 @@ fn menu_equip_list_step(state: &mut MenuState, glide: &mut ListGlide, by: i16) {
 pub fn menu_equip_list_in(
     chain: &mut FlowChain,
     state: &mut MenuState,
+    text: &mut MenuTextState,
     host: &mut dyn EquipHost,
 ) -> Flow {
     const BEGIN: u16 = 0;
@@ -102,6 +103,7 @@ pub fn menu_equip_list_in(
     if at == BEGIN {
         host.menu_commands_run(
             state,
+            text,
             crate::data::tables::enums::MenuList::EquipListGlides as usize,
         );
         menu_show(state, MenuPart::Layer2Screen, false);
@@ -142,6 +144,7 @@ pub fn menu_equip_list_in(
 fn menu_equip_list_out(
     chain: &mut FlowChain,
     state: &mut MenuState,
+    text: &mut MenuTextState,
     host: &mut dyn EquipHost,
 ) -> Flow {
     const BEGIN: u16 = 0;
@@ -152,6 +155,7 @@ fn menu_equip_list_out(
     if at == BEGIN {
         host.menu_commands_run(
             state,
+            text,
             crate::data::tables::enums::MenuList::EquipPlacesAgain as usize,
         );
         menu_show(state, MenuPart::Layer1Text, false);
@@ -198,7 +202,7 @@ pub fn menu_equip_close_list(
                 at = GLIDING;
             }
             GLIDING => {
-                if menu_equip_list_out(chain, state, host) == Flow::Waits {
+                if menu_equip_list_out(chain, state, text, host) == Flow::Waits {
                     break flow_wait();
                 }
                 menu_equip_preview_list(state, text, game, tables, host);
@@ -304,6 +308,7 @@ fn menu_equip_up_step(state: &mut MenuState, glide: &mut MemberGlide) {
 pub fn menu_equip_member_up(
     chain: &mut FlowChain,
     state: &mut MenuState,
+    text: &mut MenuTextState,
     host: &mut dyn EquipHost,
 ) -> Flow {
     const BEGIN: u16 = 0;
@@ -314,6 +319,7 @@ pub fn menu_equip_member_up(
     if at == BEGIN {
         host.menu_commands_run(
             state,
+            text,
             crate::data::tables::enums::MenuList::EquipOneMember as usize,
         );
         menu_show(state, MenuPart::Layer1Lower, false);
@@ -391,6 +397,7 @@ pub fn menu_equip_member_down(
     if at == BEGIN {
         host.menu_commands_run(
             state,
+            text,
             crate::data::tables::enums::MenuList::EquipMembers as usize,
         );
         let at_box = menu_at(0, WINDOW_COLUMN, NAME_ROW_OF_PLACES);
@@ -447,15 +454,15 @@ mod tests {
 
     struct Host;
     impl EquipHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
         fn menu_sound_play(&mut self, _state: &mut MenuState, _effect: u8) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_task_stop(&mut self, _slots: u16) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _item: u8) {}
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, _item: u8) {}
         fn menu_show_face(&mut self, _state: &mut MenuState, _picture: &mut Picture, _at: u16, _character: u8, _palette: u8) {}
     }
 
@@ -464,10 +471,11 @@ mod tests {
         let mut resources = VideoResources::new();
         let mut state = MenuState::new(&mut resources);
         let mut host = Host;
+        let mut text = MenuTextState::default();
         let mut chain = FlowChain::new();
         let mut flow = Flow::Waits;
         for _ in 0..20 {
-            flow = menu_equip_list_in(&mut chain, &mut state, &mut host);
+            flow = menu_equip_list_in(&mut chain, &mut state, &mut text, &mut host);
             if flow == Flow::Done {
                 break;
             }
@@ -478,13 +486,12 @@ mod tests {
         let mut chain = FlowChain::new();
         let mut flow = Flow::Waits;
         for _ in 0..30 {
-            flow = menu_equip_member_up(&mut chain, &mut state, &mut host);
+            flow = menu_equip_member_up(&mut chain, &mut state, &mut text, &mut host);
             if flow == Flow::Done {
                 break;
             }
         }
         assert_eq!(flow, Flow::Done);
-        let mut text = MenuTextState::default();
         let game = Game::default();
         let mut chain = FlowChain::new();
         let mut flow = Flow::Waits;

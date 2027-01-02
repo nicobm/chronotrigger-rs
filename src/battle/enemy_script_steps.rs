@@ -320,7 +320,7 @@ impl BattleState {
                 }
                 SHOWS => {
                     if self.script_next_step != SCRIPT_GOES_ON
-                        && self.battle_show_action_and_settle(chain, host) == Flow::Waits
+                        && self.battle_show_action_and_settle(chain, host, game) == Flow::Waits
                     {
                         break 'flow flow_wait();
                     }
@@ -350,20 +350,19 @@ impl BattleState {
         tables: &BattleTables<'_>,
         draw: BattleDraw<'_>,
     ) -> Flow {
-        let _ = game;
-        match action.kind {
+                match action.kind {
             ACTION_WALK | ACTION_ONE_OF_FOUR => self.battle_script_walk_on(action, chain),
             ACTION_ATTACK_TARGET => self.battle_script_attack(action, chain),
             ACTION_USE_TECHNIQUE => {
-                self.battle_script_technique(action, chain, host, tables, draw)
+                self.battle_script_technique(action, chain, host, tables, draw, game)
             }
             ACTION_REPLACE => self.battle_script_replace(action, chain, host, tables),
-            ACTION_DIE => self.battle_script_die(action, chain, host),
-            ACTION_CHANGE => self.battle_script_change_own_stats(action, chain, host),
+            ACTION_DIE => self.battle_script_die(action, chain, host, game),
+            ACTION_CHANGE => self.battle_script_change_own_stats(action, chain, host, game),
             ACTION_COUNT_UP | ACTION_COUNT_FROM_ZERO => {
-                self.battle_script_counters(action, chain, host)
+                self.battle_script_counters(action, chain, host, game)
             }
-            ACTION_RAISE => self.battle_script_raise_enemies(action, chain, host, tables),
+            ACTION_RAISE => self.battle_script_raise_enemies(action, chain, host, tables, game),
             _ => flow_done(),
         }
     }
@@ -388,10 +387,10 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             Flow::Done
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, _state: &mut BattleState) {}

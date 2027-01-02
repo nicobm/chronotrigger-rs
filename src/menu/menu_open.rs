@@ -182,7 +182,6 @@ pub fn menu_count_low_hit_points(game: &Game, text: &mut MenuTextState) {
 /// accessories somebody wears that bring a technique of three with them.
 pub fn menu_mark_worn_accessories(
     game: &mut Game,
-    text: &MenuTextState,
     triples_usable: &[bool; TRIPLES_WITH_STONES],
 ) {
     const FIRST_OF_THEM: u8 = 0xAE;
@@ -198,14 +197,13 @@ pub fn menu_mark_worn_accessories(
             game.accessories_worn[usize::from(which)] = WORN;
         }
     }
-    let _ = text;
 }
 
 /// `MenuUpdateParty`: brings up to date what the rest of the game reads about
 /// the party after it was changed.
 pub fn menu_update_party(
     game: &mut Game,
-    text: &mut MenuTextState,
+    _text: &mut MenuTextState,
     tech: &mut crate::menu::tech_lists::MenuTechState,
     technique_groups: &[TechniqueGroup],
     weapon_colours: &[[u16; 3]],
@@ -230,7 +228,7 @@ pub fn menu_update_party(
     }
     menu_triples_known(game, tech, technique_groups);
     let triples = tech.triples_usable;
-    menu_mark_worn_accessories(game, text, &triples);
+    menu_mark_worn_accessories(game, &triples);
 }
 
 /// `MenuSetUp`: gets everything ready that all menu screens share.

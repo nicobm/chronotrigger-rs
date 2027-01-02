@@ -3,13 +3,16 @@
 //! are beaten.
 
 use crate::btlgfx::art::PALETTE_ROUND;
+use crate::btlgfx::battle_state::FightersState;
 use crate::btlgfx::battle_palettes::SPRITE_COLOURS;
 use crate::btlgfx::battle_sprite_list::figure_palette;
-use crate::btlgfx::battle_state::FightersState;
 use crate::btlgfx::figures::{
-    ENEMIES, FIGHTER_NONE, FIRST_ENEMY, FigureHiding, FigureMotionState, FigurePicture,
+    ENEMIES, FIGHTER_NONE, FIRST_ENEMY, FigureHiding,
 };
 use crate::btlgfx::menus::{BATTLE_ITEMS, LEVEL_ITEMS, BattleItem, MenusState};
+use crate::battle::state::BattleState;
+use crate::runtime::battle::BattleGfxState;
+use std::ops::{Deref, DerefMut};
 use crate::data::tables::field::FIGURE_COLOURS;
 use crate::system::flow::{Flow, FlowChain, flow_done};
 use crate::system::game::BattleRequest;
@@ -18,20 +21,42 @@ const MOST_OF_ITEM: u8 = 99;
 
 /// What removing a fallen enemy asks of the dissolve flow.
 pub trait FallenHost {
-    fn dissolve_battler(&mut self, figure: usize, flow: &mut FlowChain) -> Flow;
+    #[allow(clippy::too_many_arguments)]
+    fn dissolve_battler(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut BattleState,
+        request: &BattleRequest,
+        screen_colours: &mut [u16; 256],
+        shown_colours: &mut [u16; 256],
+        figure: usize,
+        flow: &mut FlowChain,
+    ) -> Flow;
 }
 
 /// The state that handing back won items and removing fallen enemies needs.
 pub struct FighterRecordsContext<'a> {
-    pub menus: &'a mut MenusState,
-    pub fighters: &'a mut FightersState,
-    pub figures: &'a mut FigureMotionState,
-    pub pictures: &'a mut [FigurePicture; crate::btlgfx::figures::FIGHTERS],
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a mut BattleState,
     pub request: &'a BattleRequest,
     pub screen_colours: &'a mut [u16; 256],
     pub shown_colours: &'a mut [u16; 256],
     pub more_colours: &'a mut [u16],
     pub host: &'a mut dyn FallenHost,
+}
+
+impl Deref for FighterRecordsContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for FighterRecordsContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// `BattleListWonItem`: puts the item that a member won into the battle's
@@ -97,7 +122,7 @@ pub fn battle_gfx_number_tiles(mut number: u32, tiles: &mut [u16; 4]) {
 fn take_round_palette(context: &mut FighterRecordsContext<'_>, figure: usize) {
     const FIRST: usize = SPRITE_COLOURS + PALETTE_ROUND as usize * 16 + 1;
     const FIGURE_PALETTES: usize = 8;
-    let palette = usize::from(figure_palette(figure, context.figures, context.pictures));
+    let palette = usize::from(figure_palette(figure, &context.gfx.figures, &context.gfx.pictures));
     let own: Vec<u16> = if palette < FIGURE_PALETTES {
         context
             .shown_colours
@@ -143,8 +168,8 @@ pub fn battle_gfx_remove_fallen(
         }
         let enemy = ENEMIES - 1 - usize::from(keep.looked_at);
         let figure = FIRST_ENEMY + enemy;
-        if at == LOOK && context.fighters.enemy_falls[enemy] {
-            context.fighters.enemy_falls[enemy] = false;
+        if at == LOOK && context.battle.fighters.enemy_falls[enemy] {
+            context.battle.fighters.enemy_falls[enemy] = false;
             if context.figures.hiding[figure] == FigureHiding::Seen {
                 context.figures.is_out[figure] = true;
                 context.figures.enemy_motion[enemy].walks = false;
@@ -164,7 +189,7 @@ pub fn battle_gfx_remove_fallen(
             }
         }
         if at == DISSOLVES {
-            if context.host.dissolve_battler(figure, flow) == Flow::Waits {
+            if context.host.dissolve_battler(context.gfx, context.battle, context.request, context.screen_colours, context.shown_colours, figure, flow) == Flow::Waits {
                 break Flow::Waits;
             }
             context.figures.present[figure] = false;
@@ -178,7 +203,6 @@ pub fn battle_gfx_remove_fallen(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::figures::{FIGHTERS, FigureMotionState, FigurePicture};
     use crate::btlgfx::menus::{BattleItem, MenusState};
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -191,7 +215,16 @@ mod tests {
     struct SharedHost(Rc<RefCell<Host>>);
 
     impl FallenHost for SharedHost {
-        fn dissolve_battler(&mut self, figure: usize, _flow: &mut FlowChain) -> Flow {
+        fn dissolve_battler(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut BattleState,
+            _request: &BattleRequest,
+            _screen_colours: &mut [u16; 256],
+            _shown_colours: &mut [u16; 256],
+            figure: usize,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().dissolved.push(figure);
             Flow::Done
         }
@@ -205,7 +238,7 @@ mod tests {
         battle_gfx_number_tiles(12345, &mut tiles);
         assert_eq!(tiles, [0x92, 0x93, 0x94, 0x95]);
 
-        let mut fighters = FightersState::default();
+        let mut fighters = crate::btlgfx::battle_state::FightersState::default();
         let mut menus = MenusState::default();
         menus.battle_menu.active = 0;
         menus.battle_menu.level = LEVEL_ITEMS;
@@ -225,14 +258,15 @@ mod tests {
         assert!(menus.battle_menu.item_window_redraw);
         assert!(!fighters.item_won_waits[0]);
 
-        let mut figures = FigureMotionState::default();
-        figures.present[FIRST_ENEMY] = true;
-        figures.present[FIRST_ENEMY + 1] = true;
-        figures.hiding[FIRST_ENEMY + 1] = FigureHiding::Seen;
-        let mut pictures = [FigurePicture::default(); FIGHTERS];
-        pictures[FIRST_ENEMY].priority = 0;
-        pictures[FIRST_ENEMY + 1].priority = 1;
-        pictures[FIRST_ENEMY + 1].palette = 1;
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        let mut battle = BattleState::default();
+        gfx.figures.present[FIRST_ENEMY] = true;
+        gfx.figures.present[FIRST_ENEMY + 1] = true;
+        gfx.figures.hiding[FIRST_ENEMY + 1] = FigureHiding::Seen;
+        gfx.pictures[FIRST_ENEMY].priority = 0;
+        gfx.pictures[FIRST_ENEMY + 1].priority = 1;
+        gfx.pictures[FIRST_ENEMY + 1].palette = 1;
         let request = BattleRequest::default();
         let mut screen = [0u16; 256];
         let mut shown = [0u16; 256];
@@ -242,13 +276,11 @@ mod tests {
         let mut more = vec![0u16; 128];
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
-        fighters.enemy_falls[0] = true;
-        fighters.enemy_falls[1] = true;
+        battle.fighters.enemy_falls[0] = true;
+        battle.fighters.enemy_falls[1] = true;
         let mut context = FighterRecordsContext {
-            menus: &mut menus,
-            fighters: &mut fighters,
-            figures: &mut figures,
-            pictures: &mut pictures,
+            gfx: &mut gfx,
+            battle: &mut battle,
             request: &request,
             screen_colours: &mut screen,
             shown_colours: &mut shown,

@@ -33,6 +33,7 @@ const GIVEN: u8 = 0x80;
 pub trait LastBattleSceneHost {
     fn layer2_put(&mut self, column: usize, row: usize, cell: Cell);
     fn layer2_changed(&mut self);
+    fn put_ground_tiles(&mut self, set: TileSetId, first: u32, source: &[u8], most: usize);
 }
 
 /// The state and tables that running and loading the last battle's scene
@@ -223,13 +224,13 @@ pub struct LastBattleSceneTables<'a> {
 
 /// The destination resources and map for loading a background picture.
 pub struct LastBattleSceneLoad<'a> {
-    pub resources: &'a mut VideoResources,
     pub field_ground_tiles: TileSetId,
     pub margin: i32,
     pub host: &'a mut dyn LastBattleSceneHost,
 }
 
-fn write_tiles(
+/// Writes a block of scene tiles into a tileset.
+pub fn battle_gfx_write_scene_tiles(
     resources: &mut VideoResources,
     set: TileSetId,
     first: u32,
@@ -264,8 +265,7 @@ fn load_sheets(
             continue;
         };
         let first = u32::from(SCENE_FIRST_TILE) + n as u32 * SCENE_SHEET_TILES as u32;
-        write_tiles(
-            load.resources,
+        load.host.put_ground_tiles(
             load.field_ground_tiles,
             first,
             block,
@@ -337,8 +337,7 @@ pub fn battle_gfx_load_scene(
     if load.margin > 0
         && let Some(block) = tables.scene_side_art.get(picture)
     {
-        write_tiles(
-            load.resources,
+        load.host.put_ground_tiles(
             load.field_ground_tiles,
             SCENE_SIDE_TILES,
             block,
@@ -383,6 +382,7 @@ mod tests {
         fn layer2_changed(&mut self) {
             self.0.borrow_mut().changed += 1;
         }
+        fn put_ground_tiles(&mut self, _set: TileSetId, _first: u32, _source: &[u8], _most: usize) {}
     }
 
     #[test]
@@ -440,7 +440,6 @@ mod tests {
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
         let mut load = LastBattleSceneLoad {
-            resources: &mut resources,
             field_ground_tiles: tiles,
             margin: 0,
             host: &mut host,

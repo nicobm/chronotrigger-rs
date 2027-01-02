@@ -194,6 +194,21 @@ pub fn battle_gfx_screen_beam_along_second_pair(
     battle_gfx_draw_beam(context, window, &points, width);
 }
 
+/// `BattleGfxPointDirection`: keeps the first pair of points on the screen
+/// and works out the direction between the points of a pair. The beam
+/// drawing here works the direction out from the pair itself, so this opcode
+/// only needs to keep the first pair in the picture.
+pub fn battle_gfx_screen_point_direction(
+    context: &mut BeamScriptContext<'_>,
+    _operands: &[u8],
+) {
+    battle_gfx_keep_first_pair_on_screen(
+        context.script,
+        context.bounds,
+        context.margin,
+    );
+}
+
 /// `BattleGfxScreenTurningLine`: turns a line about the middle of the screen
 /// like the hand of a clock, and cuts a window along it, or sets where it
 /// stands.

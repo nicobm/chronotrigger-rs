@@ -1,6 +1,7 @@
 //! `shop_count.c`: how many of a ware: opening and closing that window, and
 //! counting up and down with the sum that belongs to it.
 
+use crate::video::picture::VideoResources;
 use crate::data::tables::items::{ItemFacts, ITEMS};
 use crate::data::tables::text::NAME_ROW;
 use crate::menu::bag_items::menu_item_class;
@@ -22,8 +23,8 @@ const LIST_SHOP_FACTS: usize = 53;
 /// What the count window asks of the cursor, command and help modules.
 pub trait ShopCountHost {
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
-    fn menu_help_show(&mut self, state: &mut MenuState, text: &mut MenuTextState, item: u8);
+    fn menu_commands_run(&mut self, state: &mut MenuState, text: &mut MenuTextState, list: usize);
+    fn menu_help_show(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &Game, resources: &mut VideoResources, item: u8);
 }
 
 fn facts_columns(text: &MenuTextState) -> u8 {
@@ -31,8 +32,8 @@ fn facts_columns(text: &MenuTextState) -> u8 {
 }
 
 /// `ShopCountWrite`: writes how many are chosen and what they cost.
-fn shop_count_write(state: &mut MenuState, text: &MenuTextState, host: &mut dyn ShopCountHost) {
-    host.menu_commands_run(state, SHOP_COUNT);
+fn shop_count_write(state: &mut MenuState, text: &mut MenuTextState, host: &mut dyn ShopCountHost) {
+    host.menu_commands_run(state, text, SHOP_COUNT);
     menu_show(state, MenuPart::Layer1Lower, text.jp);
 }
 
@@ -91,7 +92,7 @@ pub fn shop_count_open(
     let _ = menu_item_name_write(state, text, at, ware, item_names);
     shop_count_write(state, text, host);
     let class = menu_item_class(ware) as usize;
-    host.menu_commands_run(state, LIST_SHOP_FACTS + class);
+    host.menu_commands_run(state, text, LIST_SHOP_FACTS + class);
     let _ = (game, ITEMS);
 }
 
@@ -125,9 +126,11 @@ pub fn shop_count_close(state: &mut MenuState, text: &mut MenuTextState, game: &
 pub fn shop_no_explanation(
     state: &mut MenuState,
     text: &mut MenuTextState,
+    game: &Game,
+    resources: &mut VideoResources,
     host: &mut dyn ShopCountHost,
 ) {
-    host.menu_help_show(state, text, 0);
+    host.menu_help_show(state, text, game, resources, 0);
 }
 
 #[cfg(test)]
@@ -147,10 +150,10 @@ mod tests {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {
             self.sounds += 1;
         }
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
-        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, item: u8) {
+        fn menu_help_show(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &Game, _resources: &mut VideoResources, item: u8) {
             self.helps.push(item);
         }
     }
@@ -194,7 +197,7 @@ mod tests {
         assert_eq!(text.text_pieces, 5);
         shop_count_close(&mut state, &mut text, &game);
         assert_eq!(text.shop_row_shown, NO_ROW);
-        shop_no_explanation(&mut state, &mut text, &mut host);
+        shop_no_explanation(&mut state, &mut text, &game, &mut resources, &mut host);
         assert_eq!(host.helps, vec![0]);
         let _ = (SHIFTS_SECOND, GOES_DOWN, GOES_LEFT);
     }

@@ -85,8 +85,8 @@ impl BattleState {
         self.wear_off(TIMER_BARRIER, ROW_BARRIERS, STATE_BARRIER)
     }
 
-    fn show_change(&mut self, chain: &mut FlowChain, host: &mut dyn BattleHost) -> Flow {
-        if self.battle_show_message(TECHNIQUE_NUMBERS_ONLY, chain, host) == Flow::Waits {
+    fn show_change(&mut self, chain: &mut FlowChain, host: &mut dyn BattleHost, game: &crate::system::game::Game) -> Flow {
+        if self.battle_show_message(TECHNIQUE_NUMBERS_ONLY, chain, host, game) == Flow::Waits {
             return flow_wait();
         }
         self.clear_shown_results();
@@ -94,7 +94,12 @@ impl BattleState {
     }
 
     /// `BattleTimerPoison`.
-    pub fn battle_timer_poison(&mut self, chain: &mut FlowChain, host: &mut dyn BattleHost) -> Flow {
+    pub fn battle_timer_poison(
+        &mut self,
+        chain: &mut FlowChain,
+        host: &mut dyn BattleHost,
+        game: &crate::system::game::Game,
+    ) -> Flow {
         const LOSES: u16 = 0;
         const SHOWN: u16 = 1;
         let (mut at, keep) = chain.enter::<()>();
@@ -121,7 +126,7 @@ impl BattleState {
             self.battle_enter_result(0, fighter, loss as i32, false);
             at = SHOWN;
         }
-        let flow = if self.show_change(chain, host) == Flow::Waits {
+        let flow = if self.show_change(chain, host, game) == Flow::Waits {
             flow_wait()
         } else {
             flow_done()
@@ -179,6 +184,7 @@ impl BattleState {
         &mut self,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &crate::system::game::Game,
     ) -> Flow {
         const GAINS: u16 = 0;
         const SHOWN: u16 = 1;
@@ -203,7 +209,7 @@ impl BattleState {
             self.battle_enter_result(0, fighter, -(GAIN as i32), true);
             at = SHOWN;
         }
-        let flow = if self.show_change(chain, host) == Flow::Waits {
+        let flow = if self.show_change(chain, host, game) == Flow::Waits {
             flow_wait()
         } else {
             flow_done()
@@ -217,6 +223,7 @@ impl BattleState {
         technique: u8,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &crate::system::game::Game,
     ) -> Flow {
         const ORDERS: u16 = 0;
         const SHOWS: u16 = 1;
@@ -230,7 +237,7 @@ impl BattleState {
             };
             at = SHOWS;
         }
-        let flow = if self.battle_show_action_and_settle(chain, host) == Flow::Waits {
+        let flow = if self.battle_show_action_and_settle(chain, host, game) == Flow::Waits {
             flow_wait()
         } else {
             flow_done()
@@ -266,7 +273,7 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             self.acted += 1;
             if self.waits {
                 self.waits = false;
@@ -275,7 +282,7 @@ mod tests {
                 Flow::Done
             }
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             Flow::Done
         }
         fn battle_enter_points(&mut self, state: &mut BattleState) {
@@ -310,16 +317,16 @@ mod tests {
         state.clocks[TIMER_POISON][0].rounds = CLOCK_ROUNDS;
         let mut host = Host { waits: true, acted: 0 };
         let mut chain = FlowChain::new();
-        assert_eq!(state.battle_timer_poison(&mut chain, &mut host), Flow::Waits);
+        assert_eq!(state.battle_timer_poison(&mut chain, &mut host, &crate::system::game::Game::default()), Flow::Waits);
         assert_eq!(state.point_changes[0][0].loss, 80 / (8 + 8 / 2));
-        assert_eq!(state.battle_timer_poison(&mut chain, &mut host), Flow::Done);
+        assert_eq!(state.battle_timer_poison(&mut chain, &mut host, &crate::system::game::Game::default()), Flow::Done);
         assert_eq!(state.point_changes[0][0].loss, 0);
         assert!(host.acted >= 2);
         let loot = vec![EnemyLoot::default(); 256];
         let numbers = vec![0u8; 256];
         let draw = BattleDraw { setup: 0, numbers: &numbers };
         assert_eq!(state.battle_timer_lose_point(&loot, draw), Flow::Done);
-        let _ = state.battle_timer_gain_magic_points(&mut chain, &mut host);
+        let _ = state.battle_timer_gain_magic_points(&mut chain, &mut host, &crate::system::game::Game::default());
         let _ = state.battle_timer_slow();
         let _ = state.battle_timer_haste();
         let _ = state.battle_timer_nimble();

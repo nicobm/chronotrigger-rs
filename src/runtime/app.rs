@@ -184,8 +184,13 @@ impl OriginalApp {
                 pads.buttons = buttons;
             }
             FrameWorkId::BattleGfx => {
-                // The battle presentation host is not part of the original
-                // field loop yet; battles are started from the field below.
+                let GameState { game, menu_pad, .. } = &mut self.runtime.state.game;
+                let layout = game.settings.buttons;
+                let RunState { pads, .. } = &mut self.runtime.state.run;
+                let mut buttons = pads.buttons;
+                menu_pad.read_joypad(pads, &layout, &mut buttons);
+                pads.buttons = buttons;
+                self.runtime.battle_frame_work();
             }
         }
     }
@@ -212,6 +217,8 @@ impl OriginalApp {
             menu_tasks,
             menu_text,
             song_volume,
+            battle,
+            battle_gfx,
             ..
         } = &mut self.runtime;
         let AppState { game, run, .. } = state;
@@ -237,6 +244,7 @@ impl OriginalApp {
 
         let RunState {
             pads,
+            controls,
             system,
             view,
             typing,
@@ -273,6 +281,7 @@ impl OriginalApp {
             play_time_stopped,
             language,
             pads,
+            controls,
             typing,
             menu_pad,
             system,
@@ -281,6 +290,8 @@ impl OriginalApp {
             time,
             world,
             world_text: text,
+            battle,
+            battle_gfx,
         };
         flow_main.run(|chain| {
             crate::field::main_loop::game_main(

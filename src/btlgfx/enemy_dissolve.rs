@@ -2,27 +2,21 @@
 //! few dots of each tile at a time, or it goes in an effect of the whole
 //! screen.
 
-use crate::btlgfx::art::{figure_tile, BattleArt, FIGURE_ROOM};
 use crate::btlgfx::battle_palettes::MovingColours;
-use crate::btlgfx::battle_state::{
-    FightersState, KIND_LOOK_1, SCENE_SPECIAL_END,
-};
+use crate::btlgfx::battle_state::{KIND_LOOK_1, SCENE_SPECIAL_END};
 use crate::btlgfx::effect_waits::{
     MenuStepHost, battle_gfx_wait_frame_with_menus, battle_gfx_wait_frames,
 };
 use crate::btlgfx::fighter_pictures::forget_picture;
-use crate::btlgfx::figures::{
-    FIGHTERS, FigureMotionState, FigurePicture, NO_PICTURE,
-};
-use crate::btlgfx::screen::EffectState;
-use crate::btlgfx::ways::WaysState;
+use crate::btlgfx::figures::{FIGHTERS, NO_PICTURE};
+use crate::runtime::battle::BattleGfxState;
 use crate::system::flow::{Flow, FlowChain, flow_done};
+use std::ops::{Deref, DerefMut};
 use crate::system::game::BattleRequest;
-use crate::video::picture::{VideoResources, SCREEN_WIDTH, SHOW_1};
+use crate::video::picture::SCREEN_WIDTH;
 
 const NO_OBJECT: u8 = 0xFF;
 const DISSOLVE_FADE_PART: u8 = 0xFF;
-const TILES_PER_LARGE_SPRITE: [u32; 4] = [0, 1, 16, 17];
 const FIRST_PAUSE: u16 = 10;
 const STEPS: u8 = 32;
 const DOTS: u8 = 2;
@@ -38,28 +32,54 @@ const EFFECT_SPECIAL_END: u8 = 0x40;
 
 /// What dissolving a beaten enemy asks of the rest of the battle.
 pub trait EnemyDissolveHost: MenuStepHost {
-    fn screen_work(&mut self) -> Flow;
-    fn play_screen_effect(&mut self, effect: u8, flow: &mut FlowChain) -> Flow;
+    fn clear_dot(&mut self, gfx: &mut BattleGfxState, figure: usize, point: u8);
+    fn tiles_changed(&mut self, gfx: &mut BattleGfxState, figure: usize);
+    fn hide_layer3(&mut self, look_main: u8);
+    fn screen_work(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        screen_colours: &mut [u16; 256],
+        shown_colours: &mut [u16; 256],
+        flow: &mut FlowChain,
+    ) -> Flow;
+    fn play_screen_effect(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        battle: &mut crate::battle::state::BattleState,
+        screen_colours: &mut [u16; 256],
+        shown_colours: &mut [u16; 256],
+        effect: u8,
+        flow: &mut FlowChain,
+    ) -> Flow;
     fn play_sound(&mut self, sound: u8, place: u8);
 }
 
 /// The state and tables that dissolving an enemy needs.
 pub struct EnemyDissolveContext<'a> {
-    pub figures: &'a FigureMotionState,
-    pub pictures: &'a mut [FigurePicture; FIGHTERS],
-    pub fighters: &'a FightersState,
-    pub ways: &'a WaysState,
+    pub gfx: &'a mut BattleGfxState,
+    pub battle: &'a mut crate::battle::state::BattleState,
     pub request: &'a BattleRequest,
-    pub screen_effect: &'a mut EffectState,
-    pub resources: &'a mut VideoResources,
-    pub art: BattleArt,
+    pub screen_colours: &'a mut [u16; 256],
+    pub shown_colours: &'a mut [u16; 256],
     pub dissolve_steps: &'a [u8],
     pub dissolve_fade: &'a [crate::data::tables::battle_gfx::DissolveFade],
-    pub ordered_fade: &'a mut MovingColours,
-    pub fade_ordered: &'a mut bool,
-    pub field_main: &'a mut u8,
     pub look_main: u8,
     pub host: &'a mut dyn EnemyDissolveHost,
+}
+
+impl Deref for EnemyDissolveContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for EnemyDissolveContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// The place's colours, or rather those of the line that the enemy is
@@ -69,7 +89,7 @@ fn order_fade(context: &mut EnemyDissolveContext<'_>) {
         return;
     };
     let change = table.change;
-    *context.ordered_fade = MovingColours {
+    context.ordered_fade = MovingColours {
         kind: table.kind >> 4,
         steps: 0,
         first: change.first,
@@ -85,26 +105,9 @@ fn order_fade(context: &mut EnemyDissolveContext<'_>) {
         list: 0,
         object: NO_OBJECT,
     };
-    *context.fade_ordered = true;
+    context.fade_ordered = true;
 }
 
-/// One dot of every tile of a figure's picture is cleared.
-fn clear_dot(context: &mut EnemyDissolveContext<'_>, figure: usize, point: u8) {
-    let column = usize::from(point & 7);
-    let row = usize::from(point >> 3 & 7);
-    let sprite_count = usize::from(context.pictures[figure].sprite_count);
-    let room = u32::from(context.pictures[figure].room);
-    for n in 0..sprite_count {
-        let first = u32::from(figure_tile(figure as u32, room, n as u32));
-        for offset in TILES_PER_LARGE_SPRITE {
-            if let Some(tile) = context.resources.tile_at(context.art.sprite_tiles, first + offset)
-                && let Some(dot) = tile.dots.get_mut(row).and_then(|line| line.get_mut(column))
-            {
-                *dot = 0;
-            }
-        }
-    }
-}
 
 #[derive(Clone, Copy, Default)]
 struct DissolveKeep {
@@ -154,14 +157,9 @@ fn battle_gfx_dissolve(
                     .unwrap_or(0);
                 for _ in 0..DOTS {
                     keep.point = keep.point.wrapping_add(step);
-                    clear_dot(context, figure, keep.point);
+                    context.host.clear_dot(context.gfx, figure, keep.point);
                 }
-                let room = u32::from(context.pictures[figure].room);
-                context.resources.tiles_changed(
-                    context.art.sprite_tiles,
-                    u32::from(figure_tile(figure as u32, room, 0)),
-                    FIGURE_ROOM,
-                );
+                context.host.tiles_changed(context.gfx, figure);
                 at = SHOWN;
             }
             SHOWN => {
@@ -173,7 +171,7 @@ fn battle_gfx_dissolve(
                 at = WORK;
             }
             WORK => {
-                if context.host.screen_work() == Flow::Waits {
+                if context.host.screen_work(context.gfx, context.battle, context.screen_colours, context.shown_colours, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 at = CLEARS;
@@ -206,6 +204,7 @@ fn way_out(context: &EnemyDissolveContext<'_>, figure: usize) -> u8 {
         return GOES_SPECIAL;
     }
     if context
+        .battle
         .fighters
         .fighters
         .get(figure)
@@ -237,7 +236,7 @@ pub fn battle_gfx_dissolve_battler(
     let result = loop {
         match at {
             BEGINS => {
-                context.screen_effect.dissolving = figure as u8;
+                context.effect.dissolving = figure as u8;
                 at = FRAME;
             }
             FRAME => {
@@ -247,10 +246,10 @@ pub fn battle_gfx_dissolve_battler(
                 at = WORK;
             }
             WORK => {
-                if context.host.screen_work() == Flow::Waits {
+                if context.host.screen_work(context.gfx, context.battle, context.screen_colours, context.shown_colours, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
-                if context.screen_effect.layers_to_restore {
+                if context.effect.layers_to_restore {
                     at = FRAME;
                     continue;
                 }
@@ -279,11 +278,11 @@ pub fn battle_gfx_dissolve_battler(
                 } else {
                     EFFECT_VANISHES
                 };
-                if context.host.play_screen_effect(effect, flow) == Flow::Waits {
+                if context.host.play_screen_effect(context.gfx, context.battle, context.screen_colours, context.shown_colours, effect, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 if keep.way == GOES_SPECIAL {
-                    *context.field_main = context.look_main & !SHOW_1;
+                    context.host.hide_layer3(context.look_main);
                 }
                 break flow_done();
             }
@@ -301,7 +300,6 @@ pub const NO_FIGHT_PICTURE: u8 = NO_PICTURE;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::btlgfx::figures::{FigureMotionState, FigurePicture};
     use crate::data::tables::battle_gfx::{ColourChange, DissolveFade};
     use crate::video::lines::Tile;
     use std::cell::RefCell;
@@ -324,11 +322,29 @@ mod tests {
     }
 
     impl EnemyDissolveHost for SharedHost {
-        fn screen_work(&mut self) -> Flow {
+        fn clear_dot(&mut self, _gfx: &mut BattleGfxState, _figure: usize, _point: u8) {}
+        fn tiles_changed(&mut self, _gfx: &mut BattleGfxState, _figure: usize) {}
+        fn hide_layer3(&mut self, _look_main: u8) {}
+        fn screen_work(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _screen_colours: &mut [u16; 256],
+            _shown_colours: &mut [u16; 256],
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().work += 1;
             Flow::Done
         }
-        fn play_screen_effect(&mut self, effect: u8, _flow: &mut FlowChain) -> Flow {
+        fn play_screen_effect(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _battle: &mut crate::battle::state::BattleState,
+            _screen_colours: &mut [u16; 256],
+            _shown_colours: &mut [u16; 256],
+            effect: u8,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().effects.push(effect);
             Flow::Done
         }
@@ -339,21 +355,14 @@ mod tests {
 
     #[test]
     fn ordinary_enemy_dissolves_its_picture_and_fades_colours() {
-        let figures = FigureMotionState::default();
-        let mut pictures = [FigurePicture::default(); FIGHTERS];
-        pictures[3].sprite_count = 1;
-        pictures[3].room = 0;
-        pictures[3].picture = 2;
-        pictures[3].look.size = 0;
-        let fighters = FightersState::default();
-        let ways = WaysState::default();
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
+        gfx.pictures[3].sprite_count = 1;
+        gfx.pictures[3].room = 0;
+        gfx.pictures[3].picture = 2;
+        gfx.pictures[3].look.size = 0;
+        let mut battle = crate::battle::state::BattleState::default();
         let request = BattleRequest::default();
-        let mut effect = EffectState::default();
-        let mut resources = VideoResources::new();
-        let art = BattleArt::new(&mut resources);
-        let mut ordered_fade = MovingColours::default();
-        let mut fade_ordered = false;
-        let mut field_main = 1;
         let steps = vec![23u8; 8];
         let fades = vec![DissolveFade {
             kind: 0x50,
@@ -370,20 +379,16 @@ mod tests {
         }];
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
+        let mut screen_colours = [0u16; 256];
+        let mut shown_colours = [0u16; 256];
         let mut context = EnemyDissolveContext {
-            figures: &figures,
-            pictures: &mut pictures,
-            fighters: &fighters,
-            ways: &ways,
+            gfx: &mut gfx,
+            battle: &mut battle,
             request: &request,
-            screen_effect: &mut effect,
-            resources: &mut resources,
-            art,
+            screen_colours: &mut screen_colours,
+            shown_colours: &mut shown_colours,
             dissolve_steps: &steps,
             dissolve_fade: &fades,
-            ordered_fade: &mut ordered_fade,
-            fade_ordered: &mut fade_ordered,
-            field_main: &mut field_main,
             look_main: 3,
             host: &mut host,
         };
@@ -399,7 +404,7 @@ mod tests {
         assert_eq!(context.ordered_fade.kind, 5);
         assert_eq!(context.ordered_fade.first, 10);
         assert_eq!(context.ordered_fade.object, NO_OBJECT);
-        assert!(fade_ordered);
+        assert!(context.fade_ordered);
         assert_eq!(shared.borrow().sounds, vec![(SOUND_DISSOLVE, 0)]);
         assert!(shared.borrow().effects.is_empty());
         let _ = (SCREEN_LIMIT, FIGHTER_LIMIT, NO_FIGHT_PICTURE, Tile::default());

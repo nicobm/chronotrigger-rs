@@ -139,7 +139,13 @@ pub trait FieldRequestsHost {
         battle_request: &mut BattleRequest,
         field_map: &FieldMap,
     ) -> bool;
-    fn battle_run(&mut self) -> Flow;
+    fn battle_run(
+        &mut self,
+        state: &mut FieldState,
+        game: &mut Game,
+        battle_request: &mut BattleRequest,
+        field_map: &mut FieldMap,
+    ) -> Flow;
     fn field_return_from_battle(
         &mut self,
         state: &mut FieldState,
@@ -355,7 +361,7 @@ fn fight(
                 }
             }
             BATTLE => {
-                if host.battle_run() == Flow::Waits {
+                if host.battle_run(state, game, battle_request, field_map) == Flow::Waits {
                     at = BATTLE;
                     break Flow::Waits;
                 }
@@ -686,8 +692,14 @@ mod tests {
             self.req
                 .field_prepare_battle(state, game, battle_request, field_map)
         }
-        fn battle_run(&mut self) -> Flow {
-            self.req.battle_run()
+        fn battle_run(
+            &mut self,
+            state: &mut FieldState,
+            game: &mut Game,
+            battle_request: &mut BattleRequest,
+            field_map: &mut FieldMap,
+        ) -> Flow {
+            self.req.battle_run(state, game, battle_request, field_map)
         }
         fn field_return_from_battle(
             &mut self,
@@ -822,7 +834,13 @@ mod tests {
             self.calls.push("prepare");
             self.prepare
         }
-        fn battle_run(&mut self) -> Flow {
+        fn battle_run(
+            &mut self,
+            _state: &mut FieldState,
+            _game: &mut Game,
+            _battle_request: &mut BattleRequest,
+            _field_map: &mut FieldMap,
+        ) -> Flow {
             self.calls.push("battle");
             self.battle_runs += 1;
             if self.battle_runs == 1 {

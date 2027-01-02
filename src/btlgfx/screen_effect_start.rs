@@ -6,20 +6,17 @@ use crate::btlgfx::battle_palettes::MovingColours;
 use crate::btlgfx::effect_waits::{
     MenuStepHost, battle_gfx_wait_frame_with_menus, battle_gfx_wait_frames,
 };
-use crate::btlgfx::figures::{FIRST_ENEMY, SpecialEnemy};
-use crate::btlgfx::screen::{
-    BattleLook, BattleScreen, EffectState, LivingScene, ScreenLookState, ScreenScript,
-};
-use crate::btlgfx::screen_line_waves::LineWavesState;
+use crate::btlgfx::figures::FIRST_ENEMY;
+use crate::btlgfx::screen::{BattleLook, ScreenScript};
 use crate::btlgfx::screen_script::battle_gfx_start_screen_script;
-use crate::btlgfx::screen_script_scroll::{SCROLL_PLACE, ScreenWaveState};
-use crate::btlgfx::screen_specials::SpecialsState;
+use crate::btlgfx::screen_script_scroll::SCROLL_PLACE;
 use crate::btlgfx::scroll_tables::{battle_gfx_set_layer_defaults, FieldScroll};
-use crate::btlgfx::scripts::ScriptState;
 use crate::data::tables::battle_gfx::{EffectRecord, SceneFade};
 use crate::data::tables::field::ColourMove;
 use crate::video::picture::{SHOW_1, SHOW_2, SHOW_3, SHOW_SPRITES};
+use crate::runtime::battle::BattleGfxState;
 use crate::system::flow::{Flow, FlowChain, flow_done};
+use std::ops::{Deref, DerefMut};
 
 const WITHOUT: u16 = 0x86;
 const FIRST_WITHOUT: u16 = 0x7B;
@@ -39,38 +36,59 @@ const EFFECT_NONE: u8 = 0xFF;
 /// What starting and running a screen effect asks of the other screen
 /// modules.
 pub trait ScreenEffectHost: MenuStepHost {
-    fn load_effect_tiles(&mut self, number: u16);
-    fn clear_effect_maps(&mut self);
-    fn load_effect_colours(&mut self);
-    fn screen_work(&mut self, flow: &mut FlowChain) -> Flow;
-    fn play_asked_sound(&mut self);
-    fn load_scene(&mut self, picture: u8, flow: &mut FlowChain) -> Flow;
+    fn load_effect_tiles(&mut self, gfx: &mut BattleGfxState, number: u16);
+    fn clear_effect_maps(&mut self, gfx: &mut BattleGfxState);
+    fn load_effect_colours(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        screen_colours: &mut [u16; 256],
+        shown_colours: &mut [u16; 256],
+    );
+    fn screen_work(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        screen_colours: &mut [u16; 256],
+        shown_colours: &mut [u16; 256],
+        flow: &mut FlowChain,
+    ) -> Flow;
+    fn play_asked_sound(&mut self, gfx: &mut BattleGfxState);
+    fn load_scene(
+        &mut self,
+        gfx: &mut BattleGfxState,
+        screen_colours: &mut [u16; 256],
+        shown_colours: &mut [u16; 256],
+        picture: u8,
+        flow: &mut FlowChain,
+    ) -> Flow;
 }
 
 /// The state and tables that starting, playing and restoring screen effects
 /// need.
 pub struct ScreenEffectContext<'a> {
-    pub effect: &'a mut EffectState,
-    pub look: &'a mut ScreenLookState,
-    pub screen: &'a mut BattleScreen,
-    pub script: &'a ScriptState,
-    pub living_scene: &'a mut LivingScene,
+    pub gfx: &'a mut BattleGfxState,
     pub field: &'a FieldScroll,
-    pub waves: &'a mut ScreenWaveState,
-    pub line_waves: &'a mut LineWavesState,
-    pub specials: &'a mut SpecialsState,
-    pub special_enemy: &'a SpecialEnemy,
     pub records: &'a [EffectRecord],
     pub scene_fades: &'a [[crate::data::tables::battle_gfx::ColourChange; 2]],
     pub screen_script_code: &'a [u8],
     pub screen_script_starts: &'a [u16],
-    pub scripts: &'a mut [ScreenScript; 2],
     pub kept_effect_colours: &'a [u16; EFFECT_COLOURS],
     pub screen_colours: &'a mut [u16; 256],
     pub shown_colours: &'a mut [u16; 256],
-    pub ordered_fade: &'a mut MovingColours,
-    pub fade_ordered: &'a mut bool,
     pub host: &'a mut dyn ScreenEffectHost,
+}
+
+impl Deref for ScreenEffectContext<'_> {
+    type Target = BattleGfxState;
+
+    fn deref(&self) -> &Self::Target {
+        self.gfx
+    }
+}
+
+impl DerefMut for ScreenEffectContext<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.gfx
+    }
 }
 
 /// `BattleGfxEffectUsesLayers`: tells whether the effect draws on the layers.
@@ -106,7 +124,7 @@ fn order_scene_fade(context: &mut ScreenEffectContext<'_>, way: SceneFade) {
     if context.field.half {
         return;
     }
-    *context.ordered_fade = MovingColours {
+    context.ordered_fade = MovingColours {
         kind: ColourMove::Darken as u8,
         steps: 0,
         first: change.first,
@@ -122,7 +140,7 @@ fn order_scene_fade(context: &mut ScreenEffectContext<'_>, way: SceneFade) {
         list: 0,
         object: NO_OBJECT,
     };
-    *context.fade_ordered = true;
+    context.fade_ordered = true;
 }
 
 /// `BattleGfxFadeSceneOut`: starts the fade that darkens the place.
@@ -170,9 +188,9 @@ fn take_layers(context: &mut ScreenEffectContext<'_>) {
     context.look.battle_look.layer_3_front = true;
     context.look.battle_look.window_main = CUT;
     context.look.battle_look.window_sub = CUT;
-    context.host.load_effect_tiles(number);
-    context.host.clear_effect_maps();
-    context.host.load_effect_colours();
+    context.host.load_effect_tiles(context.gfx, number);
+    context.host.clear_effect_maps(context.gfx);
+    context.host.load_effect_colours(context.gfx, context.screen_colours, context.shown_colours);
     context.effect.layers_taken = true;
 }
 
@@ -258,7 +276,7 @@ pub fn battle_gfx_load_screen_effect(
 pub fn battle_gfx_start_effect_scripts(context: &mut ScreenEffectContext<'_>) {
     let number = usize::from(context.effect.number);
     let record = context.records.get(number).copied().unwrap_or_default();
-    *context.scripts = [ScreenScript::default(); 2];
+    context.scripts = [ScreenScript::default(); 2];
     for n in 0..2 {
         let script_number = record.scripts[n];
         if script_number != EFFECT_NONE {
@@ -266,7 +284,7 @@ pub fn battle_gfx_start_effect_scripts(context: &mut ScreenEffectContext<'_>) {
                 context.screen_script_code,
                 context.screen_script_starts,
                 usize::from(script_number),
-                &mut context.scripts[n],
+                &mut context.gfx.scripts[n],
             );
         }
     }
@@ -338,7 +356,7 @@ pub fn battle_gfx_play_screen_effect(
                 at = WORK;
             }
             WORK => {
-                if context.host.screen_work(flow) == Flow::Waits {
+                if context.host.screen_work(context.gfx, context.screen_colours, context.shown_colours, flow) == Flow::Waits {
                     break Flow::Waits;
                 }
                 if !context.effect.running {
@@ -382,7 +400,7 @@ pub fn battle_gfx_restore_layers(
     let result = loop {
         match at {
             BEGINS => {
-                if context.special_enemy.ends || context.effect.keeps_picture {
+                if context.gfx.figures.special_enemy.ends || context.effect.keeps_picture {
                     give_layers_back_unseen(context);
                     forget_effect(context);
                     at = LAST;
@@ -400,7 +418,7 @@ pub fn battle_gfx_restore_layers(
                     break Flow::Waits;
                 }
                 give_layers_back(context);
-                battle_gfx_set_layer_defaults(&mut context.look.battle_look, context.field);
+                battle_gfx_set_layer_defaults(&mut context.gfx.look.battle_look, context.field);
                 at = SHOWN;
             }
             SHOWN => {
@@ -435,7 +453,7 @@ pub fn battle_gfx_screen_work(
     let result = loop {
         match at {
             BEGINS => {
-                context.host.play_asked_sound();
+                context.host.play_asked_sound(context.gfx);
                 at = if context.effect.layers_to_restore && !context.script.action_show.playing {
                     RESTORES
                 } else {
@@ -451,7 +469,7 @@ pub fn battle_gfx_screen_work(
             SCENE => {
                 if context.living_scene.asked && !context.living_scene.loads {
                     let picture = context.living_scene.picture_wanted;
-                    if context.host.load_scene(picture, flow) == Flow::Waits {
+                    if context.host.load_scene(context.gfx, context.screen_colours, context.shown_colours, picture, flow) == Flow::Waits {
                         break Flow::Waits;
                     }
                     context.living_scene.asked = false;
@@ -498,23 +516,41 @@ mod tests {
     }
 
     impl ScreenEffectHost for SharedHost {
-        fn load_effect_tiles(&mut self, number: u16) {
+        fn load_effect_tiles(&mut self, _gfx: &mut BattleGfxState, number: u16) {
             self.0.borrow_mut().tiles.push(number);
         }
-        fn clear_effect_maps(&mut self) {
+        fn clear_effect_maps(&mut self, _gfx: &mut BattleGfxState) {
             self.0.borrow_mut().clears += 1;
         }
-        fn load_effect_colours(&mut self) {
+        fn load_effect_colours(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _screen_colours: &mut [u16; 256],
+            _shown_colours: &mut [u16; 256],
+        ) {
             self.0.borrow_mut().colours += 1;
         }
-        fn screen_work(&mut self, _flow: &mut FlowChain) -> Flow {
+        fn screen_work(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _screen_colours: &mut [u16; 256],
+            _shown_colours: &mut [u16; 256],
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().works += 1;
             Flow::Done
         }
-        fn play_asked_sound(&mut self) {
+        fn play_asked_sound(&mut self, _gfx: &mut BattleGfxState) {
             self.0.borrow_mut().sounds += 1;
         }
-        fn load_scene(&mut self, picture: u8, _flow: &mut FlowChain) -> Flow {
+        fn load_scene(
+            &mut self,
+            _gfx: &mut BattleGfxState,
+            _screen_colours: &mut [u16; 256],
+            _shown_colours: &mut [u16; 256],
+            picture: u8,
+            _flow: &mut FlowChain,
+        ) -> Flow {
             self.0.borrow_mut().scenes.push(picture);
             Flow::Done
         }
@@ -522,16 +558,6 @@ mod tests {
 
     #[test]
     fn effect_start_take_layers_restore_and_work_flow() {
-        let mut effect = EffectState::default();
-        let mut look = ScreenLookState::default();
-        let mut screen = BattleScreen::default();
-        let script = ScriptState::default();
-        let mut living = LivingScene::default();
-        let field = FieldScroll::default();
-        let mut waves = ScreenWaveState::default();
-        let mut line_waves = LineWavesState::default();
-        let mut specials = SpecialsState::default();
-        let special = SpecialEnemy::default();
         let records = vec![EffectRecord {
             colours: [0, 0xFF],
             scripts: [0xFF, 0xFF],
@@ -541,35 +567,24 @@ mod tests {
         let fades = vec![[change, change]; 4];
         let code = [0u8; 4];
         let starts = [0u16; 2];
-        let mut scripts = [ScreenScript::default(); 2];
         let kept = [0u16; 8];
         let mut screen_colours = [0u16; 256];
         let mut shown_colours = [0u16; 256];
-        let mut ordered = MovingColours::default();
-        let mut fade_ordered = false;
+        let field = FieldScroll::default();
+        let mut resources = crate::video::picture::VideoResources::new();
+        let mut gfx = BattleGfxState::new(&mut resources);
         let shared = Rc::new(RefCell::new(Host::default()));
         let mut host = SharedHost(Rc::clone(&shared));
         let mut context = ScreenEffectContext {
-            effect: &mut effect,
-            look: &mut look,
-            screen: &mut screen,
-            script: &script,
-            living_scene: &mut living,
+            gfx: &mut gfx,
             field: &field,
-            waves: &mut waves,
-            line_waves: &mut line_waves,
-            specials: &mut specials,
-            special_enemy: &special,
             records: &records,
             scene_fades: &fades,
             screen_script_code: &code,
             screen_script_starts: &starts,
-            scripts: &mut scripts,
             kept_effect_colours: &kept,
             screen_colours: &mut screen_colours,
             shown_colours: &mut shown_colours,
-            ordered_fade: &mut ordered,
-            fade_ordered: &mut fade_ordered,
             host: &mut host,
         };
         let mut flow = FlowChain::new();

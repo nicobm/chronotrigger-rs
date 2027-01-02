@@ -2,6 +2,8 @@
 //! putting the member in another place. The screen for the exchange of
 //! members has the same steps but the first.
 
+use crate::video::picture::VideoResources;
+use crate::video::picture::Picture;
 use crate::data::tables::CHARACTERS;
 use crate::menu::order_drawing::menu_order_open;
 use crate::menu::order_moves::{menu_order_exchange, menu_order_move_hand};
@@ -51,13 +53,13 @@ impl Default for MenuOrderState {
 
 /// What the order screen asks of the menu commands, figures and second hand.
 pub trait OrderHost {
-    fn menu_commands_run(&mut self, state: &mut MenuState, list: usize);
+    fn menu_commands_run(&mut self, state: &mut MenuState, text: &mut MenuTextState, list: usize);
     fn menu_read_buttons(&mut self, state: &mut MenuState);
     fn menu_cursor_sound(&mut self, state: &mut MenuState);
     fn menu_sound_one(&mut self, state: &mut MenuState);
-    fn menu_back_to_main(&mut self, state: &mut MenuState);
+    fn menu_back_to_main(&mut self, state: &mut MenuState, text: &mut MenuTextState, game: &mut Game, picture: &mut Picture);
     fn menu_task_stop(&mut self, slots: u16);
-    fn menu_start_order_hand(&mut self, state: &mut MenuState);
+    fn menu_start_order_hand(&mut self, state: &mut MenuState, picture: &Picture);
     fn menu_list_members(&mut self, game: &Game, text: &mut MenuTextState);
     fn menu_draw_member_window(
         &mut self,
@@ -65,20 +67,21 @@ pub trait OrderHost {
         text: &mut MenuTextState,
         at: u16,
     );
-    fn menu_figure_load(&mut self, state: &mut MenuState, slot: u8);
+    fn menu_figure_load(&mut self, state: &mut MenuState, picture: &mut Picture, game: &Game, slot: u8);
     fn menu_figure_light(
         &mut self,
         state: &mut MenuState,
         text: &MenuTextState,
         game: &Game,
+        picture: &mut Picture,
         slot: u8,
         dark: bool,
     );
-    fn menu_figure_colours(&mut self, state: &mut MenuState, text: &MenuTextState, game: &Game);
+    fn menu_figure_colours(&mut self, state: &mut MenuState, text: &MenuTextState, game: &Game, picture: &mut Picture);
     fn menu_figures_clear(&mut self, state: &mut MenuState);
     fn menu_figures_task_start(&mut self, state: &mut MenuState);
     fn menu_start_scroll_bar(&mut self, state: &mut MenuState);
-    fn menu_write_question(&mut self, state: &mut MenuState, text: &MenuTextState);
+    fn menu_write_question(&mut self, state: &mut MenuState, text: &MenuTextState, game: &Game, resources: &mut VideoResources);
 }
 
 /// `MenuOrderForget`: forgets which member was taken, puts the second hand
@@ -141,7 +144,7 @@ pub fn menu_order_start(
 
 /// `MenuOrderTake`: takes the member under the hand, to be put in another
 /// place. A second hand stays there.
-pub fn menu_order_take(state: &mut MenuState, text: &mut MenuTextState, host: &mut dyn OrderHost) {
+pub fn menu_order_take(state: &mut MenuState, text: &mut MenuTextState, picture: &Picture, host: &mut dyn OrderHost) {
     const WAITING_COLUMN: usize = 0x13;
     const KEPT_COLUMN: usize = 2;
     const KEPT_ROW: usize = 32;
@@ -164,7 +167,7 @@ pub fn menu_order_take(state: &mut MenuState, text: &mut MenuTextState, host: &m
     }
     state.order.order_first = state.order.order_place;
     state.menu_step = state.menu_step.wrapping_add(1);
-    host.menu_start_order_hand(state);
+    host.menu_start_order_hand(state, picture);
     let _ = text;
 }
 
@@ -174,7 +177,8 @@ pub fn menu_order_take_step(
     chain: &mut FlowChain,
     state: &mut MenuState,
     text: &mut MenuTextState,
-    game: &Game,
+    game: &mut Game,
+    picture: &mut Picture,
     host: &mut dyn OrderHost,
 ) -> Flow {
     const ASK: u16 = 0;
@@ -183,12 +187,12 @@ pub fn menu_order_take_step(
     if at == ASK {
         host.menu_read_buttons(state);
         if state.cursor.menu_buttons & crate::menu::MENU_CONFIRM != 0 {
-            menu_order_take(state, text, host);
+            menu_order_take(state, text, picture, host);
             return chain.leave(at, keep, flow_done());
         }
         if state.cursor.menu_buttons & crate::menu::MENU_CANCEL != 0 {
             menu_order_forget(state, host);
-            host.menu_back_to_main(state);
+            host.menu_back_to_main(state, text, game, picture);
             return chain.leave(at, keep, flow_done());
         }
         at = MOVE;
@@ -257,24 +261,24 @@ mod tests {
         stopped: usize,
     }
     impl OrderHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, _list: usize) {}
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _list: usize) {}
         fn menu_read_buttons(&mut self, _state: &mut MenuState) {}
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_sound_one(&mut self, _state: &mut MenuState) {}
-        fn menu_back_to_main(&mut self, _state: &mut MenuState) {}
+        fn menu_back_to_main(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _game: &mut Game, _picture: &mut Picture) {}
         fn menu_task_stop(&mut self, _slots: u16) {
             self.stopped += 1;
         }
-        fn menu_start_order_hand(&mut self, _state: &mut MenuState) {}
+        fn menu_start_order_hand(&mut self, _state: &mut MenuState, _picture: &Picture) {}
         fn menu_list_members(&mut self, _game: &Game, _text: &mut MenuTextState) {}
         fn menu_draw_member_window(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, _at: u16) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
-        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _slot: u8, _dark: bool) {}
-        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, _slot: u8) {}
+        fn menu_figure_light(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture, _slot: u8, _dark: bool) {}
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _picture: &mut Picture) {}
         fn menu_figures_clear(&mut self, _state: &mut MenuState) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
-        fn menu_write_question(&mut self, _state: &mut MenuState, _text: &MenuTextState) {}
+        fn menu_write_question(&mut self, _state: &mut MenuState, _text: &MenuTextState, _game: &Game, _resources: &mut VideoResources) {}
     }
 
     #[test]

@@ -19,24 +19,9 @@ pub const MOVING_COLOURS: usize = 12;
 pub const PLACE_COLOUR_RECORDS: usize = 8;
 pub const SCENE_KEEPS_COLOUR_MOVES: u8 = 0x02;
 
-/// `MovingColours` (`field/field_colours.h`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MovingColours {
-    pub kind: u8,
-    pub steps: u8,
-    pub first: u8,
-    pub count: u8,
-    pub step: u8,
-    pub clock: u8,
-    pub frames: u8,
-    pub level_fixed: bool,
-    pub parts: u8,
-    pub level: u8,
-    pub end_level: u8,
-    pub pictures: u16,
-    pub list: u16,
-    pub object: u8,
-}
+/// `MovingColours` (`field/field_colours.h`): the field, world, scenes and
+/// battles move colours through the same twelve slots.
+pub use crate::field::MovingColours;
 
 fn exchange(colours: &mut [u16; 256], one: usize, other: usize) {
     for n in 0..THREE_LINES {

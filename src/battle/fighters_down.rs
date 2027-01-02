@@ -13,6 +13,7 @@ use crate::battle::state::{
 };
 use crate::battle::target_lists::target_alone;
 use crate::system::flow::{Flow, FlowChain, flow_done, flow_wait};
+use crate::system::game::{BattleRequest, Game};
 
 const TECHNIQUE_COMES_BACK: u8 = 0x7A;
 const CONDITION_STRUCK_DOWN: u8 = 21;
@@ -87,11 +88,12 @@ impl BattleState {
         &mut self,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &Game,
     ) -> Flow {
         let (at, mut k) = chain.enter::<WhoStandsKeep>();
         let flow = 'flow: {
             while usize::from(k.fighter) < FIGHTERS {
-                if self.battle_update_fighter_stands(k.fighter, chain, host) == Flow::Waits {
+                if self.battle_update_fighter_stands(k.fighter, chain, host, game) == Flow::Waits {
                     break 'flow flow_wait();
                 }
                 if is_enemy(k.fighter)
@@ -142,6 +144,7 @@ impl BattleState {
         fighter: u8,
         chain: &mut FlowChain,
         host: &mut dyn BattleHost,
+        game: &Game,
     ) -> Flow {
         const LOOK: u16 = 0;
         const COMES_BACK: u16 = 1;
@@ -214,7 +217,7 @@ impl BattleState {
                     at = COMES_BACK;
                 }
                 COMES_BACK => {
-                    if self.battle_show_action_and_settle(chain, host) == Flow::Waits {
+                    if self.battle_show_action_and_settle(chain, host, game) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     self.message_values.numbers[0] =
@@ -222,7 +225,7 @@ impl BattleState {
                     at = TOLD;
                 }
                 TOLD => {
-                    if host.battle_gfx_message(self, MESSAGE_CAME_BACK) == Flow::Waits {
+                    if host.battle_gfx_message(self, game, MESSAGE_CAME_BACK) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     self.clear_shown_results();
@@ -264,6 +267,7 @@ impl BattleState {
         host: &mut dyn BattleHost,
         tables: &BattleTables<'_>,
         setup: u8,
+        request: &BattleRequest,
     ) -> Flow {
         const LOOK: u16 = 0;
         const FALL: u16 = 1;
@@ -309,7 +313,7 @@ impl BattleState {
                     };
                 }
                 FALL => {
-                    if host.battle_gfx_clear_fallen(self) == Flow::Waits {
+                    if host.battle_gfx_clear_fallen(self, request) == Flow::Waits {
                         break 'flow flow_wait();
                     }
                     at = SHOWN;
@@ -350,7 +354,7 @@ mod tests {
     impl BattleHost for Host {
         fn battle_gfx_ask_places(&mut self, _state: &mut BattleState) {}
         fn battle_gfx_find_group(&mut self, _state: &mut BattleState) {}
-        fn battle_gfx_act(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_act(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game) -> Flow {
             if self.act_waits {
                 self.act_waits = false;
                 Flow::Waits
@@ -358,7 +362,7 @@ mod tests {
                 Flow::Done
             }
         }
-        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState) -> Flow {
+        fn battle_gfx_clear_fallen(&mut self, _state: &mut BattleState, _request: &crate::system::game::BattleRequest) -> Flow {
             if self.clear_waits {
                 self.clear_waits = false;
                 Flow::Waits
@@ -371,7 +375,7 @@ mod tests {
             state.clear_results();
         }
         fn battle_gfx_may_not_choose(&mut self, _state: &mut BattleState, _member: u8) {}
-        fn battle_gfx_message(&mut self, _state: &mut BattleState, number: u8) -> Flow {
+        fn battle_gfx_message(&mut self, _state: &mut BattleState, _game: &crate::system::game::Game, number: u8) -> Flow {
             if number == MESSAGE_CAME_BACK && self.message_waits {
                 self.message_waits = false;
                 Flow::Waits
@@ -402,17 +406,17 @@ mod tests {
         };
         let mut chain = FlowChain::new();
         assert_eq!(
-            state.battle_update_who_stands(&mut chain, &mut host),
+            state.battle_update_who_stands(&mut chain, &mut host, &Game::default()),
             Flow::Waits
         );
         assert_eq!(
-            state.battle_update_who_stands(&mut chain, &mut host),
+            state.battle_update_who_stands(&mut chain, &mut host, &Game::default()),
             Flow::Waits
         );
         assert_eq!(state.fighters.fighters[0].hp, 10);
         assert_eq!(state.message_values.numbers[0], 0);
         assert_eq!(
-            state.battle_update_who_stands(&mut chain, &mut host),
+            state.battle_update_who_stands(&mut chain, &mut host, &Game::default()),
             Flow::Done
         );
         assert_eq!(state.who_stands[0], 0);
@@ -448,11 +452,11 @@ mod tests {
         host.clear_waits = true;
         let mut chain = FlowChain::new();
         assert_eq!(
-            state.battle_clear_fallen_enemies(&mut chain, &mut host, &tables, 0),
+            state.battle_clear_fallen_enemies(&mut chain, &mut host, &tables, 0, &BattleRequest::default()),
             Flow::Waits
         );
         assert_eq!(
-            state.battle_clear_fallen_enemies(&mut chain, &mut host, &tables, 0),
+            state.battle_clear_fallen_enemies(&mut chain, &mut host, &tables, 0, &BattleRequest::default()),
             Flow::Done
         );
         assert!(state.enemy_gone[0]);

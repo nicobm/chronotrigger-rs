@@ -1,6 +1,7 @@
 //! `tech_screen.c`: the technique screen itself: drawing and leaving it, and
 //! the hand on the list of techniques.
 
+use crate::video::picture::VideoResources;
 use crate::data::tables::items::TechniqueRecord;
 use crate::data::tables::text::NAME_ROW;
 use crate::menu::bag_items::menu_copy_chosen_member;
@@ -65,14 +66,14 @@ pub fn menu_tech_draw(
     const HALF: usize = 4;
     const WHOLE: usize = 8;
     let last_scroll = text.members_shown_count.saturating_sub(PARTY as u8);
-    host.menu_commands_run(state, LIST_TECH_SCREEN);
+    host.menu_commands_run(state, text, LIST_TECH_SCREEN);
     if state.tech.tech_member_cursor >= text.party_count {
         state.tech.tech_member_cursor = 0;
     }
     if state.tech.tech_member_scroll > last_scroll {
         state.tech.tech_member_scroll = last_scroll;
     }
-    host.menu_figure_colours(state);
+    host.menu_figure_colours(state, picture, game);
     host.menu_figures_task_start(state);
     menu_tech_draw_members(state, text, game, host);
     menu_tech_mark_kind(state, text);
@@ -108,10 +109,10 @@ pub fn menu_tech_draw(
 
 /// `MenuTechClose`: makes the panel out of the technique screen when that is
 /// left.
-pub fn menu_tech_close(state: &mut MenuState, text: &MenuTextState, host: &mut dyn TechHost) {
+pub fn menu_tech_close(state: &mut MenuState, text: &mut MenuTextState, host: &mut dyn TechHost) {
     state.lines_on = TECH_LINES_PANEL;
     host.menu_figures_task_start(state);
-    host.menu_commands_run(state, LIST_TECH_CLOSED);
+    host.menu_commands_run(state, text, LIST_TECH_CLOSED);
     menu_show(state, MenuPart::Layer1Text, text.jp);
 }
 
@@ -125,7 +126,7 @@ pub fn menu_tech_open(
     host: &mut dyn TechHost,
 ) {
     const WORN: u8 = 0x80;
-    host.menu_commands_run(state, LIST_TECH_CHOOSE);
+    host.menu_commands_run(state, text, LIST_TECH_CHOOSE);
     state.cursor.menu_cursor = state
         .tech
         .tech_member_cursor
@@ -133,7 +134,7 @@ pub fn menu_tech_open(
     text.place_and_member_before = NO_ROW;
     text.help_text_anew = true;
     state.lines_on = TECH_LINES_SCREEN;
-    host.menu_mark_worn_accessories(game);
+    host.menu_mark_worn_accessories(state, game);
     for n in 0..TRIPLES_WITH_STONES {
         let group = (TECH_GROUPS - TRIPLES_WITH_STONES + n) as u8;
         let technique = usize::from(first_tech_of(group));
@@ -257,6 +258,7 @@ fn finish_list_step(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     technique_names: &[[u8; NAME_ROW]],
     technique_records: &[TechniqueRecord],
     technique_groups: &[crate::data::tables::items::TechniqueGroup],
@@ -275,8 +277,8 @@ fn finish_list_step(
         host,
     );
     let tech = state.tech.clone();
-    menu_tech_explain(state, text, &tech, technique_names, host);
-    menu_tech_show_mark(state, &tech, host);
+    menu_tech_explain(state, text, &tech, technique_names, resources, host);
+    menu_tech_show_mark(state, text, &tech, host);
     menu_show(state, MenuPart::Layer3Screen, text.jp);
     flow_done()
 }
@@ -289,6 +291,7 @@ pub fn menu_tech_list_step(
     state: &mut MenuState,
     text: &mut MenuTextState,
     game: &Game,
+    resources: &mut VideoResources,
     technique_names: &[[u8; NAME_ROW]],
     technique_records: &[TechniqueRecord],
     technique_groups: &[crate::data::tables::items::TechniqueGroup],
@@ -325,6 +328,7 @@ pub fn menu_tech_list_step(
                 state,
                 text,
                 game,
+                resources,
                 technique_names,
                 technique_records,
                 technique_groups,
@@ -336,6 +340,7 @@ pub fn menu_tech_list_step(
             state,
             text,
             game,
+            resources,
             technique_names,
             technique_records,
             technique_groups,
@@ -360,13 +365,15 @@ mod tests {
         starts: usize,
     }
     impl TechHost for Host {
-        fn menu_commands_run(&mut self, _state: &mut MenuState, list: usize) {
+        fn menu_commands_run(&mut self, _state: &mut MenuState, _text: &mut MenuTextState, list: usize) {
             self.commands.push(list);
         }
         fn menu_help_start(
             &mut self,
             _state: &mut MenuState,
-            _text: u8,
+            _text_state: &mut MenuTextState,
+            _resources: &mut VideoResources,
+            _number: u8,
             _column: u8,
             _row: u8,
             _rows: u8,
@@ -376,14 +383,14 @@ mod tests {
         fn menu_cursor_sound(&mut self, _state: &mut MenuState) {}
         fn menu_name_and_colour(&mut self, _text: &mut MenuTextState) {}
         fn menu_characters_hide(&mut self, _state: &mut MenuState) {}
-        fn menu_figure_load(&mut self, _state: &mut MenuState, _slot: u8) {}
+        fn menu_figure_load(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game, _slot: u8) {}
         fn menu_figures_task_start(&mut self, _state: &mut MenuState) {
             self.starts += 1;
         }
-        fn menu_figure_colours(&mut self, _state: &mut MenuState) {
+        fn menu_figure_colours(&mut self, _state: &mut MenuState, _picture: &mut Picture, _game: &Game) {
             self.colours += 1;
         }
-        fn menu_mark_worn_accessories(&mut self, _game: &mut crate::system::game::Game) {}
+        fn menu_mark_worn_accessories(&mut self, _state: &MenuState, _game: &mut crate::system::game::Game) {}
         fn menu_start_scroll_bar(&mut self, _state: &mut MenuState) {}
         fn menu_page_list(&mut self, _state: &mut MenuState) -> bool {
             false
@@ -430,7 +437,7 @@ mod tests {
         assert!(host.colours >= 1);
         assert!(host.starts >= 1);
         assert_eq!(state.lines_on, TECH_LINES_PANEL);
-        menu_tech_close(&mut state, &text, &mut host);
+        menu_tech_close(&mut state, &mut text, &mut host);
         assert!(host.commands.contains(&LIST_TECH_CLOSED));
 
         let mut chain = FlowChain::new();
@@ -445,6 +452,7 @@ mod tests {
             &mut state,
             &mut text,
             &game,
+            &mut resources,
             &names,
             &records,
             &groups,
