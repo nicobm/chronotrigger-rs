@@ -296,8 +296,24 @@ impl GameRuntime {
     }
 
     /// `view_follow_window`: updates the visible margins from the window size.
+    /// In the SNES-original 4:3 presentation the logical picture stays 256x224
+    /// (no widescreen margins) and the platform pillarboxes it.
     pub fn view_follow_window(&mut self) -> bool {
-        let window = crate::platform::display_info();
+        let mut window = crate::platform::display_info();
+        if crate::platform::window::preserve_4_3()
+            && window.width > 0
+            && window.height > 0
+        {
+            let wide_for_4_3 = window.height.saturating_mul(4) / 3;
+            if window.width > wide_for_4_3 {
+                window.width = wide_for_4_3.max(1);
+            } else {
+                let tall_for_4_3 = window.width.saturating_mul(3) / 4;
+                if window.height > tall_for_4_3 {
+                    window.height = tall_for_4_3.max(1);
+                }
+            }
+        }
         self.state.run.view.follow_window(window)
     }
 

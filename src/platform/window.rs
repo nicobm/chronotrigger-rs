@@ -335,13 +335,23 @@ fn scale_rgba_to_argb_aspect(
     if draw_width == 0 || draw_height == 0 {
         return;
     }
-    for y in top..top.saturating_add(draw_height) {
-        let sy = ((u64::from(y - top) * u64::from(src.height)) / u64::from(draw_height)) as u32;
+    // Nearest-neighbour step accumulators: one division per row instead of
+    // one per destination pixel keeps the 256x224 -> 1024x768 present cheap.
+    let src_height = u64::from(src.height);
+    let src_width = u64::from(src.width);
+    let draw_height = u64::from(draw_height);
+    let draw_width = u64::from(draw_width);
+    let mut y_acc = u64::from(top) * src_height;
+    let mut sy = (y_acc / draw_height) as u32;
+    y_acc %= draw_height;
+    for y in top..top.saturating_add(draw_height as u32) {
         let row_src = sy as usize * src.width as usize;
         let row_dst = y as usize * width as usize;
-        for x in left..left.saturating_add(draw_width) {
-            let sx = ((u64::from(x - left) * u64::from(src.width)) / u64::from(draw_width)) as u32;
-            let si = (row_src + sx as usize) * 4;
+        let mut x_acc = u64::from(left) * src_width;
+        let mut sx = (x_acc / draw_width) as usize;
+        x_acc %= draw_width;
+        for x in left..left.saturating_add(draw_width as u32) {
+            let si = (row_src + sx) * 4;
             let di = (row_dst + x as usize) * 4;
             if let (Some(s), Some(d)) = (
                 src.pixels.get(si..si + 4),
@@ -352,6 +362,16 @@ fn scale_rgba_to_argb_aspect(
                 d[2] = s[0];
                 d[3] = 0xFF;
             }
+            x_acc += src_width;
+            while x_acc >= draw_width {
+                x_acc -= draw_width;
+                sx += 1;
+            }
+        }
+        y_acc += src_height;
+        while y_acc >= draw_height {
+            y_acc -= draw_height;
+            sy += 1;
         }
     }
 }

@@ -275,6 +275,20 @@ impl RowState {
         expand_colour(self.palette_entry(picture, x, entry))
     }
 
+    fn palette_rgb_fast(
+        &self,
+        picture: &Picture,
+        table: &[[u8; 3]; 256],
+        x: i32,
+        entry: usize,
+    ) -> [u8; 3] {
+        if self.palette.is_some() {
+            self.palette_rgb(picture, x, entry)
+        } else {
+            table.get(entry).copied().unwrap_or([0, 0, 0])
+        }
+    }
+
     fn scroll_x_value(&self, layer: usize, x: i32, margin: i32) -> i32 {
         if layer < 2
             && let Some(segments) = &self.shifted[layer]
@@ -513,9 +527,11 @@ struct RenderCtx<'a> {
     rows_above: i32,
     ground_sides: bool,
     layer2_height: Option<u16>,
+    windows_active: bool,
     init: Init,
     shapes: ShapesDrawn,
     opt_tables: [Option<Vec<Option<i32>>>; 2],
+    palette_rgb: [[u8; 3]; 256],
 }
 
 impl<'a> RenderCtx<'a> {
@@ -1406,6 +1422,15 @@ fn sharp_axis(t: f64) -> (i32, f64) {
     (b, w)
 }
 
+/// `sharp_axis` on a coordinate in 256ths of a dot: the tap and its weight in
+/// 256ths, without floating-point floor/division in the per-pixel tile path.
+fn sharp_axis_units(units: i32) -> (i32, i32) {
+    let shifted = units + 128;
+    let b = floor_div(shifted, 256);
+    let rem = shifted - b * 256;
+    (b, rem.clamp(0, 256))
+}
+
 struct ColourAccum {
     r: f64,
     g: f64,
@@ -1484,8 +1509,7 @@ fn tile_rgb_at(
         return None;
     }
     let entry = tile_colour_entry(mode, layer, cell, dot);
-    let _ = ctx;
-    Some(row.palette_rgb(ctx.picture, x, entry))
+    Some(row.palette_rgb_fast(ctx.picture, &ctx.palette_rgb, x, entry))
 }
 
 fn by_column_scroll(
@@ -1509,6 +1533,7 @@ fn by_column_scroll(
     table.get(bx as usize).copied().flatten()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sample_tiles(
     ctx: &RenderCtx<'_>,
     prepared: &PreparedLayer<'_>,
@@ -1516,6 +1541,8 @@ fn sample_tiles(
     layer: usize,
     x: i32,
     logical_y: i32,
+    bg3: bool,
+    best: Option<Candidate>,
 ) -> Option<(bool, [u8; 3])> {
     let PreparedLayer::Tiles {
         tiles,
@@ -1542,7 +1569,6 @@ fn sample_tiles(
     let sx_engine = row.scroll_x_value(layer, x, ctx.margin);
     let mut sy_engine = row.scroll_y_value(layer, x);
     let sub_x = f64::from(row.eval(row.scroll_x_sub[layer], x) as i16) / 256.0;
-    let sub_y = f64::from(row.eval(row.scroll_y_sub[layer], x) as i16) / 256.0;
 
     if layer < 2
         && ctx.picture.layer[layer].by_column
@@ -1569,6 +1595,13 @@ fn sample_tiles(
         let mut px = lx - tx * tw;
         let mut py = ly - ty * tw;
         let cell = tile_cell_at(ctx, map, layer, tx, ty)?;
+        let order = TILE_ORDER_BASE + layer as i32;
+        let z = zbg(mode, layer, cell.priority != 0, bg3);
+        if let Some(current) = best
+            && (current.z > z || (current.z == z && current.order <= order))
+        {
+            return None;
+        }
         if cell.hflip != 0 {
             px = tw - 1 - px;
         }
@@ -1585,47 +1618,69 @@ fn sample_tiles(
             return None;
         }
         let entry = tile_colour_entry(mode, layer, &cell, dot);
-        let rgb = row.palette_rgb(ctx.picture, x, entry);
+        let rgb = row.palette_rgb_fast(ctx.picture, &ctx.palette_rgb, x, entry);
         return Some((cell.priority != 0, rgb));
     }
 
-    let center_x = (x - ctx.margin) as f64 + f64::from(sx_engine) + sub_x + 0.5;
-    let center_y = f64::from(logical_y) + 1.0 + f64::from(sy_engine) + sub_y + 0.5;
-    let char_col = (center_x / 8.0).floor() as i32;
-    let char_row = (center_y / 8.0).floor() as i32;
-    let mut local_x = center_x - f64::from(char_col) * 8.0;
-    let mut local_y = center_y - f64::from(char_row) * 8.0;
+    let sx_sub = i32::from(row.eval(row.scroll_x_sub[layer], x) as i16);
+    let sy_sub = i32::from(row.eval(row.scroll_y_sub[layer], x) as i16);
+    let center_x = (x - ctx.margin + sx_engine) * 256 + 128 + sx_sub;
+    let center_y = (logical_y + 1 + sy_engine) * 256 + 128 + sy_sub;
+    let char_col = floor_div(center_x, 8 * 256);
+    let char_row = floor_div(center_y, 8 * 256);
+    let mut local_x = center_x - char_col * 8 * 256;
+    let mut local_y = center_y - char_row * 8 * 256;
     let cell_x = floor_div(char_col, chars);
     let cell_y = floor_div(char_row, chars);
     let cell = tile_cell_at(ctx, map, layer, cell_x, cell_y)?;
+    let order = TILE_ORDER_BASE + layer as i32;
+    let z = zbg(mode, layer, cell.priority != 0, bg3);
+    if let Some(current) = best
+        && (current.z > z || (current.z == z && current.order <= order))
+    {
+        return None;
+    }
     let mut subx = char_col - cell_x * chars;
     let mut suby = char_row - cell_y * chars;
     let hflip = cell.hflip != 0;
     let vflip = cell.vflip != 0;
     if hflip {
         subx = chars - 1 - subx;
-        local_x = 8.0 - local_x;
+        local_x = 8 * 256 - local_x;
     }
     if vflip {
         suby = chars - 1 - suby;
-        local_y = 8.0 - local_y;
+        local_y = 8 * 256 - local_y;
     }
     let base = u32::from(cell.tile.wrapping_add(first_tile as u16));
     let tile_index = base + subx as u32 + 16 * suby as u32;
     let tile = sample_tile_texel(tiles, tile_index)?;
-    let (bx, wx) = sharp_axis(local_x);
-    let (by, wy) = sharp_axis(local_y);
+    let (bx, wx) = sharp_axis_units(local_x);
+    let (by, wy) = sharp_axis_units(local_y);
     let qxs = [bx - 1, bx].map(|v| v.clamp(0, 7) as usize);
     let qys = [by - 1, by].map(|v| v.clamp(0, 7) as usize);
-    let wxs = [1.0 - wx, wx];
-    let wys = [1.0 - wy, wy];
+    if wx == 0 && wy == 0 {
+        // Whole-dot scrolling (the common case) samples exactly one texel;
+        // skip the three zero-weight taps and the floating-point accumulator.
+        let rgb = tile_rgb_at(ctx, row, mode, layer, &cell, tile, qxs[0], qys[0], x)?;
+        return Some((cell.priority != 0, rgb));
+    }
+    let wxs = [256 - wx, wx];
+    let wys = [256 - wy, wy];
     let mut acc = ColourAccum::new();
     for (j, qy) in qys.iter().enumerate() {
+        if wys[j] == 0 {
+            continue;
+        }
         for (i, qx) in qxs.iter().enumerate() {
+            if wxs[i] == 0 {
+                continue;
+            }
+            let weight = (wxs[i] * wys[j]) as f64 / 65536.0;
             if let Some(rgb) =
                 tile_rgb_at(ctx, row, mode, layer, &cell, tile, *qx, *qy, x)
             {
-                acc.add(rgb, wxs[i] * wys[j]);
+                acc.add(rgb, weight);
             }
         }
     }
@@ -1971,7 +2026,14 @@ fn sample_sprite(
     let wys = [1.0 - wy, wy];
     let mut acc = ColourAccum::new();
     for (j, qy) in qys.iter().enumerate() {
+        if wys[j] <= 0.0 {
+            continue;
+        }
         for (i, qx) in qxs.iter().enumerate() {
+            let weight = wxs[i] * wys[j];
+            if weight <= 0.0 {
+                continue;
+            }
             let col = (*qx / 8) as u32;
             let srow = (*qy / 8) as u32;
             let tile_index = u32::from(sprite.tile & 0xFF00)
@@ -1991,7 +2053,7 @@ fn sample_sprite(
             let palette = u32::from(sprite.palette);
             let rgb = if palette < 8 {
                 let entry = 128 + palette as usize * 16 + colour_number;
-                row.palette_rgb(ctx.picture, x, entry)
+                row.palette_rgb_fast(ctx.picture, &ctx.palette_rgb, x, entry)
             } else {
                 let offset = (palette - 8) as usize * 16 + colour_number;
                 let colour = ctx
@@ -2003,10 +2065,20 @@ fn sample_sprite(
                     & 0x7FFF;
                 expand_colour(colour)
             };
-            acc.add(rgb, wxs[i] * wys[j]);
+            acc.add(rgb, weight);
         }
     }
     acc.finish()
+}
+
+const TILE_ORDER_BASE: i32 = i32::MAX - 16;
+
+fn layer_order(mode: u8, bg3: bool) -> [usize; 4] {
+    if mode & 7 == 1 && bg3 {
+        [2, 3, 0, 1]
+    } else {
+        [0, 1, 2, 3]
+    }
 }
 
 fn zbg(mode: u8, layer: usize, priority: bool, bg3: bool) -> i32 {
@@ -2150,7 +2222,11 @@ fn math_settings_at(
     let layers = row.eval(row.math_layers, x) as u8;
     let maths_of = (layers & 63) != 0;
     let use_fixed = (row.eval(row.math_use_fixed, x) as u8) != 0;
-    let sub_bare = sub_screen_bare(ctx, row, x, shapes_light);
+    let sub_bare = if maths_of {
+        sub_screen_bare(ctx, row, x, shapes_light)
+    } else {
+        false
+    };
     let fixed_of = use_fixed || sub_bare;
     let clip_mode = (row.eval(row.math_clip, x) as u8) & 3;
     let prevent_mode = (row.eval(row.math_prevent, x) as u8) & 3;
@@ -2266,7 +2342,7 @@ fn apply_colour_math(
     ]
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct WindowsAt {
     use_bits: [u8; 6],
     left: [i32; 2],
@@ -2353,13 +2429,13 @@ fn render_screen(
         Some(Candidate {
             z: 0,
             order: i32::MAX,
-            rgb: row.palette_rgb(p, x, 0),
+            rgb: row.palette_rgb_fast(p, &ctx.palette_rgb, x, 0),
             flag: (math_layers & SHOW_BACKDROP) != 0,
         })
     } else {
         None
     };
-    for layer in 0..4 {
+    for layer in layer_order(mode, bg3) {
         if ctx.shapes.light && layer == LAYER_4 {
             if screen_main {
                 let enabled = (row.eval(row.main[layer], x) as u8) != 0;
@@ -2371,7 +2447,7 @@ fn render_screen(
                         &mut best,
                         Candidate {
                             z: zbg(mode, layer, false, bg3),
-                            order: i32::MAX,
+                            order: TILE_ORDER_BASE + layer as i32,
                             rgb,
                             flag: ((math_layers >> layer) & 1) != 0,
                         },
@@ -2393,6 +2469,13 @@ fn render_screen(
         }
         if windows.hidden(layer, screen_main, x) {
             continue;
+        }
+        if let Some(current) = &best {
+            let max_z = zbg(mode, layer, false, bg3)
+                .max(zbg(mode, layer, true, bg3));
+            if current.z >= max_z {
+                continue;
+            }
         }
         match &prepared_layers[layer] {
             PreparedLayer::None => {}
@@ -2426,7 +2509,7 @@ fn render_screen(
                         &mut best,
                         Candidate {
                             z: zbg(mode, layer, false, bg3),
-                            order: i32::MAX,
+                            order: TILE_ORDER_BASE + layer as i32,
                             rgb,
                             flag: ((math_layers >> layer) & 1) != 0,
                         },
@@ -2435,13 +2518,13 @@ fn render_screen(
             }
             PreparedLayer::Tiles { .. } => {
                 if let Some((priority, rgb)) =
-                    sample_tiles(ctx, &prepared_layers[layer], row, layer, x, logical_y)
+                    sample_tiles(ctx, &prepared_layers[layer], row, layer, x, logical_y, bg3, best)
                 {
                     consider(
                         &mut best,
                         Candidate {
                             z: zbg(mode, layer, priority, bg3),
-                            order: i32::MAX,
+                            order: TILE_ORDER_BASE + layer as i32,
                             rgb,
                             flag: ((math_layers >> layer) & 1) != 0,
                         },
@@ -2465,7 +2548,7 @@ fn render_screen(
                 Candidate {
                     z: zbg(7, 0, false, bg3),
                     order: i32::MAX,
-                    rgb: row.palette_rgb(p, x, usize::from(value)),
+                    rgb: row.palette_rgb_fast(p, &ctx.palette_rgb, x, usize::from(value)),
                     flag: (math_layers & 1) != 0,
                 },
             );
@@ -2488,7 +2571,7 @@ fn render_screen(
                     Candidate {
                         z: zbg(7, 1, high, bg3),
                         order: i32::MAX,
-                        rgb: row.palette_rgb(p, x, usize::from(low)),
+                        rgb: row.palette_rgb_fast(p, &ctx.palette_rgb, x, usize::from(low)),
                         flag: (math_layers & (1 << 1)) != 0,
                     },
                 );
@@ -2655,9 +2738,10 @@ fn sample_ground_pixel_row(
     let right = [uv_right[0] - uv[0], uv_right[1] - uv[1]];
     let down = [uv_down[0] - uv[0], uv_down[1] - uv[1]];
     let picture = ctx.picture;
+    let table = &ctx.palette_rgb;
     shade_turned(uv, right, down, |px, py| {
         let entry = sample_ground_entry(art, ground.outside, px, py)?;
-        Some(row.palette_rgb(picture, x, usize::from(entry)))
+        Some(row.palette_rgb_fast(picture, table, x, usize::from(entry)))
     })
 }
 
@@ -2730,9 +2814,10 @@ fn sample_figure_row(
     let right = [uv_right[0] - uv[0], uv_right[1] - uv[1]];
     let down = [uv_down[0] - uv[0], uv_down[1] - uv[1]];
     let picture = ctx.picture;
+    let table = &ctx.palette_rgb;
     shade_turned(uv, right, down, |sx, sy| {
         let entry = sample_figure_entry(figure, sx, sy)?;
-        Some(row.palette_rgb(picture, x, usize::from(entry)))
+        Some(row.palette_rgb_fast(picture, table, x, usize::from(entry)))
     })
 }
 
@@ -3053,15 +3138,29 @@ pub fn draw_picture(
         make_opt_table(picture, LAYER_1, margin, rows_above),
         make_opt_table(picture, LAYER_2, margin, rows_above),
     ];
+    let windows_active = picture.window.iter().any(|window| window.left <= window.right)
+        || picture.window_use.iter().any(|&use_bits| use_bits != 0)
+        || picture.window_main != 0
+        || picture.window_sub != 0
+        || picture.math_black != ColourRegion::Never
+        || picture.math_off != ColourRegion::Never
+        || any_lines(picture, LINE_WIN1_LEFT, 4)
+        || any_lines(picture, LINE_WIN_USE, WINDOW_USE_COUNT as u32)
+        || any_lines(picture, LINE_MASK_MAIN, 10);
+    let palette_rgb = std::array::from_fn(|index| {
+        expand_colour(picture.colours.get(index).copied().unwrap_or(0) & 0x7FFF)
+    });
     let ctx = RenderCtx {
         picture,
         margin,
         rows_above,
         ground_sides,
         layer2_height,
+        windows_active,
         init,
         shapes,
         opt_tables,
+        palette_rgb,
     };
 
     let ground_art = if picture.ground.on {
@@ -3158,11 +3257,11 @@ pub fn draw_picture(
         return;
     }
 
-    for y in render_top..render_bottom {
-        let Some(row) = row_states.get(y as usize) else {
-            continue;
+    let render_row = |y: usize, out: &mut [u8]| {
+        let Some(row) = row_states.get(y) else {
+            return;
         };
-        let line = y - rows_above;
+        let line = y as i32 - rows_above;
         let black_edge = if ctx.shapes.black && ctx.shapes.black_shape.valid {
             let wr = picture.window_row(ctx.shapes.black_shape.window, line);
             Some((
@@ -3172,9 +3271,7 @@ pub fn draw_picture(
         } else {
             None
         };
-        let sprites_on_row: &[usize] = row_sprites
-            .get(y as usize)
-            .map_or(&[], Vec::as_slice);
+        let sprites_on_row: &[usize] = row_sprites.get(y).map_or(&[], Vec::as_slice);
         for x in render_left..render_right {
             if (row.eval(row.blank, x) as u8) != 0 {
                 continue;
@@ -3188,7 +3285,11 @@ pub fn draw_picture(
                     continue;
                 }
             }
-            let windows = WindowsAt::at(row, x);
+            let windows = if ctx.windows_active {
+                WindowsAt::at(row, x)
+            } else {
+                WindowsAt::default()
+            };
             let settings = math_settings_at(&ctx, row, x, &windows);
             let Some(main) = render_screen(
                 &ctx,
@@ -3202,18 +3303,18 @@ pub fn draw_picture(
                 &windows,
                 true,
                 x,
-                y,
+                y as i32,
                 light_rows.as_deref(),
             ) else {
                 continue;
             };
-            let need_sub = settings.maths_of && !settings.fixed_of;
+            let need_sub = settings.maths_of && !settings.fixed_of && main.flag;
             let sub_colour = if need_sub {
                 if ctx.shapes.light {
                     light_sample_fixed15(
                         picture,
                         margin,
-                        y,
+                        y as i32,
                         rows_above,
                         light_rows.as_deref(),
                         x,
@@ -3232,7 +3333,7 @@ pub fn draw_picture(
                         &windows,
                         false,
                         x,
-                        y,
+                        y as i32,
                         light_rows.as_deref(),
                     )
                     .map(|candidate| candidate.rgb)
@@ -3248,14 +3349,48 @@ pub fn draw_picture(
                 &settings,
                 inside_colour,
             );
-            let index = (y as usize * width as usize + x as usize) * 4;
-            if let Some(pixel) = framebuffer.pixels.get_mut(index..index + 4) {
+            let index = x as usize * 4;
+            if let Some(pixel) = out.get_mut(index..index + 4) {
                 pixel[0] = rgb[0];
                 pixel[1] = rgb[1];
                 pixel[2] = rgb[2];
                 pixel[3] = 255;
             }
         }
+    };
+
+    let row_bytes = width as usize * 4;
+    let rows = (render_bottom - render_top) as usize;
+    let byte_start = render_top as usize * row_bytes;
+    let byte_end = render_bottom as usize * row_bytes;
+    let Some(rows_slice) = framebuffer.pixels.get_mut(byte_start..byte_end) else {
+        return;
+    };
+    let threads = if rows >= 8 {
+        std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(rows)
+            .min(8)
+    } else {
+        1
+    };
+    if threads <= 1 {
+        for (index, out) in rows_slice.chunks_mut(row_bytes).enumerate() {
+            render_row(render_top as usize + index, out);
+        }
+    } else {
+        let chunk_rows = rows.div_ceil(threads);
+        std::thread::scope(|scope| {
+            for (chunk_index, chunk) in rows_slice.chunks_mut(chunk_rows * row_bytes).enumerate() {
+                let base_y = render_top as usize + chunk_index * chunk_rows;
+                let render_row_ref = &render_row;
+                scope.spawn(move || {
+                    for (row_index, out) in chunk.chunks_mut(row_bytes).enumerate() {
+                        render_row_ref(base_y + row_index, out);
+                    }
+                });
+            }
+        });
     }
 }
 
