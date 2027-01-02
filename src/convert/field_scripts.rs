@@ -8,15 +8,15 @@ use crate::convert::pack::Pack;
 use crate::convert::the_end;
 use crate::convert::CResult;
 
-const SCRIPTS: usize = 513;
-const FIRST_WORLD: usize = 0x1F0;
+pub(crate) const SCRIPTS: usize = 513;
+pub(crate) const FIRST_WORLD: usize = 0x1F0;
 const FUNCTIONS: usize = 16;
-const SET_TEXT: u8 = 0xB8;
+pub(crate) const SET_TEXT: u8 = 0xB8;
 const COPY: u8 = 0x4E;
 const FORWARD: u8 = 0x10;
 const BACK: u8 = 0x11;
 
-const TEXT_LISTS: [(u32, u32, usize); 26] = [
+pub(crate) const TEXT_LISTS: [(u32, u32, usize); 26] = [
     (0xD8D000, 0xDED000, 78),
     (0xD8DD80, 0xF70290, 254),
     (0xDEC000, 0xF6AD10, 187),
@@ -183,7 +183,7 @@ fn command_length(script: &[u8], at: usize) -> CResult<usize> {
     static_length(command).ok_or_else(|| format!("unknown script command {command:02X}"))
 }
 
-fn commands_of(script: &[u8], objects: usize) -> CResult<Vec<usize>> {
+pub(crate) fn commands_of(script: &[u8], objects: usize) -> CResult<Vec<usize>> {
     let head = (objects * FUNCTIONS * 2).min(script.len() & !1);
     let mut ways = Vec::new();
     for at in (0..head).step_by(2) {

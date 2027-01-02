@@ -60,6 +60,7 @@ pub mod pack;
 pub mod pause;
 pub mod pictures;
 pub mod py_random;
+pub mod restored;
 pub mod pymath;
 pub mod scene_core;
 pub mod scene_craft;

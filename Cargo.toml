@@ -57,6 +57,7 @@ wayland-keyboard = { version = "0.3.3", default-features = false, features = [
 ], optional = true }
 oxisound = { version = "0.2.1", default-features = false }
 oxisound-pulse = "0.2.1"
+regex = "1.13"
 
 [lints.rust]
 unsafe_code = "forbid"

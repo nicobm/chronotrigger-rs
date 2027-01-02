@@ -29,8 +29,9 @@ is committed.
   [--jp <jp.sfc>] [--out <game.dat>]` runs it and installs to
   `${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat` by default.
   Optional PlayStation movie extraction is ported in `src/convert/movies.rs`.
-  The optional DS "Restored" third-language script (`convert/restored/*.py`)
-  is not ported yet.
+  The optional DS "Restored" third-language script generator is ported in
+  `src/convert/restored/` with synthetic unit tests; its decision text files
+  and DS cartridge are supplied by the player and are not committed.
 
 ## Current state (main branch)
 
@@ -284,13 +285,12 @@ have been merged into `main`; their old worktrees can be pruned.
    fullscreen/CRT filter, and live-asset verification with the user's local
    data. World `WorldRun` menu/era-map/dial flow and the world menu host are
    wired; verify them live once a save/world route is reachable.
-3. Port the optional DS "Restored" third-language script generator
-   (`convert/restored`) into `src/convert/restored/` if desired; the normal
-   USA/Japan `game.dat` converter and optional PS movies are done.
-4. Complete quick-save serialization for game state + sound state, and
+3. Complete quick-save serialization for game state + sound state, and
    native-compatible save slots (`game1..3.sav`, common.sav) as enhanced
-   extras.
-5. Reach 100% ledger with tests; run live verification with the user's local
+   extras. The optional DS "Restored" third-language script generator is
+   ported in `src/convert/restored/`; wire it to optional CLI paths when a
+   player supplies the DS cartridge and localization decisions.
+4. Reach 100% ledger with tests; run live verification with the user's local
    data; keep `tools/repo_guard.rs` green.
 
 ## Commands

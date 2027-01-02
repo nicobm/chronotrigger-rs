@@ -40,6 +40,14 @@ The ROM-to-`game.dat` converter is written in Rust inside the game binary and
 runs once when you install your own cartridge:
 
 ```bash
+cargo build --release
+cargo run --release -- install "/path/to/Chrono Trigger (USA).sfc"
+chronotrigger-rs --original
+```
+
+You can also call the built binary directly:
+
+```bash
 chronotrigger-rs install "/path/to/Chrono Trigger (USA).sfc"
 # with both cartridges (USA + Japan) for both language slots:
 chronotrigger-rs install --usa "/path/to/usa.sfc" --jp "/path/to/jp.sfc"

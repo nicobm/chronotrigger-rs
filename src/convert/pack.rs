@@ -365,7 +365,7 @@ fn push_struct_field(out: &mut Vec<u8>, code: char, value: i64) -> CResult<()> {
     }
 }
 
-fn widened(section: &Section, element: usize) -> CResult<Section> {
+pub(crate) fn widened(section: &Section, element: usize) -> CResult<Section> {
     if section.element == element {
         return Ok(section.clone());
     }
@@ -387,6 +387,26 @@ fn widened(section: &Section, element: usize) -> CResult<Section> {
         count: section.count,
         data,
     })
+}
+
+/// The restored script's sections, each of the form of the English one it stands for.
+pub fn restored_beside(
+    sections: &[(u32, Section)],
+    restored: &Pack,
+) -> CResult<Vec<(u32, Section)>> {
+    let forms: std::collections::HashMap<&str, usize> = sections
+        .iter()
+        .filter(|(language, _)| *language == BOTH || *language == ENGLISH)
+        .map(|(_, section)| (section.name.as_str(), section.element))
+        .collect();
+    let mut out = Vec::new();
+    for section in &restored.sections {
+        let element = *forms
+            .get(section.name.as_str())
+            .ok_or_else(|| format!("nothing in English is called {}", section.name))?;
+        out.push((RESTORED, widened(section, element)?));
+    }
+    Ok(out)
 }
 
 /// Merges the English and Japanese packs into the ordered CTDATA sections.
@@ -474,6 +494,80 @@ pub fn write_sections(
     }
     std::fs::write(path, &file).map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(all.len())
+}
+
+/// Reads a CTDATA container back into language-labelled sections (`pack.read`).
+pub fn read(path: &Path) -> CResult<Vec<(u32, Section)>> {
+    let file = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let magic = file.get(..8).ok_or_else(|| "short CTDATA header".to_owned())?;
+    if magic != b"CTDATA\0\0" {
+        return Err(format!("{}: not of this form", path.display()));
+    }
+    let form = crate::convert::bytes::read_u32(&file, 8)?;
+    let count = crate::convert::bytes::read_u32(&file, 16)?;
+    let size = crate::convert::bytes::read_u32(&file, 20)?;
+    if form != FORMAT || usize::try_from(size).ok() != Some(file.len()) {
+        return Err(format!("{}: not of this form", path.display()));
+    }
+    let mut sections = Vec::new();
+    for number in 0..usize::try_from(count).map_err(|_| "too many sections")? {
+        let at = 24usize
+            .checked_add(
+                number
+                    .checked_mul(NAME_BYTES + 20)
+                    .ok_or_else(|| "section table overflow".to_owned())?,
+            )
+            .ok_or_else(|| "section table overflow".to_owned())?;
+        let header = file
+            .get(at..at + NAME_BYTES + 20)
+            .ok_or_else(|| "short section table".to_owned())?;
+        let name_end = header
+            .get(..NAME_BYTES)
+            .and_then(|name| name.iter().position(|byte| *byte == 0))
+            .unwrap_or(NAME_BYTES);
+        let name = std::str::from_utf8(
+            header
+                .get(..name_end)
+                .ok_or_else(|| "short section name".to_owned())?,
+        )
+        .map_err(|_| "section name is not ASCII".to_owned())?
+        .to_owned();
+        let language = crate::convert::bytes::read_u32(header, NAME_BYTES)?;
+        let element = usize::try_from(crate::convert::bytes::read_u32(
+            header,
+            NAME_BYTES + 4,
+        )?)
+        .map_err(|_| "bad section element")?;
+        let elements = usize::try_from(crate::convert::bytes::read_u32(
+            header,
+            NAME_BYTES + 8,
+        )?)
+        .map_err(|_| "bad section count")?;
+        let body_at = usize::try_from(crate::convert::bytes::read_u32(
+            header,
+            NAME_BYTES + 12,
+        )?)
+        .map_err(|_| "bad section offset")?;
+        let body_size = usize::try_from(crate::convert::bytes::read_u32(
+            header,
+            NAME_BYTES + 16,
+        )?)
+        .map_err(|_| "bad section size")?;
+        let data = file
+            .get(body_at..body_at.saturating_add(body_size))
+            .ok_or_else(|| format!("{name}: section outside the file"))?
+            .to_vec();
+        sections.push((
+            language,
+            Section {
+                name,
+                element,
+                count: elements,
+                data,
+            },
+        ));
+    }
+    Ok(sections)
 }
 
 #[cfg(test)]

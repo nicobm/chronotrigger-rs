@@ -31,7 +31,7 @@ const CLOUDS_FROM: usize = 352;
 const CLOUDS_FLAT_FROM: usize = 400;
 const CLOUDS_WIDE: usize = 768;
 const FIXED_COLOURS: u32 = 0xC6F5E0;
-const NAMES: u32 = 0xC6F400;
+pub(crate) const NAMES: u32 = 0xC6F400;
 const NAME_COUNT: usize = 112;
 const NAME_ENDS: u8 = 9;
 
@@ -67,7 +67,7 @@ fn halves(data: &[u8]) -> Vec<u8> {
 }
 
 /// A place's name with its end: 0, in the Japanese version the end of a page.
-fn place_name(rom: &Cartridge, place: u32) -> CResult<Vec<u8>> {
+pub(crate) fn place_name(rom: &Cartridge, place: u32) -> CResult<Vec<u8>> {
     let mut at = place;
     loop {
         let code = *rom

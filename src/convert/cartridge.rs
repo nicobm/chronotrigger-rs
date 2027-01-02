@@ -37,6 +37,15 @@ impl Cartridge {
         Self::from_bytes(version, data).map_err(|error| format!("{}: {error}", path.display()))
     }
 
+    #[cfg(test)]
+    pub(crate) fn from_bytes_unchecked(version: Version, data: Vec<u8>) -> Self {
+        Self {
+            data,
+            version,
+            jp: version == Version::Jp,
+        }
+    }
+
     pub fn from_bytes(version: Version, data: Vec<u8>) -> CResult<Self> {
         let digest = sha1_hex(&data);
         if digest != version.sha1() {

@@ -514,6 +514,7 @@ pub fn print_cli_help() {
          Usage:\n  \
          chronotrigger-rs [--original] [--assets <DIR>]\n  \
          chronotrigger-rs install <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
+         cargo run --release -- install <usa.sfc>\n  \
          chronotrigger-rs --version\n  \
          chronotrigger-rs --help\n\n\
          --original           play the SNES-original 4:3 game (fullscreen; F11/Alt+Enter -> 1024x768 window)\n\n\
