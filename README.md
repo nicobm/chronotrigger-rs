@@ -54,9 +54,13 @@ chronotrigger-rs install --usa "/path/to/usa.sfc" --jp "/path/to/jp.sfc"
 ```
 
 Without `--out`, `game.dat` is installed to
-`${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat`. Without `--jp`
-the USA cartridge is used for both language slots. No ROM or game data is
-stored in the repository.
+`${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat`, the binary is
+installed to `~/.local/bin/chronotrigger-rs`, and a desktop entry and clock icon
+are written to `~/.local/share/applications/chronotrigger-rs.desktop` and
+`~/.local/share/icons/hicolor/scalable/apps/chronotrigger-rs.svg`. Without
+`--jp` the USA cartridge is used for both language slots. If `~/.local/bin` is not in your
+`PATH`, the installer prints a note; run `~/.local/bin/chronotrigger-rs` or add
+that directory to `PATH`. No ROM or game data is stored in the repository.
 
 Run `chronotrigger-rs [--assets <DIR>]` from a terminal: it prints a seven-line
 startup subsystem report (video, audio, input, assets, config). If any check
@@ -150,8 +154,8 @@ The generated verification ledger is in
 | :--- | ---: | ---: | ---: |
 | Golden format / pipeline checks | 37 | 37 | 100.00% |
 | Headless scenarios | 3 | 3 | 100.00% |
-| Live-asset scenarios | 0 | 2 | 0.00% |
-| All required scenarios | 3 | 5 | 60.00% |
+| Live-asset scenarios | 2 | 2 | 100.00% |
+| All required scenarios | 5 | 5 | 100.00% |
 <!-- VERIFY-LEDGER:END -->
 ## Thanks
 

@@ -27,7 +27,11 @@ is committed.
   USA/Japan cartridges, validates SHA-1, builds every part in `parts.h` order
   and writes the `CTDATA` container. `chronotrigger-rs install <usa.sfc>
   [--jp <jp.sfc>] [--out <game.dat>]` runs it and installs to
-  `${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat` by default.
+  `${XDG_DATA_HOME:-$HOME/.local/share}/chrono-trigger/game.dat` by default;
+  a default install also copies the binary to `~/.local/bin/chronotrigger-rs`
+  and writes the desktop entry and clock icon under `~/.local/share`. With
+  `--jp`, `--ds` and `--localization <DIR>` it also builds the DS Restored
+  script into `game.dat`.
   Optional PlayStation movie extraction is ported in `src/convert/movies.rs`.
   The optional DS "Restored" third-language script generator is ported in
   `src/convert/restored/` with synthetic unit tests; its decision text files
@@ -35,7 +39,9 @@ is committed.
 
 ## Current state (main branch)
 
-- **795 library tests** pass in the single Vulkan build, plus 2 repo guard
+- **815 library tests** pass in the single Vulkan build (including 2
+  live-asset runtime tests that run when the player's own `game.dat` is
+  present through `CT_ASSETS_DIR` and skip otherwise), plus 2 repo guard
   tests; `cargo clippy --all-targets -- -D warnings` passes; `cargo build
   --release` is the only supported build. OpenGL/EGL support was removed.
 - **Scope separation**: gameplay target is SNES-original (`src/ct`/`asm/ct`);

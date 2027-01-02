@@ -19,6 +19,8 @@ use crate::GAME_TITLE;
 
 /// File written once when the startup report contains a `[FAIL]` line.
 pub const STARTUP_FAILURE_LOG_FILE: &str = "startup-failure.log";
+/// Embedded scalable launcher icon installed to the user's XDG icon folder.
+const APP_ICON_SVG: &str = include_str!("../assets/chronotrigger-rs.svg");
 const STARTUP_FAILURE_LOG_MAX_BYTES: usize = 8 * 1024;
 const STARTUP_AUDIO_LOG_LINES: usize = 32;
 
@@ -514,6 +516,8 @@ pub fn print_cli_help() {
          Usage:\n  \
          chronotrigger-rs [--original] [--assets <DIR>]\n  \
          chronotrigger-rs install <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
+         chronotrigger-rs install <usa.sfc> --jp <jp.sfc> --ds <ds.nds> \\\n  \
+           --localization <DIR> [--out <game.dat>]\n  \
          cargo run --release -- install <usa.sfc>\n  \
          chronotrigger-rs --version\n  \
          chronotrigger-rs --help\n\n\
@@ -527,17 +531,113 @@ pub fn print_cli_help() {
     );
 }
 
+fn xdg_data_base(xdg: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
+    match xdg {
+        Some(dir) if !dir.as_os_str().is_empty() => Some(dir.to_path_buf()),
+        _ => match home {
+            Some(dir) if !dir.as_os_str().is_empty() => Some(dir.join(".local/share")),
+            _ => None,
+        },
+    }
+}
+
 /// Default location used by `install`: `$XDG_DATA_HOME/chrono-trigger/game.dat`,
 /// else `$HOME/.local/share/chrono-trigger/game.dat`.
 fn install_path_for(xdg: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
-    let base = match xdg {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
-        _ => match home {
-            Some(dir) if !dir.as_os_str().is_empty() => dir.join(".local/share"),
-            _ => return None,
-        },
+    Some(
+        xdg_data_base(xdg, home)?
+            .join("chrono-trigger")
+            .join("game.dat"),
+    )
+}
+
+/// User-local binary and desktop-entry paths written by a default install.
+fn launcher_paths_for(
+    xdg: Option<&Path>,
+    home: Option<&Path>,
+) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let home = home.filter(|dir| !dir.as_os_str().is_empty())?;
+    let bin = home.join(".local/bin").join("chronotrigger-rs");
+    let data_base = xdg_data_base(xdg, Some(home))?;
+    let desktop = data_base
+        .join("applications")
+        .join("chronotrigger-rs.desktop");
+    let icon = data_base
+        .join("icons/hicolor/scalable/apps")
+        .join("chronotrigger-rs.svg");
+    Some((bin, desktop, icon))
+}
+
+fn dir_in_path(dir: &Path) -> bool {
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return false;
     };
-    Some(base.join("chrono-trigger").join("game.dat"))
+    let canonical_dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    std::env::split_paths(&path_var).any(|entry| {
+        entry == dir || std::fs::canonicalize(&entry).is_ok_and(|canonical| canonical == canonical_dir)
+    })
+}
+
+fn install_launcher(
+    assets_dir: &Path,
+) -> Result<Option<(PathBuf, PathBuf, PathBuf)>, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
+    let Some((bin_path, desktop_path, icon_path)) =
+        launcher_paths_for(xdg.as_deref(), home.as_deref())
+    else {
+        return Ok(None);
+    };
+    if let Some(parent) = bin_path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    let current = std::env::current_exe()
+        .map_err(|error| format!("cannot find the running binary: {error}"))?;
+    let same = std::fs::canonicalize(&current).ok()
+        == std::fs::canonicalize(&bin_path).ok()
+        && bin_path.exists();
+    if !same {
+        std::fs::copy(&current, &bin_path).map_err(|error| {
+            format!(
+                "cannot install {} to {}: {error}",
+                current.display(),
+                bin_path.display()
+            )
+        })?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&bin_path, std::fs::Permissions::from_mode(0o755));
+    }
+    if let Some(parent) = icon_path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    std::fs::write(&icon_path, APP_ICON_SVG)
+        .map_err(|error| format!("{}: {error}", icon_path.display()))?;
+    if let Some(parent) = desktop_path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    let desktop = format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name={GAME_TITLE}\n\
+         Comment=Rust port of {GAME_TITLE}\n\
+         Exec=\"{}\"\n\
+         Path={}\n\
+         Icon=chronotrigger-rs\n\
+         StartupWMClass=chrono-trigger\n\
+         Terminal=false\n\
+         Categories=Game;\n",
+        bin_path.display(),
+        assets_dir.display()
+    );
+    std::fs::write(&desktop_path, desktop)
+        .map_err(|error| format!("{}: {error}", desktop_path.display()))?;
+    Ok(Some((bin_path, desktop_path, icon_path)))
 }
 
 fn default_install_path() -> Result<PathBuf, String> {
@@ -555,10 +655,16 @@ fn print_install_help() {
         "Convert your own Chrono Trigger SNES cartridge into game.dat.\n\n\
          Usage:\n  \
          chronotrigger-rs install <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
-         chronotrigger-rs install --usa <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n\n\
+         chronotrigger-rs install --usa <usa.sfc> [--jp <jp.sfc>] [--out <game.dat>]\n  \
+         chronotrigger-rs install <usa.sfc> --jp <jp.sfc> --ds <ds.nds> \\\n\
+           --localization <DIR> [--out <game.dat>]\n\n\
          Without --jp the USA cartridge is used for both language slots.\n\
-         Without --out the file is installed to\n\
-         ${{XDG_DATA_HOME:-$HOME/.local/share}}/chrono-trigger/game.dat."
+         With --jp, --ds and --localization, the DS Restored script is also built\n\
+         into game.dat. Without --out the file is installed to\n\
+         ${{XDG_DATA_HOME:-$HOME/.local/share}}/chrono-trigger/game.dat, and the\n\
+         binary, desktop entry and icon are installed to ~/.local/bin/chronotrigger-rs,\n\
+         ~/.local/share/applications/chronotrigger-rs.desktop and\n\
+         ~/.local/share/icons/hicolor/scalable/apps/chronotrigger-rs.svg."
     );
 }
 
@@ -567,6 +673,8 @@ fn run_install(args: &[String]) -> i32 {
     let mut jp: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
     let mut references: Option<PathBuf> = None;
+    let mut ds: Option<PathBuf> = None;
+    let mut localization: Option<PathBuf> = None;
     let mut index = 0usize;
     while let Some(arg) = args.get(index) {
         match arg.as_str() {
@@ -606,6 +714,22 @@ fn run_install(args: &[String]) -> i32 {
                 references = Some(PathBuf::from(value));
                 index += 1;
             }
+            "--ds" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("Usage: chronotrigger-rs install --ds <ds.nds>");
+                    return 2;
+                };
+                ds = Some(PathBuf::from(value));
+                index += 1;
+            }
+            "--localization" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("Usage: chronotrigger-rs install --localization <DIR>");
+                    return 2;
+                };
+                localization = Some(PathBuf::from(value));
+                index += 1;
+            }
             other if !other.starts_with('-') && usa.is_none() => {
                 usa = Some(PathBuf::from(other));
             }
@@ -622,6 +746,15 @@ fn run_install(args: &[String]) -> i32 {
         print_install_help();
         return 2;
     };
+    if ds.is_some() != localization.is_some() {
+        eprintln!("install: --ds and --localization must be given together");
+        return 2;
+    }
+    if ds.is_some() && jp.is_none() {
+        eprintln!("install: the Restored script needs --jp <jp.sfc>");
+        return 2;
+    }
+    let custom_out = out.is_some();
     let out = match out {
         Some(path) if path.is_dir() => path.join("game.dat"),
         Some(path) => path,
@@ -642,6 +775,23 @@ fn run_install(args: &[String]) -> i32 {
                 sections,
                 bytes
             );
+            if let (Some(ds), Some(localization)) = (ds.as_deref(), localization.as_deref()) {
+                let Some(jp) = jp.as_deref() else {
+                    eprintln!("install: the Restored script needs --jp <jp.sfc>");
+                    return 1;
+                };
+                match convert::restored::install(&usa, jp, ds, localization, &out) {
+                    Ok(count) => println!(
+                        "Restored script written into {}: {} sections total",
+                        out.display(),
+                        count
+                    ),
+                    Err(error) => {
+                        eprintln!("install: Restored script: {error}");
+                        return 1;
+                    }
+                }
+            }
             let assets_dir = out
                 .parent()
                 .filter(|parent| !parent.as_os_str().is_empty())
@@ -651,6 +801,26 @@ fn run_install(args: &[String]) -> i32 {
                 Ok(true) => println!("Movies installed beside {}", out.display()),
                 Ok(false) => {}
                 Err(error) => eprintln!("Movies were not installed: {error}"),
+            }
+            if !custom_out {
+                match install_launcher(assets_dir) {
+                    Ok(Some((bin_path, desktop_path, icon_path))) => {
+                        println!("Binary installed: {}", bin_path.display());
+                        println!("Desktop entry: {}", desktop_path.display());
+                        println!("Icon installed: {}", icon_path.display());
+                        if let Some(bin_dir) = bin_path.parent()
+                            && !dir_in_path(bin_dir)
+                        {
+                            println!(
+                                "Note: {} is not in PATH; run {} or add that directory to PATH.",
+                                bin_dir.display(),
+                                bin_path.display()
+                            );
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => eprintln!("install: launcher: {error}"),
+                }
             }
             0
         }
@@ -822,5 +992,32 @@ mod tests {
             "/home/player/.local/share/chrono-trigger/game.dat"
         )));
         assert_eq!(install_path_for(None, None), None);
+    }
+
+    #[test]
+    fn launcher_paths_follow_user_local_xdg_dirs() {
+        let home = Path::new("/home/player");
+        let xdg = Path::new("/data");
+        assert_eq!(
+            launcher_paths_for(None, Some(home)),
+            Some((
+                PathBuf::from("/home/player/.local/bin/chronotrigger-rs"),
+                PathBuf::from(
+                    "/home/player/.local/share/applications/chronotrigger-rs.desktop"
+                ),
+                PathBuf::from(
+                    "/home/player/.local/share/icons/hicolor/scalable/apps/chronotrigger-rs.svg"
+                ),
+            ))
+        );
+        assert_eq!(
+            launcher_paths_for(Some(xdg), Some(home)),
+            Some((
+                PathBuf::from("/home/player/.local/bin/chronotrigger-rs"),
+                PathBuf::from("/data/applications/chronotrigger-rs.desktop"),
+                PathBuf::from("/data/icons/hicolor/scalable/apps/chronotrigger-rs.svg"),
+            ))
+        );
+        assert_eq!(launcher_paths_for(Some(xdg), None), None);
     }
 }

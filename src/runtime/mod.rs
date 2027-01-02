@@ -18,6 +18,8 @@ pub mod field_host;
 pub mod field_loop;
 pub mod field_run;
 pub mod field_place;
+#[cfg(test)]
+mod live;
 pub mod menu;
 pub mod scene;
 use std::time::Instant;

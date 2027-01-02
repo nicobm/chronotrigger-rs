@@ -25,3 +25,21 @@ pub mod review;
 pub mod sources;
 pub mod terms;
 pub mod touch;
+
+use std::path::Path;
+
+use crate::convert::CResult;
+
+/// Adds the DS Restored script sections to the `game.dat` at `out`, from the
+/// player's USA/Japan/DS cartridges and the localization decision folder.
+pub fn install(
+    usa: &Path,
+    jp: &Path,
+    ds: &Path,
+    localization: &Path,
+    out: &Path,
+) -> CResult<usize> {
+    let scripts = sources::Scripts::load(usa, jp, ds)?;
+    let checked = check::Checked::new(scripts, localization)?;
+    build::renew(out, &checked)
+}

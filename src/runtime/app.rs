@@ -61,10 +61,13 @@ impl OriginalApp {
         settings.force_full_screen(config.full_screen);
         let _ = crate::platform::take_full_screen_request();
         crate::platform::set_full_screen_state(config.full_screen);
-        let mut language = crate::system::language::language_wanted(&settings);
-        if language == Language::Restored {
-            language = Language::English;
-        }
+        let wanted_language = crate::system::language::language_wanted(&settings);
+        let language = if data.has(wanted_language) {
+            wanted_language
+        } else {
+            eprintln!("game.dat has no Restored data: the game is in English");
+            Language::English
+        };
         let tables = RuntimeTables::load(data, language)
             .map_err(|error| format!("game tables: {error}"))?;
         let mut runtime = GameRuntime::new(tables);

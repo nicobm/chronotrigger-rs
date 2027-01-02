@@ -141,7 +141,7 @@ impl Ground {
             let left = if at % wide != 0 {
                 at - 1
             } else {
-                at - 1 + wide
+                at + wide - 1
             };
             let under = (at + wide) % size;
             let over = if at >= wide {

@@ -2,5 +2,5 @@ scenario	kind	evidence	notes
 Data container round-trip	headless	test:src/data/format.rs::parses_sections_and_widens_language_rows	English/Japanese/restored selection
 Sound table loading	headless	test:src/data/sound_tables.rs::loads_sound_tables_from_fixture	Synthetic CTDATA fixture
 Sound driver synthesis	headless	test:src/sound/driver/main.rs::driver_start_initial_state	Driver start/mix setup covered; real table/song render smoke checked locally outside the repo
-Title screen boot	live	-	Pending field/scene/video/input port
-Gameplay field frame	live	-	Pending full port
+Title screen boot	live	test:src/runtime/live.rs::title_screen_boots_from_live_game_dat	Boots the title scene and renders a non-blank frame from the player's game.dat (skips when absent)
+Gameplay field frame	live	test:src/runtime/live.rs::gameplay_field_frame_renders_from_live_game_dat	Loads, shows and renders a field frame from the player's game.dat (skips when absent)
